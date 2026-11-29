@@ -84,6 +84,7 @@ export default defineConfig({
             label: "More",
             items: [{ label: "Changelog", slug: "changelog" }],
           },
+          { label: "Sponsor", link: "/sponsor/" },
         ],
       }),
     ),
