@@ -66,6 +66,7 @@ Read the [documentation](https://docs.sdks.xberg.io) or the package guides for
 - Product overview: [xberg.io](https://xberg.io)
 - OpenAPI specifications: [`spec/`](https://github.com/xberg-io/sdks/tree/main/spec) — the vendored contracts these clients are generated from
 - Changelog: [CHANGELOG.md](CHANGELOG.md)
+- Sponsor the project: [github.com/sponsors/xberg-io](https://github.com/sponsors/xberg-io)
 
 ## Contributing
 
