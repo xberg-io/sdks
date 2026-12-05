@@ -138,7 +138,14 @@ GROUPS: list[tuple[str, str, list[str]]] = [
         "Read, replace or clear the extraction defaults used by Enterprise projects.",
         ["get_project_extraction_config", "set_project_extraction_config", "clear_project_extraction_config"],
     ),
-    ("Enrich", "Enterprise-only text enrichment.", ["submit_enrich", "get_enrich_status"]),
+    (
+        "Enrich",
+        (
+            "Submit enrichment jobs and poll for results in Xberg Pro and Enterprise. "
+            "Available stages depend on the edition and deployment configuration."
+        ),
+        ["submit_enrich", "get_enrich_status"],
+    ),
     (
         "Uploads and usage",
         "Enterprise-only upload staging and metering.",
