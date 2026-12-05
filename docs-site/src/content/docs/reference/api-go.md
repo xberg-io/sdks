@@ -173,7 +173,7 @@ Read, replace or clear the extraction defaults used by Enterprise projects.
 
 ## Enrich
 
-Enterprise-only text enrichment.
+Submit enrichment jobs and poll for results in Xberg Pro and Enterprise. Available stages depend on the edition and deployment configuration.
 
 | Method | Description |
 | --- | --- |
