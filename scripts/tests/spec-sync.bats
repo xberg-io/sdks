@@ -4,10 +4,16 @@ setup() {
   SCRIPT="$BATS_TEST_DIRNAME/../spec-sync.sh"
 }
 
-@test "resolve defaults to development and a per-ref branch" {
+@test "resolve defaults to main when the event supplies no ref" {
   run env -u PAYLOAD_REF -u PAYLOAD_VERSION "$SCRIPT" resolve
   xberg_assert_status 0
-  xberg_assert_github_output "$(printf '%s\n' ref=development version=latest branch=chore/spec-sync-development)"
+  xberg_assert_github_output "$(printf '%s\n' ref=main version=latest branch=chore/spec-sync-main)"
+}
+
+@test "resolve defaults to main when the manual ref is blank" {
+  PAYLOAD_REF='' PAYLOAD_VERSION='' run "$SCRIPT" resolve
+  xberg_assert_status 0
+  xberg_assert_github_output "$(printf '%s\n' ref=main version=latest branch=chore/spec-sync-main)"
 }
 
 @test "resolve records a release payload and flattens the tag into the branch name" {
@@ -29,17 +35,12 @@ setup() {
 }
 
 @test "resolve rejects a ref that could escape the branch name or a git option" {
-  for ref in '../main' '-x' 'a b' 'a;b' '$(id)' ''; do
+  for ref in '../main' '-x' 'a b' 'a;b' '$(id)'; do
     : >"$GITHUB_OUTPUT"
     PAYLOAD_REF="$ref" PAYLOAD_VERSION=1 run "$SCRIPT" resolve
-    if [ -z "$ref" ]; then
-      # an empty payload ref falls back to the default instead of failing
-      xberg_assert_status 0
-    else
-      xberg_assert_status 1
-      xberg_assert_output_contains "invalid ref"
-      xberg_assert_file "$GITHUB_OUTPUT" ""
-    fi
+    xberg_assert_status 1
+    xberg_assert_output_contains "invalid ref"
+    xberg_assert_file "$GITHUB_OUTPUT" ""
   done
 }
 
@@ -88,7 +89,7 @@ TXT
 
 @test "body says there are no gaps when the report lists none" {
   printf 'enterprise  84/84 reached, 0 excluded, 0 tracked as pending\n' >"$XBERG_WORK/coverage.txt"
-  REF=development VERSION=latest SHA=99a7284230b2df6200fd91795ad8e1cb09c1869a \
+  REF=main VERSION=latest SHA=99a7284230b2df6200fd91795ad8e1cb09c1869a \
     COVERAGE_FILE="$XBERG_WORK/coverage.txt" BODY_FILE="$XBERG_WORK/body.md" run "$SCRIPT" body
   xberg_assert_status 0
   grep -qx 'Spec coverage: no gaps.' "$XBERG_WORK/body.md"

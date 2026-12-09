@@ -20,7 +20,7 @@ emit() {
 }
 
 resolve() {
-  local ref="${PAYLOAD_REF:-development}" version="${PAYLOAD_VERSION:-}"
+  local ref="${PAYLOAD_REF:-main}" version="${PAYLOAD_VERSION:-}"
   if [[ -z "$version" ]]; then
     if [[ "$ref" =~ ^pro-v[0-9]+\.[0-9]+\.[0-9]+([-+][A-Za-z0-9.+-]+)?$ ]]; then
       version="${ref#pro-v}"

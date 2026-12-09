@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
     inputs:
       upstream_tag:
-        description: "Upstream Pro release tag (pro-vX.Y.Z). Leave blank to sync development."
+        description: "Upstream Pro release tag (pro-vX.Y.Z). Leave blank to sync main."
         required: false
         type: string
 
@@ -71,14 +71,7 @@ jobs:
           restore-keys: uv-${{ runner.os }}-${{ steps.python.outputs.version }}-
 
       - name: Resolve upstream ref
-        # ~keep The fallback is `development`, NOT `main`. `development` is xberg-enterprise's
-        # default branch and where its spec work actually lands; `main` is a deploy-only
-        # promotion target that trails it by hundreds of commits. Defaulting to `main` is why
-        # this workflow reported zero drift for weeks while the SDKs went stale: it was
-        # faithfully syncing a branch nobody develops on. Worse, `main`'s Pro spec carries no
-        # control plane at all -- no /v1/projects, no /v1/projects/{id}/api-keys -- so an SDK
-        # generated from it cannot even mint the API key needed to authenticate against Pro.
-        # A release dispatch still wins via client_payload.ref. ~keep
+        # ~keep Scheduled runs track upstream main. Release dispatches supply the published tag.
         id: ref
         env:
           PAYLOAD_REF: ${{ github.event.client_payload.ref || inputs.upstream_tag }}
