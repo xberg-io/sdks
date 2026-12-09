@@ -210,6 +210,16 @@ import type {
   RoomTransferOwnershipRequest,
   SetRoomPublicationRequest,
   UpdateRoomRequest,
+  ProAcceptInvitationRequest,
+  ProCreateInvitationRequest,
+  ProCreateInvitationResponse,
+  ProMemberResponse,
+  ProRoomPublicationResponse,
+  ProSetRoomPublicationRequest,
+  ProApproveRoomPublicationRequest,
+  BackendRebindProjectRequest,
+  BackendRebindProjectResponse,
+  ProPublicRoomMetadata,
 } from "./types.js";
 import { SUCCESS_JOB_STATUSES, TERMINAL_JOB_STATUSES } from "./types.js";
 import { VERSION } from "./version.js";
@@ -433,6 +443,19 @@ export interface RoomInvitationOptions {
   sessionToken?: string;
 }
 
+/** An explicit project selector for routes that accept X-Project-ID. */
+export interface ProjectSelection {
+  projectId?: string;
+}
+
+/** Project and signed-in session overrides for supported operations. */
+export interface ProjectSessionOptions extends RoomInvitationOptions, ProjectSelection {}
+
+/** A verified human session for Pro project invitations. */
+export interface ProInvitationOptions extends ProjectSessionOptions {
+  sessionToken: string;
+}
+
 /** Filters accepted by `listIntegrationDocuments`. */
 export interface ListIntegrationDocumentsParams {
   /** Comma-separated MIME types to restrict the listing to. */
@@ -547,6 +570,17 @@ export class XbergClient {
   public async backendLogin(body: BackendLoginRequest): Promise<BackendLoginResponse> {
     return await this.backendRequest<BackendLoginResponse>("POST", `/auth/login`, { json: body, backendPublic: true });
   }
+  /** Bind a human session to a project, returning a replacement with the same expiry. */
+  public async rebindSessionProject(
+    body: BackendRebindProjectRequest,
+    sessionToken: string,
+  ): Promise<BackendRebindProjectResponse> {
+    return this.backendRequest("POST", "/auth/session/project", {
+      json: body,
+      bearerToken: requiredSessionToken(sessionToken),
+    });
+  }
+
   /** Enterprise backend `GET /healthz`. */
   public async healthz(): Promise<BackendHealthResponse> {
     return await this.backendRequest<BackendHealthResponse>("GET", `/healthz`, { backendPublic: true });
@@ -771,6 +805,50 @@ export class XbergClient {
       { json: body },
     );
   }
+  /** Pro only: create a single-use project invitation for a verified email. */
+  public async proInviteUser(
+    projectId: string,
+    body: ProCreateInvitationRequest,
+    options: ProInvitationOptions,
+  ): Promise<ProCreateInvitationResponse> {
+    await this.requireTier("pro", "proInviteUser");
+    return this.requestJson("POST", `${this.projectPath(projectId)}/invitations`, {
+      json: body,
+      headers: this.projectSelection(options),
+      bearerToken: requiredSessionToken(options.sessionToken),
+      retryTransport: false,
+    });
+  }
+
+  /** Pro only: revoke a pending project invitation. */
+  public async proRevokeInvitation(
+    projectId: string,
+    invitationId: string,
+    options: ProInvitationOptions,
+  ): Promise<void> {
+    await this.requireTier("pro", "proRevokeInvitation");
+    return this.requestJson("DELETE", `${this.projectPath(projectId)}/invitations/${encodePathSegment(invitationId)}`, {
+      headers: this.projectSelection(options),
+      bearerToken: requiredSessionToken(options.sessionToken),
+      retryTransport: false,
+    });
+  }
+
+  /** Pro only: join the project selected by the single-use token and the verified email on the session. */
+  public async proAcceptInvitation(
+    body: ProAcceptInvitationRequest,
+    options: ProInvitationOptions,
+  ): Promise<ProMemberResponse> {
+    await this.requireTier("pro", "proAcceptInvitation");
+    return this.requestJson("POST", "/v1/invitations/accept", {
+      json: body,
+      headers: this.projectSelection(options),
+      bearerToken: requiredSessionToken(options.sessionToken),
+      retryTransport: false,
+      omitProjectHeader: options.projectId === undefined,
+    });
+  }
+
   /** Enterprise backend `GET /v1/projects/{id}/invitations`. */
   public async listInvitations(
     projectId: string,
@@ -1394,22 +1472,32 @@ export class XbergClient {
 
   // -- Shared preset catalogue -------------------------------------------
 
-  /** Enterprise only: list models available for preset suggestions. */
-  public async listPresetSuggestionModels(): Promise<SuggestionModelsResponse> {
-    await this.requireTier("enterprise", "listPresetSuggestionModels");
-    return this.requestJson("GET", "/v1/preset-suggestions");
+  /** List models available for preset suggestions. */
+  public async listPresetSuggestionModels(options: ProjectSessionOptions = {}): Promise<SuggestionModelsResponse> {
+    return this.requestJson("GET", "/v1/preset-suggestions", {
+      ...this.projectSession(options),
+    });
   }
 
-  /** Enterprise only: read a saved preset's revision and fingerprint for a suggestion. */
-  public async getSavedPresetSuggestionBaseline(presetId: string): Promise<SavedSuggestionBaselineResponse> {
-    await this.requireTier("enterprise", "getSavedPresetSuggestionBaseline");
-    return this.requestJson("GET", `/v1/preset-suggestions/saved-presets/${encodePathSegment(presetId)}`);
+  /** Read a saved preset's revision and fingerprint for a suggestion. */
+  public async getSavedPresetSuggestionBaseline(
+    presetId: string,
+    options: ProjectSessionOptions = {},
+  ): Promise<SavedSuggestionBaselineResponse> {
+    return this.requestJson("GET", `/v1/preset-suggestions/saved-presets/${encodePathSegment(presetId)}`, {
+      ...this.projectSession(options),
+    });
   }
 
-  /** Enterprise only: generate a validated preset draft from completed job samples. */
-  public async suggestPreset(body: PresetSuggestionRequest): Promise<PresetSuggestionDraftResponse> {
-    await this.requireTier("enterprise", "suggestPreset");
-    return this.requestJson("POST", "/v1/preset-suggestions", { json: body });
+  /** Generate a validated preset draft from completed job samples. */
+  public async suggestPreset(
+    body: PresetSuggestionRequest,
+    options: ProjectSessionOptions = {},
+  ): Promise<PresetSuggestionDraftResponse> {
+    return this.requestJson("POST", "/v1/preset-suggestions", {
+      json: body,
+      ...this.projectSession(options),
+    });
   }
 
   /** List the read-only curated presets (`GET /v1/presets`). */
@@ -1693,9 +1781,8 @@ export class XbergClient {
     return await this.requestBytes("GET", path, { params: await this.jobScope(scope) });
   }
 
-  /** Pro only: list the available rendered page numbers for an extraction job. */
+  /** List the available rendered page numbers for an extraction job. */
   public async getJobPageInventory(jobId: string, scope: JobScopeParams = {}): Promise<JobPageInventory> {
-    await this.requireTier("pro", "getJobPageInventory");
     return await this.requestJson<JobPageInventory>("GET", `${JOBS_PATH}/${encodePathSegment(jobId)}/pages`, {
       params: { project_id: scope.projectId },
     });
@@ -1764,7 +1851,17 @@ export class XbergClient {
    */
   public async proHealthz(): Promise<ProHealthResponse> {
     await this.requireTier("pro", "proHealthz");
-    return this.requestJson<ProHealthResponse>("GET", "/healthz");
+    const health = await this.requestJson<ProHealthResponse>("GET", "/healthz");
+    return {
+      ...health,
+      room_membership_lifecycle_available: health.room_membership_lifecycle_available ?? false,
+      room_public_metadata_available: health.room_public_metadata_available ?? false,
+      self_hosted_structured_extraction_providers: health.self_hosted_structured_extraction_providers ?? [],
+      structured_extraction: health.structured_extraction ?? {
+        model_configured: false,
+        preset_pipeline_configured: false,
+      },
+    };
   }
 
   /** Pro only: fetch the instance's accepted auth methods (`GET /auth/config`). */
@@ -2277,73 +2374,81 @@ export class XbergClient {
   }
 
   /** list the users holding a grant on a room (`GET /v1/rooms/{id}/members`). */
-  public async listRoomMembers(roomId: string, params: PaginationParams = {}): Promise<ListRoomMembersResponse> {
+  public async listRoomMembers(
+    roomId: string,
+    params: PaginationParams & ProjectSessionOptions = {},
+  ): Promise<ListRoomMembersResponse> {
     return await this.requestJson<ListRoomMembersResponse>("GET", `${this.roomPath(roomId)}/members`, {
+      ...this.projectSession(params),
       params: { limit: params.limit, offset: params.offset },
     });
   }
 
-  /** Enterprise only: list project members who can receive a room grant. */
+  /** List project members who can receive a room grant. */
   public async listRoomEligibleMembers(
     roomId: string,
-    params: PaginationParams = {},
+    params: PaginationParams & ProjectSessionOptions = {},
   ): Promise<ListRoomEligibleMembersResponse> {
-    await this.requireTier("enterprise", "listRoomEligibleMembers");
     return this.requestJson("GET", `${this.roomPath(roomId)}/eligible-members`, {
+      ...this.projectSession(params),
       params: { limit: params.limit, offset: params.offset },
     });
   }
 
-  /**
-   * Enterprise only: give a project member a grant on a room
-   * (`POST /v1/rooms/{id}/members`). Anyone outside the project joins by
-   * {@link createRoomInvitation} instead.
-   */
-  public async addRoomMember(roomId: string, body: AddRoomMemberRequest): Promise<RoomMemberResponse> {
-    await this.requireTier("enterprise", "addRoomMember");
-    return this.requestJson<RoomMemberResponse>("POST", `${this.roomPath(roomId)}/members`, { json: body });
+  /** Give a project member a grant on a room. */
+  public async addRoomMember(
+    roomId: string,
+    body: AddRoomMemberRequest,
+    options: ProjectSessionOptions = {},
+  ): Promise<RoomMemberResponse> {
+    return this.requestJson("POST", `${this.roomPath(roomId)}/members`, {
+      ...this.projectSession(options),
+      retryTransport: false,
+      json: body,
+    });
   }
 
-  /**
-   * Enterprise only: remove a member's grant on a room
-   * (`DELETE /v1/rooms/{id}/members/{user_id}`). The owner answers 409; transfer
-   * ownership first.
-   */
-  public async removeRoomMember(roomId: string, userId: string): Promise<void> {
-    await this.requireTier("enterprise", "removeRoomMember");
-    await this.requestJson("DELETE", this.roomMemberPath(roomId, userId));
+  /** Remove a member's grant. Transfer ownership before removing the owner. */
+  public async removeRoomMember(roomId: string, userId: string, options: ProjectSessionOptions = {}): Promise<void> {
+    await this.requestJson("DELETE", this.roomMemberPath(roomId, userId), {
+      ...this.projectSession(options),
+      retryTransport: false,
+    });
   }
 
-  /**
-   * Enterprise only: change a room member's role to an editor or a viewer
-   * (`PATCH /v1/rooms/{id}/members/{user_id}`).
-   */
+  /** Change a room member's grant to editor or viewer. */
   public async changeRoomMemberRole(
     roomId: string,
     userId: string,
     body: RoomChangeRoleRequest,
+    options: ProjectSessionOptions = {},
   ): Promise<RoomMemberResponse> {
-    await this.requireTier("enterprise", "changeRoomMemberRole");
-    return this.requestJson<RoomMemberResponse>("PATCH", this.roomMemberPath(roomId, userId), { json: body });
+    return this.requestJson("PATCH", this.roomMemberPath(roomId, userId), {
+      ...this.projectSession(options),
+      retryTransport: false,
+      json: body,
+    });
   }
 
-  /**
-   * Enterprise only: remove the caller's own grant on a room
-   * (`POST /v1/rooms/{id}/leave`). The owner answers 409.
-   */
-  public async leaveRoom(roomId: string): Promise<void> {
-    await this.requireTier("enterprise", "leaveRoom");
-    await this.requestJson("POST", `${this.roomPath(roomId)}/leave`);
+  /** Remove the caller's own grant on a room. The owner must first transfer ownership. */
+  public async leaveRoom(roomId: string, options: ProjectSessionOptions = {}): Promise<void> {
+    await this.requestJson("POST", `${this.roomPath(roomId)}/leave`, {
+      ...this.projectSession(options),
+      retryTransport: false,
+    });
   }
 
-  /**
-   * Enterprise only: make another room member the owner
-   * (`POST /v1/rooms/{id}/ownership`). The new owner must be a project member
-   * who already holds a grant on the room.
-   */
-  public async transferRoomOwnership(roomId: string, body: RoomTransferOwnershipRequest): Promise<void> {
-    await this.requireTier("enterprise", "transferRoomOwnership");
-    await this.requestJson("POST", `${this.roomPath(roomId)}/ownership`, { json: body });
+  /** Make a project member who already holds a room grant the owner. */
+  public async transferRoomOwnership(
+    roomId: string,
+    body: RoomTransferOwnershipRequest,
+    options: ProjectSessionOptions = {},
+  ): Promise<void> {
+    await this.requestJson("POST", `${this.roomPath(roomId)}/ownership`, {
+      ...this.projectSession(options),
+      retryTransport: false,
+      json: body,
+    });
   }
 
   /** Enterprise only: list a data room's share links. */
@@ -2496,6 +2601,65 @@ export class XbergClient {
     });
   }
 
+  /** Pro only: read reviewed public metadata settings and the current approval expiry. */
+  public async getProRoomPublication(
+    roomId: string,
+    options: ProjectSessionOptions = {},
+  ): Promise<ProRoomPublicationResponse> {
+    await this.requireTier("pro", "getProRoomPublication");
+    return this.requestJson("GET", `${this.roomPath(roomId)}/publication`, this.projectSession(options));
+  }
+
+  /** Pro only: stage a reviewed metadata revision for approval, or withdraw publication. */
+  public async setProRoomPublication(
+    roomId: string,
+    body: ProSetRoomPublicationRequest,
+    version: number,
+    options: ProjectSessionOptions = {},
+  ): Promise<ProRoomPublicationResponse> {
+    await this.requireTier("pro", "setProRoomPublication");
+    return this.requestJson("PUT", `${this.roomPath(roomId)}/publication`, {
+      ...sessionBearer(options),
+      retryTransport: false,
+      headers: { ...this.projectSelection(options), ...ifMatch(version) },
+      json: body,
+    });
+  }
+
+  /** Pro only: approve exactly the staged generation and revision for 24 hours. */
+  public async approveProRoomPublication(
+    roomId: string,
+    body: ProApproveRoomPublicationRequest,
+    version: number,
+    options: ProjectSessionOptions = {},
+  ): Promise<ProRoomPublicationResponse> {
+    await this.requireTier("pro", "approveProRoomPublication");
+    return this.requestJson("POST", `${this.roomPath(roomId)}/publication/approval`, {
+      ...sessionBearer(options),
+      retryTransport: false,
+      headers: { ...this.projectSelection(options), ...ifMatch(version) },
+      json: body,
+    });
+  }
+
+  /** Pro only: read anonymous metadata and its approved publication identity. */
+  public async getProPublicRoom(slug: string): Promise<ProPublicRoomMetadata<PublicRoomResponse>> {
+    this.checkTier(this.target ?? this.probedTier, "pro", "getProPublicRoom");
+    return this.proPublicMetadata(this.publicRoomPath(slug));
+  }
+
+  /** Pro only: list anonymous item metadata and its approved publication identity. */
+  public async listProPublicRoomItems(
+    slug: string,
+    params: PaginationParams = {},
+  ): Promise<ProPublicRoomMetadata<PublicRoomItemsResponse>> {
+    this.checkTier(this.target ?? this.probedTier, "pro", "listProPublicRoomItems");
+    return this.proPublicMetadata(`${this.publicRoomPath(slug)}/items`, {
+      limit: params.limit,
+      offset: params.offset,
+    });
+  }
+
   /**
    * Enterprise only: read a published room by its slug (`GET /public/rooms/{slug}`).
    *
@@ -2626,6 +2790,29 @@ export class XbergClient {
     return Object.keys(this.headers).find((name) => name.toLowerCase() === "x-project-id") ?? "X-Project-ID";
   }
 
+  private projectSelection(options: ProjectSelection): Record<string, string> {
+    return options.projectId === undefined ? {} : { [this.projectHeaderName()]: options.projectId };
+  }
+
+  private projectSession(options: ProjectSessionOptions): Pick<RequestParts, "headers" | "bearerToken"> {
+    return { headers: this.projectSelection(options), ...sessionBearer(options) };
+  }
+
+  private async proPublicMetadata<T>(path: string, params: QueryParams = {}): Promise<ProPublicRoomMetadata<T>> {
+    const { body, headers, status } = await this.requestJsonWithStatus<T>("GET", path, {
+      anonymous: true,
+      params,
+    });
+    const publicationId = headers.get("x-xberg-room-publication");
+    if (publicationId === null || !/^[0-9a-f]{64}$/.test(publicationId)) {
+      throw new ValidationError("invalid or missing X-Xberg-Room-Publication response header", {
+        status,
+        body,
+      });
+    }
+    return { metadata: body, publicationId };
+  }
+
   /** Build `/v1/projects/{projectId}` with the id percent-encoded. */
   private projectPath(projectId: string): string {
     return `/v1/projects/${encodePathSegment(projectId)}`;
@@ -2736,8 +2923,11 @@ export class XbergClient {
 
   /** Throw a clear error when the connected tier does not match the required one. */
   private async requireTier(required: Target, methodName: string): Promise<void> {
-    const tier = await this.resolveTier();
-    if (tier !== required) {
+    this.checkTier(await this.resolveTier(), required, methodName);
+  }
+
+  private checkTier(tier: Target | undefined, required: Target, methodName: string): void {
+    if (tier !== undefined && tier !== required) {
       throw new XbergError(`${methodName}() is not available on the '${tier}' tier (requires the '${required}' tier)`, {
         status: 0,
         body: null,
@@ -2751,8 +2941,8 @@ export class XbergClient {
 
   private backendHeaders(init: RequestParts): Record<string, string> {
     const headers = new Headers({ ...this.headers, ...init.headers });
-    for (const name of ["authorization", "proxy-authorization", "cookie", "x-api-key"]) headers.delete(name);
-    const token = init.backendPublic ? init.sandboxToken : this.controlPlaneToken;
+    for (const name of CREDENTIAL_HEADERS) headers.delete(name);
+    const token = init.backendPublic ? init.sandboxToken : (init.bearerToken ?? this.controlPlaneToken);
     if (token !== undefined && token.length > 0) headers.set("Authorization", `Bearer ${token}`);
     if (init.body instanceof FormData || init.json !== undefined) headers.delete("content-type");
     return Object.fromEntries(headers);
@@ -2768,9 +2958,9 @@ export class XbergClient {
       return merged;
     }
     const headers = new Headers(merged);
-    if (init.anonymous) {
-      for (const name of CREDENTIAL_HEADERS) headers.delete(name);
-    } else if (init.bearerToken !== undefined) {
+    for (const name of CREDENTIAL_HEADERS) headers.delete(name);
+    if (init.omitProjectHeader) headers.delete("X-Project-ID");
+    if (!init.anonymous && init.bearerToken !== undefined) {
       headers.set("Authorization", `Bearer ${init.bearerToken}`);
     }
     return Object.fromEntries(headers);
@@ -2783,7 +2973,7 @@ export class XbergClient {
   }
 
   /**
-   * Like {@link requestJson}, but also returns the response's status code.
+   * Like {@link requestJson}, but also returns the response's status and headers.
    * Used by endpoints whose 2xx responses carry different schemas per status
    * (currently only `diff`/`getDiffJob`'s `200`/`202` split).
    */
@@ -2791,14 +2981,14 @@ export class XbergClient {
     method: string,
     path: string,
     init: RequestParts = {},
-  ): Promise<{ status: number; body: T }> {
+  ): Promise<{ status: number; body: T; headers: Headers }> {
     const response = await this.requestWithRetry(method, path, init);
     if (response.status === 204) {
-      return { status: response.status, body: undefined as T };
+      return { status: response.status, body: undefined as T, headers: response.headers };
     }
     const text = await response.text();
     const body = (text.length > 0 ? JSON.parse(text) : undefined) as T;
-    return { status: response.status, body };
+    return { status: response.status, body, headers: response.headers };
   }
 
   /**
@@ -2861,7 +3051,9 @@ export class XbergClient {
       method,
       headers,
       signal,
-      ...(init.controlPlane ? ({ credentials: "omit", redirect: "manual" } as const) : {}),
+      ...(init.controlPlane || init.bearerToken !== undefined
+        ? ({ credentials: "omit", redirect: "manual" } as const)
+        : {}),
       ...(init.anonymous ? ({ credentials: "omit" } as const) : {}),
     };
     if (body !== undefined) {
@@ -2907,7 +3099,10 @@ export class XbergClient {
 
   private async requestWithRetry(method: string, path: string, init: RequestParts = {}): Promise<Response> {
     if (init.controlPlane && (this.target ?? this.probedTier) === "pro") {
-      throw new XbergError("Enterprise backend methods are not available on the 'pro' tier", { status: 0, body: null });
+      throw new XbergError("Enterprise backend methods are not available on the 'pro' tier", {
+        status: 0,
+        body: null,
+      });
     }
     const origin = init.controlPlane ? this.controlPlaneBaseUrl : this.baseUrl;
     const url = `${origin}${path}${buildQueryString(init.params)}`;
@@ -2922,7 +3117,7 @@ export class XbergClient {
         response = await this.fetchImpl(url, requestInit);
       } catch (cause) {
         remainingJobWait(init.wait);
-        if (attempt < this.retries && !isUncertainSubmission(method, path)) {
+        if (attempt < this.retries && init.retryTransport !== false && !isUncertainSubmission(method, path)) {
           attempt += 1;
           await this.sleepBeforeRetry(interval, init.wait);
           interval = nextBackoffInterval(interval, this.retryBackoff);
@@ -2960,8 +3155,12 @@ interface RequestParts {
   controlPlane?: boolean;
   /** Send no credential header and no cookie: the unauthenticated `/public/...` routes. */
   anonymous?: boolean;
-  /** Replace the client's data-plane bearer for this one call. */
+  /** Replace stored credentials with this per-call bearer. */
   bearerToken?: string;
+  /** Let the invitation token choose its own project. */
+  omitProjectHeader?: boolean;
+  /** Some writes cannot distinguish a lost response from an uncommitted request. */
+  retryTransport?: false;
   backendPublic?: boolean;
   sandboxToken?: string;
   acceptRedirect?: boolean;
@@ -3124,10 +3323,14 @@ function sessionBearer(options: RoomInvitationOptions): Pick<RequestParts, "bear
   if (options.sessionToken === undefined) {
     return {};
   }
-  if (options.sessionToken.trim().length === 0) {
+  return { bearerToken: requiredSessionToken(options.sessionToken) };
+}
+
+function requiredSessionToken(token: string): string {
+  if (typeof token !== "string" || token.trim().length === 0) {
     throw new ValidationError("sessionToken must not be blank", { status: 0, body: null });
   }
-  return { bearerToken: options.sessionToken };
+  return token;
 }
 
 function decodeEnterpriseHealth(payload: unknown): EnterpriseHealthResponse {

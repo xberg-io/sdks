@@ -53,7 +53,13 @@ type requestSpec struct {
 	// idempotencyKey, when set, is sent verbatim as the Idempotency-Key header.
 	idempotencyKey string
 	// anonymous sends no credential header and no cookie for routes that take no credential.
-	anonymous bool
+	anonymous      bool
+	responseHeader *http.Header
+	bearerOverride string
+	// isolateSession keeps signed routes on the configured origin without using ambient cookies.
+	isolateSession bool
+	// noConnectionRetry preserves an ambiguous write outcome when the response was lost.
+	noConnectionRetry bool
 }
 
 // doJSON executes spec, decodes a 2xx JSON response into out, and maps
@@ -131,6 +137,20 @@ func (c *Client) rawSend(ctx context.Context, method, path string, body any) (js
 // discards the response body. Bodies are buffered so retries can rewind them.
 func (c *Client) callJSON(ctx context.Context, method, path string, body, out any) error {
 	spec, err := withJSONBody(requestSpec{method: method, path: path}, body)
+	if err != nil {
+		return err
+	}
+	return c.doJSON(ctx, spec, out)
+}
+
+// callSessionJSON sends the supplied human bearer for this call only.
+func (c *Client) callSessionJSON(ctx context.Context, sessionToken string, spec requestSpec, body, out any) error {
+	if strings.TrimSpace(sessionToken) == "" {
+		return fmt.Errorf("xberg: session token must not be blank")
+	}
+	spec.bearerOverride = sessionToken
+	spec.isolateSession = true
+	spec, err := withJSONBody(spec, body)
 	if err != nil {
 		return err
 	}
@@ -256,7 +276,13 @@ func (c *Client) doOnceWithCancel(
 		cancel()
 		return nil, 0, err
 	}
+	if spec.bearerOverride != "" {
+		req.Header.Set("Authorization", "Bearer "+spec.bearerOverride)
+	}
 	httpClient := c.cfg.httpClient
+	if spec.isolateSession {
+		httpClient = isolatedSessionHTTPClient(httpClient)
+	}
 	if spec.anonymous {
 		httpClient = anonymousHTTPClient(httpClient, req)
 	}
@@ -266,6 +292,9 @@ func (c *Client) doOnceWithCancel(
 		return nil, 0, &ConnectionError{Method: spec.method, URL: url, Cause: err}
 	}
 	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
+		if spec.responseHeader != nil {
+			*spec.responseHeader = resp.Header.Clone()
+		}
 		return &cancellingReadCloser{rc: resp.Body, cancel: cancel}, 0, nil
 	}
 	defer closeQuietly(resp.Body)
@@ -275,6 +304,13 @@ func (c *Client) doOnceWithCancel(
 		return nil, 0, fmt.Errorf("xberg: reading error response body: %w", readErr)
 	}
 	return nil, parseRetryAfter(resp.Header), classifyHTTPError(resp.StatusCode, body, resp.Header)
+}
+
+func isolatedSessionHTTPClient(httpClient *http.Client) *http.Client {
+	isolated := *httpClient
+	isolated.Jar = nil
+	isolated.CheckRedirect = func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }
+	return &isolated
 }
 
 // anonymousHTTPClient strips every credential header from req and returns a
@@ -309,7 +345,7 @@ func (c *Client) shouldRetry(spec requestSpec, err error) bool {
 	}
 	var conn *ConnectionError
 	if errors.As(err, &conn) {
-		return spec.method != methodPost || !isExtractionSubmission(spec.path) || spec.idempotencyKey != ""
+		return !spec.noConnectionRetry && (spec.method != methodPost || !isExtractionSubmission(spec.path) || spec.idempotencyKey != "")
 	}
 	return spec.retrySafe || spec.idempotencyKey != "" || c.cfg.retryNonIdempotent ||
 		(spec.ifMatch == "" && isIdempotentMethod(spec.method))

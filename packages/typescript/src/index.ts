@@ -22,6 +22,9 @@ export {
   type ListRagDocumentsParams,
   type PaginationParams,
   type RoomInvitationOptions,
+  type ProjectSelection,
+  type ProInvitationOptions,
+  type ProjectSessionOptions,
   type StreamCrawlEventsOptions,
   type SubmitAutoTuneParams,
   type Target,
@@ -194,6 +197,16 @@ export {
   type RoomTransferOwnershipRequest,
   type SetRoomPublicationRequest,
   type UpdateRoomRequest,
+  type ProAcceptInvitationRequest,
+  type ProCreateInvitationRequest,
+  type ProCreateInvitationResponse,
+  type ProMemberResponse,
+  type ProRoomPublicationResponse,
+  type ProSetRoomPublicationRequest,
+  type ProApproveRoomPublicationRequest,
+  type BackendRebindProjectRequest,
+  type BackendRebindProjectResponse,
+  type ProPublicRoomMetadata,
 } from "./types.js";
 export type { components, paths } from "./_generated/api.js";
 export type { components as proComponents, paths as proPaths } from "./_generated/pro.js";

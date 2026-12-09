@@ -56,7 +56,18 @@ def assert_health(value: object) -> None:
     assert value.self_hosted_structured_extraction_available is False
     assert value.standalone_textrank_available is True
     assert value.additional_properties == {"future_field": "retained"}
-    assert value.to_dict() == HEALTH
+    assert value.room_membership_lifecycle_available is False
+    assert value.room_public_metadata_available is False
+    assert value.self_hosted_structured_extraction_providers == []
+    assert value.structured_extraction.model_configured is False
+    assert value.structured_extraction.preset_pipeline_configured is False
+    assert value.to_dict() == {
+        **HEALTH,
+        "room_membership_lifecycle_available": False,
+        "room_public_metadata_available": False,
+        "self_hosted_structured_extraction_providers": [],
+        "structured_extraction": {"model_configured": False, "preset_pipeline_configured": False},
+    }
 
 
 @respx.mock
@@ -173,3 +184,21 @@ async def test_preserves_enterprise_health_origin_public_auth_and_pro_rejection(
                 await async_client.healthz()
     assert route.call_count == 2
     assert [call.request.headers.get("authorization") for call in route.calls] == [None, None]
+
+
+@respx.mock
+@pytest.mark.asyncio
+async def test_pro_health_preserves_runtime_room_capabilities() -> None:
+    health = {
+        **HEALTH,
+        "room_membership_lifecycle_available": True,
+        "room_public_metadata_available": True,
+        "self_hosted_structured_extraction_available": True,
+        "self_hosted_structured_extraction_providers": ["ollama"],
+        "structured_extraction": {"model_configured": True, "preset_pipeline_configured": True},
+    }
+    respx.get(f"{BASE_URL}/healthz").respond(200, json=health)
+    with client_pair() as (sync, async_client):
+        assert sync.pro_healthz().to_dict() == health
+        async with async_client:
+            assert (await async_client.pro_healthz()).to_dict() == health

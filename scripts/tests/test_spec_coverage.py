@@ -167,3 +167,39 @@ def test_should_reject_specs_with_no_operations(tmp_path: Path, tier: str) -> No
     assert result.returncode == 1
     expected_tier = "enterprise" if tier == "api" else tier
     assert f"{expected_tier}: spec declares no operations" in result.stderr
+
+
+@pytest.mark.parametrize(("implemented_tier", "missing_tier"), [("enterprise", "pro"), ("pro", "enterprise")])
+def test_one_editions_room_route_cannot_cover_the_other(
+    tmp_path: Path, implemented_tier: str, missing_tier: str
+) -> None:
+    source = (ROOT / "packages/python/src/xberg_io_sdk/client.py").read_text()
+    start = source.index("    def list_rooms(")
+    end = source.index("\n    def ", start + 1)
+    original = source[start:end]
+    guarded, count = re.subn(
+        r"(        payload = self\._request_json\()",
+        f'        self._require_tier("{implemented_tier}", "list_rooms")\n' + r"\1",
+        original,
+        count=1,
+    )
+    assert count == 1
+    result = run_gate(tmp_path, source[:start] + guarded + source[end:])
+    assert result.returncode == 1, result.stdout + result.stderr
+    gaps = [line for line in result.stderr.splitlines() if ": GET /v1/rooms " in line]
+    assert gaps == [f"  {missing_tier}: GET /v1/rooms is in the spec, in no client, and not excluded"]
+
+
+def test_pro_public_metadata_wrappers_cannot_cover_enterprise(tmp_path: Path) -> None:
+    source = (ROOT / "packages/python/src/xberg_io_sdk/client.py").read_text()
+    start = source.index("    def get_public_room(")
+    end = source.index("    def get_public_room_item_content(", start)
+    assert 'self._require_known_pro_tier("get_pro_public_room")' in source[:start]
+    assert 'self._require_known_pro_tier("list_pro_public_room_items")' in source[:start]
+    result = run_gate(tmp_path, source[:start] + source[end:])
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert result.stderr.splitlines() == [
+        "spec coverage gaps:",
+        "  enterprise: GET /public/rooms/{} is in the spec, in no client, and not excluded",
+        "  enterprise: GET /public/rooms/{}/items is in the spec, in no client, and not excluded",
+    ]

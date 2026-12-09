@@ -29,6 +29,22 @@ func (c *Client) BackendLogin(ctx context.Context, body LoginRequest) (*LoginRes
 	return controlPlaneJSON[LoginResponse](ctx, c, "BackendLogin", methodPost, "/auth/login", body)
 }
 
+// RebindSessionProject selects the default project for an Enterprise human
+// session using its original bearer. It returns a replacement bearer with the original session expiry
+// and leaves the client's configured credential unchanged.
+func (c *Client) RebindSessionProject(ctx context.Context, body RebindProjectRequest, sessionToken string) (*RebindProjectResponse, error) {
+	transport, err := c.controlPlaneClient(ctx, "RebindSessionProject", controlPlaneAuthenticated)
+	if err != nil {
+		return nil, err
+	}
+	var out RebindProjectResponse
+	spec := requestSpec{method: methodPost, path: "/auth/session/project"}
+	if err := transport.callSessionJSON(ctx, sessionToken, spec, body, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // Healthz calls GET /healthz on the Enterprise control plane.
 func (c *Client) Healthz(ctx context.Context) (*BackendHealthResponse, error) {
 	return controlPlaneJSON[BackendHealthResponse](ctx, c, "Healthz", methodGet, "/healthz", nil)

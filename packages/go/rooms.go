@@ -6,11 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
+	"regexp"
 	"strconv"
 )
 
-// Both tiers support basic room operations and document discovery. Room grants,
-// invitations, publication and content inspection require Enterprise. A
+// Both tiers support basic room operations, membership grants and document
+// discovery. Publication settings and anonymous reads have tier-specific methods. A
 // deployment whose plan does not offer data rooms answers
 // every room route with 404 `data_room.disabled`, returned as
 // [DataRoomsDisabledError] ([EnterpriseHealth.DataRooms] reports it up front).
@@ -50,23 +52,33 @@ func publicRoomPath(slug, suffix string) string {
 // roomCall is one data-room request: version, when set, is sent as If-Match,
 // and anonymous drops the credential.
 type roomCall struct {
-	method    string
-	path      string
-	body      any
-	version   *int64
-	accept    string
-	anonymous bool
-	shared    bool
+	method            string
+	path              string
+	body              any
+	version           *int64
+	accept            string
+	anonymous         bool
+	shared            bool
+	tier              Target
+	isolateSession    bool
+	noConnectionRetry bool
 }
 
 // roomSpec checks the tier and builds the request for call.
 func (c *Client) roomSpec(ctx context.Context, operation string, call roomCall) (requestSpec, error) {
 	if !call.shared {
-		if err := c.requireTier(ctx, TargetEnterprise, operation); err != nil {
+		tier := call.tier
+		if tier == "" {
+			tier = TargetEnterprise
+		}
+		if err := c.requireTier(ctx, tier, operation); err != nil {
 			return requestSpec{}, err
 		}
 	}
-	spec := requestSpec{method: call.method, path: call.path, accept: call.accept, anonymous: call.anonymous}
+	spec := requestSpec{
+		method: call.method, path: call.path, accept: call.accept, anonymous: call.anonymous,
+		isolateSession: call.isolateSession, noConnectionRetry: call.noConnectionRetry,
+	}
 	if call.version != nil {
 		spec.ifMatch = `"` + strconv.FormatInt(*call.version, 10) + `"`
 	}
@@ -312,55 +324,53 @@ func (c *Client) ListRoomMembers(
 }
 
 // ListRoomEligibleMembers lists project members who can receive a room grant.
-// Enterprise only.
 func (c *Client) ListRoomEligibleMembers(
 	ctx context.Context,
 	roomID string,
 	limit, offset int,
 ) (*ListRoomEligibleMembersResponse, error) {
-	call := roomCall{method: methodGet, path: roomPath(roomID, "/eligible-members") + pageQuery(limit, offset)}
+	call := roomCall{shared: true, method: methodGet, path: roomPath(roomID, "/eligible-members") + pageQuery(limit, offset)}
 	return roomJSON[ListRoomEligibleMembersResponse](ctx, c, "ListRoomEligibleMembers", call)
 }
 
 // AddRoomMember gives a project member a grant on a room
 // (POST /v1/rooms/{roomID}/members). Anyone outside the project joins through
-// [Client.CreateRoomInvitation] instead. Enterprise only.
+// [Client.CreateRoomInvitation] on Enterprise.
 func (c *Client) AddRoomMember(ctx context.Context, roomID string, body AddMemberRequest) (*RoomMemberResponse, error) {
-	call := roomCall{method: methodPost, path: roomPath(roomID, "/members"), body: body}
+	call := roomCall{shared: true, noConnectionRetry: true, method: methodPost, path: roomPath(roomID, "/members"), body: body}
 	return roomJSON[RoomMemberResponse](ctx, c, "AddRoomMember", call)
 }
 
 // ChangeRoomMemberRole changes a member's role to an editor or a viewer
 // (PATCH /v1/rooms/{roomID}/members/{userID}). The owner's role moves only by
-// [Client.TransferRoomOwnership]. Enterprise only.
+// [Client.TransferRoomOwnership].
 func (c *Client) ChangeRoomMemberRole(
 	ctx context.Context,
 	roomID, userID string,
 	body RoomChangeRoleRequest,
 ) (*RoomMemberResponse, error) {
-	call := roomCall{method: methodPatch, path: roomPath(roomID, "/members/"+escapePathSegment(userID)), body: body}
+	call := roomCall{shared: true, noConnectionRetry: true, method: methodPatch, path: roomPath(roomID, "/members/"+escapePathSegment(userID)), body: body}
 	return roomJSON[RoomMemberResponse](ctx, c, "ChangeRoomMemberRole", call)
 }
 
 // RemoveRoomMember removes a member's grant on a room
 // (DELETE /v1/rooms/{roomID}/members/{userID}). The owner cannot be removed.
-// Enterprise only.
 func (c *Client) RemoveRoomMember(ctx context.Context, roomID, userID string) error {
-	call := roomCall{method: methodDelete, path: roomPath(roomID, "/members/"+escapePathSegment(userID))}
+	call := roomCall{shared: true, noConnectionRetry: true, method: methodDelete, path: roomPath(roomID, "/members/"+escapePathSegment(userID))}
 	return c.roomSend(ctx, "RemoveRoomMember", call, nil)
 }
 
 // LeaveRoom removes the caller's own grant on a room
-// (POST /v1/rooms/{roomID}/leave). The owner cannot leave. Enterprise only.
+// (POST /v1/rooms/{roomID}/leave). The owner cannot leave.
 func (c *Client) LeaveRoom(ctx context.Context, roomID string) error {
-	return c.roomSend(ctx, "LeaveRoom", roomCall{method: methodPost, path: roomPath(roomID, "/leave")}, nil)
+	return c.roomSend(ctx, "LeaveRoom", roomCall{shared: true, noConnectionRetry: true, method: methodPost, path: roomPath(roomID, "/leave")}, nil)
 }
 
 // TransferRoomOwnership makes another member the room's owner
 // (POST /v1/rooms/{roomID}/ownership). The new owner must be a project member
-// who already holds a grant on the room. Enterprise only.
+// who already holds a grant on the room.
 func (c *Client) TransferRoomOwnership(ctx context.Context, roomID string, body RoomTransferOwnershipRequest) error {
-	call := roomCall{method: methodPost, path: roomPath(roomID, "/ownership"), body: body}
+	call := roomCall{shared: true, noConnectionRetry: true, method: methodPost, path: roomPath(roomID, "/ownership"), body: body}
 	return c.roomSend(ctx, "TransferRoomOwnership", call, nil)
 }
 
@@ -540,4 +550,90 @@ func (c *Client) DownloadPublicRoomItem(ctx context.Context, slug, itemRef strin
 func (c *Client) ListDocuments(ctx context.Context, limit, offset int) (*ListProjectDocumentsResponse, error) {
 	call := roomCall{shared: true, method: methodGet, path: documentsPath + pageQuery(limit, offset)}
 	return roomJSON[ListProjectDocumentsResponse](ctx, c, "ListDocuments", call)
+}
+
+// GetProRoomPublication reads publication settings, including the review
+// generation, pinned revision and any approval expiry. Pro only.
+func (c *Client) GetProRoomPublication(ctx context.Context, roomID string) (*ProPublicationResponse, error) {
+	call := roomCall{tier: TargetPro, method: methodGet, path: roomPath(roomID, "/publication"), isolateSession: true}
+	return roomJSON[ProPublicationResponse](ctx, c, "GetProRoomPublication", call)
+}
+
+// SetProRoomPublication stages or unpublishes a room using its current version.
+// Use [Client.ApproveProRoomPublication] to approve the staged publication. Pro only.
+func (c *Client) SetProRoomPublication(
+	ctx context.Context, roomID string, version int64, body SetPublicationRequest,
+) (*ProPublicationResponse, error) {
+	call := roomCall{
+		tier: TargetPro, method: methodPut, path: roomPath(roomID, "/publication"), body: body, version: versionRef(version),
+		isolateSession: true, noConnectionRetry: true,
+	}
+	return roomJSON[ProPublicationResponse](ctx, c, "SetProRoomPublication", call)
+}
+
+// ApproveProRoomPublication approves the exact review generation and pinned
+// revision for 24 hours. Supply the current room version for If-Match. Pro only.
+func (c *Client) ApproveProRoomPublication(
+	ctx context.Context, roomID string, version int64, body ApprovePublicationRequest,
+) (*ProPublicationResponse, error) {
+	call := roomCall{
+		tier: TargetPro, method: methodPost, path: roomPath(roomID, "/publication/approval"), body: body, version: versionRef(version),
+		isolateSession: true, noConnectionRetry: true,
+	}
+	return roomJSON[ProPublicationResponse](ctx, c, "ApproveProRoomPublication", call)
+}
+
+// ProPublicRoomResponse includes the opaque identity of the reviewed publication.
+type ProPublicRoomResponse struct {
+	PublicRoomResponse
+	PublicationID string `json:"-"`
+}
+
+// ProPublicItemsResponse includes the publication identity for this page.
+// Compare it across requests before combining pages from a publication.
+type ProPublicItemsResponse struct {
+	PublicItemsResponse
+	PublicationID string `json:"-"`
+}
+
+// GetProPublicRoom reads an approved publication without sending credentials.
+func (c *Client) GetProPublicRoom(ctx context.Context, slug string) (*ProPublicRoomResponse, error) {
+	var out ProPublicRoomResponse
+	publicationID, err := c.readProPublicRoom(ctx, "GetProPublicRoom", publicRoomPath(slug, ""), &out.PublicRoomResponse)
+	if err != nil {
+		return nil, err
+	}
+	out.PublicationID = publicationID
+	return &out, nil
+}
+
+// ListProPublicRoomItems lists metadata for a page of approved items without
+// sending credentials. A non-positive limit or offset uses the server default.
+func (c *Client) ListProPublicRoomItems(ctx context.Context, slug string, limit, offset int) (*ProPublicItemsResponse, error) {
+	var out ProPublicItemsResponse
+	path := publicRoomPath(slug, "/items") + pageQuery(limit, offset)
+	publicationID, err := c.readProPublicRoom(ctx, "ListProPublicRoomItems", path, &out.PublicItemsResponse)
+	if err != nil {
+		return nil, err
+	}
+	out.PublicationID = publicationID
+	return &out, nil
+}
+
+var proPublicationIdentityPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
+func (c *Client) readProPublicRoom(ctx context.Context, operation, path string, out any) (string, error) {
+	if err := c.requireKnownTier(TargetPro, operation); err != nil {
+		return "", err
+	}
+	var headers http.Header
+	spec := requestSpec{method: methodGet, path: path, anonymous: true, responseHeader: &headers}
+	if err := c.doJSON(ctx, spec, out); err != nil {
+		return "", err
+	}
+	identity := headers.Values("X-Xberg-Room-Publication")
+	if len(identity) != 1 || !proPublicationIdentityPattern.MatchString(identity[0]) {
+		return "", fmt.Errorf("xberg: %s response has an invalid publication identity", operation)
+	}
+	return identity[0], nil
 }

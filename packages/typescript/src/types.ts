@@ -337,3 +337,19 @@ export type ListRoomLinksResponse = components["schemas"]["ListRoomLinksResponse
 export type RoomLinkResponse = components["schemas"]["RoomLinkResponse"];
 export type ProjectExtractionConfigResponse = components["schemas"]["ProjectExtractionConfigResponse"];
 export type ProUpdateProjectRequest = proComponents["schemas"]["UpdateProjectRequest"];
+
+export type ProAcceptInvitationRequest = proComponents["schemas"]["AcceptInvitationRequest"];
+export type ProCreateInvitationRequest = proComponents["schemas"]["CreateInvitationRequest"];
+export type ProCreateInvitationResponse = proComponents["schemas"]["CreateInvitationResponse"];
+export type ProMemberResponse = proComponents["schemas"]["MemberResponse"];
+export type ProRoomPublicationResponse = proComponents["schemas"]["ProPublicationResponse"];
+export type ProSetRoomPublicationRequest = proComponents["schemas"]["SetPublicationRequest"];
+export type ProApproveRoomPublicationRequest = proComponents["schemas"]["ApprovePublicationRequest"];
+export type BackendRebindProjectRequest = backendComponents["schemas"]["RebindProjectRequest"];
+export type BackendRebindProjectResponse = backendComponents["schemas"]["RebindProjectResponse"];
+
+/** Public metadata and the opaque identity of its approved revision. */
+export interface ProPublicRoomMetadata<T> {
+  publicationId: string;
+  metadata: T;
+}

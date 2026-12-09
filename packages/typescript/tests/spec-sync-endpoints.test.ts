@@ -81,7 +81,6 @@ describe("endpoints from the development OpenAPI sync", () => {
   it("checks tier-specific operations before making a request", async () => {
     const enterprise = fixture("enterprise", {});
     const pro = fixture("pro", {});
-    await expect(enterprise.client.getJobPageInventory("job")).rejects.toThrow("requires the 'pro' tier");
     await expect(enterprise.client.listRagDocuments("rag", { projectId: "project" })).rejects.toThrow(
       "requires the 'pro' tier",
     );

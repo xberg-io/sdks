@@ -24,12 +24,31 @@ from xberg_io_sdk._generated_api.models.room_accept_invitation_request import Ro
 from xberg_io_sdk._generated_api.models.room_link_response import RoomLinkResponse
 from xberg_io_sdk._generated_api.models.saved_suggestion_baseline_response import SavedSuggestionBaselineResponse
 from xberg_io_sdk._generated_api.models.suggestion_models_response import SuggestionModelsResponse
+from xberg_io_sdk._generated_backend.models.rebind_project_request import (
+    RebindProjectRequest as BackendRebindProjectRequest,
+)
+from xberg_io_sdk._generated_backend.models.rebind_project_response import (
+    RebindProjectResponse as BackendRebindProjectResponse,
+)
+from xberg_io_sdk._generated_pro.models.accept_invitation_request import (
+    AcceptInvitationRequest as ProAcceptInvitationRequest,
+)
+from xberg_io_sdk._generated_pro.models.approve_publication_request import ApprovePublicationRequest
+from xberg_io_sdk._generated_pro.models.create_invitation_request import (
+    CreateInvitationRequest as ProCreateInvitationRequest,
+)
+from xberg_io_sdk._generated_pro.models.create_invitation_response import (
+    CreateInvitationResponse as ProCreateInvitationResponse,
+)
 from xberg_io_sdk._generated_pro.models.document_submission import DocumentSubmission
 from xberg_io_sdk._generated_pro.models.health_response import HealthResponse as ProHealthResponse
+from xberg_io_sdk._generated_pro.models.member_response import MemberResponse as ProMemberResponse
 from xberg_io_sdk._generated_pro.models.pro_integration_list_response import ProIntegrationListResponse
+from xberg_io_sdk._generated_pro.models.pro_publication_response import ProPublicationResponse
 from xberg_io_sdk._generated_pro.models.registered_document_request import RegisteredDocumentRequest
+from xberg_io_sdk._generated_pro.models.set_publication_request import SetPublicationRequest as ProSetPublicationRequest
 from xberg_io_sdk._generated_pro.models.update_project_request import UpdateProjectRequest as ProUpdateProjectRequest
-from xberg_io_sdk.client import AsyncXbergClient, EnterpriseHealth, GetJobResponse, XbergClient
+from xberg_io_sdk.client import AsyncXbergClient, EnterpriseHealth, GetJobResponse, ProPublicRoomMetadata, XbergClient
 from xberg_io_sdk.errors import (
     AuthError,
     DataRoomsDisabledError,
@@ -64,8 +83,11 @@ __all__ = [
     "DEFAULT_WEBHOOK_TOLERANCE_SECONDS",
     "WEBHOOK_SIGNATURE_HEADER",
     "AcceptedInvitationResponse",
+    "ApprovePublicationRequest",
     "AsyncXbergClient",
     "AuthError",
+    "BackendRebindProjectRequest",
+    "BackendRebindProjectResponse",
     "CreateRoomLinkRequest",
     "DataRoomsDisabledError",
     "DocumentSubmission",
@@ -91,8 +113,15 @@ __all__ = [
     "PreconditionRequiredError",
     "PresetSuggestionDraftResponse",
     "PresetSuggestionRequest",
+    "ProAcceptInvitationRequest",
+    "ProCreateInvitationRequest",
+    "ProCreateInvitationResponse",
     "ProHealthResponse",
     "ProIntegrationListResponse",
+    "ProMemberResponse",
+    "ProPublicRoomMetadata",
+    "ProPublicationResponse",
+    "ProSetPublicationRequest",
     "ProUpdateProjectRequest",
     "ProjectExtractionConfigResponse",
     "RankedAvailability",

@@ -29,6 +29,8 @@ Poll, read, page through and cancel extraction jobs.
 | `ListJobs` | ListJobs lists jobs via GET /v1/jobs (paginated) |
 | `GetJob` | GetJob fetches a tagged extraction or crawl job record by ID |
 | `GetJobResult` | GetJobResult fetches a job's stored extraction result via GET /v1/jobs/{id}/result |
+| `GetJobPageInventory` | GetJobPageInventory lists the page rasters stored for an extraction job (GET /v1/jobs/{jobID}/pages) |
+| `GetJobPageInventoryForProject` | GetJobPageInventoryForProject reads a job's page inventory in an explicit project on either tier |
 | `GetJobPage` | GetJobPage downloads one page raster persisted during a structured extraction (GET /v1/jobs/{jobID}/pages/{pageNumber}) |
 | `CancelJob` | CancelJob cancels a running job (DELETE /v1/jobs/{id}) |
 | `WaitForJob` | WaitForJob polls GET /v1/jobs/{id} until the job reaches a terminal status or the configured timeout elapses |
@@ -67,13 +69,13 @@ Project-scoped presets you create and update.
 
 ## Preset suggestions
 
-Enterprise model discovery, saved preset baselines, and draft suggestions.
+Model discovery, saved preset baselines, and draft suggestions on enabled deployments.
 
 | Method | Description |
 | --- | --- |
-| `ListPresetSuggestionModels` | ListPresetSuggestionModels lists the models available for Enterprise preset suggestions. |
-| `GetSavedPresetSuggestionBaseline` | GetSavedPresetSuggestionBaseline reads a saved Enterprise preset's revision and fingerprint. |
-| `SuggestPreset` | SuggestPreset creates a validated Enterprise preset draft from completed job samples. |
+| `ListPresetSuggestionModels` | ListPresetSuggestionModels lists the models available for preset suggestions. |
+| `GetSavedPresetSuggestionBaseline` | GetSavedPresetSuggestionBaseline reads a saved preset's revision and fingerprint. |
+| `SuggestPreset` | SuggestPreset creates a validated preset draft from completed job samples. |
 
 ## RAG
 
@@ -82,6 +84,7 @@ Collections, documents and retrieval.
 | Method | Description |
 | --- | --- |
 | `ListRagCollections` | ListRagCollections lists RAG collections (GET /v1/rag/collections). |
+| `ListRagDocuments` | ListRagDocuments lists a page of documents in a RAG collection (GET /v1/rag/collections/{name}/documents) |
 | `CreateRagCollection` | CreateRagCollection creates a RAG collection (POST /v1/rag/collections). |
 | `GetRagCollection` | GetRagCollection fetches a RAG collection (GET /v1/rag/collections/{name}). |
 | `DeleteRagCollection` | DeleteRagCollection deletes a RAG collection (DELETE /v1/rag/collections/{name}) |
@@ -135,7 +138,7 @@ Project documents on both tiers and document history on Enterprise.
 
 ## Data rooms
 
-Room management on both tiers. Grants, invitations, publication and anonymous access require Enterprise.
+Room management and grants on both tiers, with edition-specific publication and sharing.
 
 | Method | Description |
 | --- | --- |
@@ -153,7 +156,7 @@ Room management on both tiers. Grants, invitations, publication and anonymous ac
 | `DownloadRoomItem` | DownloadRoomItem returns the original bytes of a room item (GET /v1/rooms/{roomID}/items/{documentID}/download) |
 | `GetRoomItemPage` | GetRoomItemPage returns one 1-indexed page of a room item as PNG bytes (GET /v1/rooms/{roomID}/items/{documentID}/pages/{pageNumber}), whatever the room's download setting |
 | `ListRoomMembers` | ListRoomMembers lists the users holding a grant on a room (GET /v1/rooms/{roomID}/members, paginated) |
-| `ListRoomEligibleMembers` | ListRoomEligibleMembers lists project members who can receive a room grant |
+| `ListRoomEligibleMembers` | ListRoomEligibleMembers lists project members who can receive a room grant. |
 | `AddRoomMember` | AddRoomMember gives a project member a grant on a room (POST /v1/rooms/{roomID}/members) |
 | `ChangeRoomMemberRole` | ChangeRoomMemberRole changes a member's role to an editor or a viewer (PATCH /v1/rooms/{roomID}/members/{userID}) |
 | `RemoveRoomMember` | RemoveRoomMember removes a member's grant on a room (DELETE /v1/rooms/{roomID}/members/{userID}) |
@@ -170,6 +173,11 @@ Room management on both tiers. Grants, invitations, publication and anonymous ac
 | `AcceptRoomInvitation` | AcceptRoomInvitation accepts an invitation token for the signed-in user and grants them the room (POST /v1/room-invitations/accept) |
 | `GetRoomPublication` | GetRoomPublication reads a room's public-view settings (GET /v1/rooms/{roomID}/publication) |
 | `SetRoomPublication` | SetRoomPublication publishes or unpublishes a room and optionally sets its mode and download setting (PUT /v1/rooms/{roomID}/publication), sending version as If-Match; a nil field keeps its stored value |
+| `GetProRoomPublication` | GetProRoomPublication reads publication settings, including the review generation, pinned revision and any approval expiry |
+| `SetProRoomPublication` | SetProRoomPublication stages or unpublishes a room using its current version |
+| `ApproveProRoomPublication` | ApproveProRoomPublication approves the exact review generation and pinned revision for 24 hours |
+| `GetProPublicRoom` | GetProPublicRoom reads an approved publication without sending credentials. |
+| `ListProPublicRoomItems` | ListProPublicRoomItems lists metadata for a page of approved items without sending credentials |
 | `GetPublicRoom` | GetPublicRoom reads a published room by its slug (GET /public/rooms/{slug}) |
 | `ListPublicRoomItems` | ListPublicRoomItems lists a published room's items in room order (GET /public/rooms/{slug}/items, paginated) without sending a credential |
 | `GetPublicRoomItemContent` | GetPublicRoomItemContent fetches the extraction result of a published room's item (GET /public/rooms/{slug}/items/{itemRef}/content) without sending a credential |
@@ -209,7 +217,7 @@ Upload staging and metering on both tiers.
 
 ## Control plane
 
-Pro-only projects, keys and integrations.
+Pro projects, keys, integrations, and project invitations.
 
 | Method | Description |
 | --- | --- |
@@ -218,6 +226,9 @@ Pro-only projects, keys and integrations.
 | `ProGetProject` | ProGetProject reads a live project visible to the caller |
 | `ProUpdateProject` | ProUpdateProject renames a project |
 | `ProDeleteProject` | ProDeleteProject soft-deletes a project and revokes its API keys |
+| `ProInviteUser` | ProInviteUser creates a project invitation using a verified Pro OIDC session. |
+| `ProRevokeInvitation` | ProRevokeInvitation revokes a pending invitation using a verified Pro OIDC session. |
+| `ProAcceptInvitation` | ProAcceptInvitation consumes a project invitation as the verified invitee |
 | `ListAPIKeys` | ListAPIKeys lists a project's API keys (GET /v1/projects/{projectID}/api-keys, paginated) |
 | `CreateAPIKey` | CreateAPIKey issues a new API key for a project (POST /v1/projects/{projectID}/api-keys) |
 | `RevokeAPIKey` | RevokeAPIKey revokes an API key (DELETE /v1/projects/{projectID}/api-keys/{keyID}) |
@@ -232,7 +243,7 @@ Pro-only projects, keys and integrations.
 
 ## Enterprise control plane
 
-All backend operations use the configured control-plane origin and credential.
+Backend operations use the control-plane origin. Session rebinding takes an explicit human bearer.
 
 | Method | Description |
 | --- | --- |
@@ -241,6 +252,7 @@ All backend operations use the configured control-plane origin and credential.
 | `GetUserProfile` | GetUserProfile calls GET /auth/profile on the Enterprise control plane |
 | `UpdateUserProfile` | UpdateUserProfile calls PATCH /auth/profile on the Enterprise control plane |
 | `BackendLogin` | BackendLogin calls POST /auth/login on the Enterprise control plane. |
+| `RebindSessionProject` | RebindSessionProject selects the default project for an Enterprise human session using its original bearer |
 | `Healthz` | Healthz calls GET /healthz on the Enterprise control plane. |
 | `Readyz` | Readyz calls GET /readyz on the Enterprise control plane. |
 | `AcceptInvitation` | AcceptInvitation calls POST /v1/invitations/accept on the Enterprise control plane. |
@@ -347,13 +359,11 @@ Read back what the client was configured with. Go only; the other two expose the
 | `BackendCreateRoleBoundAPIKey` | BackendCreateRoleBoundAPIKey issues an Enterprise API key restricted to a custom project role. |
 | `BindIntegrationRagTarget` | BindIntegrationRagTarget permanently binds an integration to an existing collection in the same project (PUT /v1/projects/{project_id}/integrations/{iid}/sync/rag-target) |
 | `GetIntegrationSync` | GetIntegrationSync reads durable synchronization state |
-| `GetJobPageInventory` | GetJobPageInventory lists the page rasters stored for an extraction job (GET /v1/jobs/{jobID}/pages) |
 | `GetLicenseInfo` | GetLicenseInfo reports the instance's license state (GET /v1/license): licensee, license ID, plan, expiry, grace window and days remaining |
 | `GetSamlConnectionTestStatus` | GetSamlConnectionTestStatus checks the status of an Enterprise SAML provider test. |
 | `GetSubscriptionDelivery` | GetSubscriptionDelivery fetches one delivery attempt with its bounded request and response previews (GET /v1/webhooks/{webhookID}/deliveries/{deliveryID}) |
 | `GetWebhookDelivery` | GetWebhookDelivery calls GET /v1/projects/{id}/webhooks/{wh_id}/deliveries/{delivery_id} on the Enterprise control plane. |
 | `ListManagedEmbeddingPresets` | ListManagedEmbeddingPresets lists the curated embedding presets a RAG collection may name (GET /v1/rag/embedding-presets) |
-| `ListRagDocuments` | ListRagDocuments lists a page of documents in a RAG collection (GET /v1/rag/collections/{name}/documents) |
 | `ListSubscriptionDeliveries` | ListSubscriptionDeliveries lists a webhook subscription's delivery attempts (GET /v1/webhooks/{webhookID}/deliveries, paginated) |
 | `PutLocalUpload` | PutLocalUpload writes raw document bytes against a presigned capability (PUT /v1/uploads/local/{projectID}/{token}, 204) |
 | `RevokeScimConnection` | RevokeScimConnection revokes an Enterprise SCIM connection. |

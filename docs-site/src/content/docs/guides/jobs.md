@@ -19,6 +19,14 @@ expose `job_type` for narrowing before accessing variant fields. Go returns `Get
 decode its extraction or crawl variant with `AsGetJobResponse0` or `AsGetJobResponse1`.
 The wait and batch extraction helpers return extraction records and reject crawl IDs.
 
+## Rendered page inventory
+
+Call `get_job_page_inventory` / `getJobPageInventory` / `GetJobPageInventory` to list the
+rendered pages exposed by `GET /v1/jobs/{id}/pages` on Pro and Enterprise. Use an authorized
+project selector when reading outside the client's default project. Supply `project_id` in
+Python, `projectId` in TypeScript, or call `GetJobPageInventoryForProject` in Go. Use `get_job_page` /
+`getJobPage` / `GetJobPage` to download a specific rendered page.
+
 ## Polling by hand
 
 ```python title="Python"
@@ -144,6 +152,6 @@ In Go, derive `projectCtx := xberg.WithProProject(ctx, projectID)` and pass that
 existing extraction and job methods. The selection follows internal job reads and polling, and
 concurrent contexts can select different projects on the same client.
 
-Explicit project selection requires Pro. The SDK sends `X-Project-ID` when submitting extraction,
+Project selection for extraction, polling, and cancellation requires Pro. The SDK sends `X-Project-ID` when submitting extraction,
 `project_id` in the batch status request body, and `project_id` in the query when reading or
 cancelling individual jobs. Go's project context leaves unrelated routes unchanged.

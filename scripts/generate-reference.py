@@ -33,6 +33,8 @@ GROUPS: list[tuple[str, str, list[str]]] = [
             "list_jobs",
             "get_job",
             "get_job_result",
+            "get_job_page_inventory",
+            "get_job_page_inventory_for_project",
             "get_job_page",
             "cancel_job",
             "wait_for_job",
@@ -53,7 +55,7 @@ GROUPS: list[tuple[str, str, list[str]]] = [
     ),
     (
         "Preset suggestions",
-        "Enterprise model discovery, saved preset baselines, and draft suggestions.",
+        "Model discovery, saved preset baselines, and draft suggestions on enabled deployments.",
         ["list_preset_suggestion_models", "get_saved_preset_suggestion_baseline", "suggest_preset"],
     ),
     (
@@ -61,6 +63,7 @@ GROUPS: list[tuple[str, str, list[str]]] = [
         "Collections, documents and retrieval.",
         [
             "list_rag_collections",
+            "list_rag_documents",
             "create_rag_collection",
             "get_rag_collection",
             "delete_rag_collection",
@@ -102,7 +105,7 @@ GROUPS: list[tuple[str, str, list[str]]] = [
     ),
     (
         "Data rooms",
-        "Room management on both tiers. Grants, invitations, publication and anonymous access require Enterprise.",
+        "Room management and grants on both tiers, with edition-specific publication and sharing.",
         [
             "list_rooms",
             "create_room",
@@ -135,6 +138,11 @@ GROUPS: list[tuple[str, str, list[str]]] = [
             "accept_room_invitation",
             "get_room_publication",
             "set_room_publication",
+            "get_pro_room_publication",
+            "set_pro_room_publication",
+            "approve_pro_room_publication",
+            "get_pro_public_room",
+            "list_pro_public_room_items",
             "get_public_room",
             "list_public_room_items",
             "get_public_room_item_content",
@@ -165,13 +173,16 @@ GROUPS: list[tuple[str, str, list[str]]] = [
     ),
     (
         "Control plane",
-        "Pro-only projects, keys and integrations.",
+        "Pro projects, keys, integrations, and project invitations.",
         [
             "list_projects",
             "create_project",
             "pro_get_project",
             "pro_update_project",
             "pro_delete_project",
+            "pro_invite_user",
+            "pro_revoke_invitation",
+            "pro_accept_invitation",
             "list_api_keys",
             "create_api_key",
             "revoke_api_key",
@@ -187,13 +198,14 @@ GROUPS: list[tuple[str, str, list[str]]] = [
     ),
     (
         "Enterprise control plane",
-        "All backend operations use the configured control-plane origin and credential.",
+        "Backend operations use the control-plane origin. Session rebinding takes an explicit human bearer.",
         [
             "delete_account",
             "get_auth_config",
             "get_user_profile",
             "update_user_profile",
             "backend_login",
+            "rebind_session_project",
             "healthz",
             "readyz",
             "accept_invitation",
@@ -364,11 +376,20 @@ LANGS = {
 # through methods, where Python and TypeScript expose plain attributes. Go also
 # keeps PresignUpload/ConfirmUpload returning json.RawMessage for existing
 # callers and adds typed twins, where the other two return decoded values from
-# the one method. Every other name must exist in all three.
+# the one method. Its project-scoped inventory twin preserves the existing Go
+# method signature. Every other name must exist in all three.
 LANGUAGE_LOCAL = {
     "python": {"close", "aclose"},
     "typescript": set(),
-    "go": {"BaseURL", "ControlPlaneBaseURL", "HTTPClient", "Target", "PresignUploadTyped", "ConfirmUploadTyped"},
+    "go": {
+        "BaseURL",
+        "ControlPlaneBaseURL",
+        "HTTPClient",
+        "Target",
+        "PresignUploadTyped",
+        "ConfirmUploadTyped",
+        "GetJobPageInventoryForProject",
+    },
 }
 
 

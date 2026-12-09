@@ -29,6 +29,7 @@ Poll, read, page through and cancel extraction jobs.
 | `list_jobs` | List jobs via ``GET /v1/jobs`` (paginated). Returns the decoded response body. |
 | `get_job` | Fetch a tagged extraction or crawl job record (``GET /v1/jobs/{id}``). |
 | `get_job_result` | Fetch a job's stored result envelope (``GET /v1/jobs/{id}/result``). |
+| `get_job_page_inventory` | List stored one-based page image numbers for an extraction job in the selected project. |
 | `get_job_page` | Fetch a rendered page image (``GET /v1/jobs/{id}/pages/{n}``, ``image/png`` bytes). |
 | `cancel_job` | Cancel an extraction job (``DELETE /v1/jobs/{id}``, 204 whether pending or already terminal). |
 | `wait_for_job` | Poll ``GET /v1/jobs/{id}`` until the job reaches a terminal status or ``timeout`` elapses. |
@@ -67,13 +68,13 @@ Project-scoped presets you create and update.
 
 ## Preset suggestions
 
-Enterprise model discovery, saved preset baselines, and draft suggestions.
+Model discovery, saved preset baselines, and draft suggestions on enabled deployments.
 
 | Method | Description |
 | --- | --- |
-| `list_preset_suggestion_models` | Enterprise only: list models available for preset suggestions. |
-| `get_saved_preset_suggestion_baseline` | Enterprise only: read a saved preset's revision and fingerprint for a suggestion. |
-| `suggest_preset` | Enterprise only: generate a validated preset draft from completed job samples. |
+| `list_preset_suggestion_models` | List models available for preset suggestions. |
+| `get_saved_preset_suggestion_baseline` | Read a saved preset's revision and fingerprint for a suggestion. |
+| `suggest_preset` | Generate a validated preset draft from completed job samples. |
 
 ## RAG
 
@@ -82,6 +83,7 @@ Collections, documents and retrieval.
 | Method | Description |
 | --- | --- |
 | `list_rag_collections` | List RAG collections (``GET /v1/rag/collections``). |
+| `list_rag_documents` | List live collection documents. Pass the previous page's cursor to continue. |
 | `create_rag_collection` | Create a RAG collection (``POST /v1/rag/collections``). |
 | `get_rag_collection` | Fetch a RAG collection (``GET /v1/rag/collections/{name}``). |
 | `delete_rag_collection` | Delete a RAG collection (``DELETE /v1/rag/collections/{name}``, 204). |
@@ -135,7 +137,7 @@ Project documents on both tiers and document history on Enterprise.
 
 ## Data rooms
 
-Room management on both tiers. Grants, invitations, publication and anonymous access require Enterprise.
+Room management and grants on both tiers, with edition-specific publication and sharing.
 
 | Method | Description |
 | --- | --- |
@@ -152,13 +154,13 @@ Room management on both tiers. Grants, invitations, publication and anonymous ac
 | `get_room_item_content` | Enterprise only: read a room item's extraction result (``GET /v1/rooms/{id}/items/{document_id}/content``). |
 | `download_room_item` | Enterprise only: download a room item's original file (``GET /v1/rooms/{id}/items/{document_id}/download``, bytes). |
 | `get_room_item_page` | Enterprise only: fetch one page of a room item as PNG (``GET /v1/rooms/{id}/items/{document_id}/pages/{n}``, bytes). |
-| `list_room_members` | List the users holding a grant on a data room (``GET /v1/rooms/{id}/members``, paginated). |
-| `list_room_eligible_members` | Enterprise only: list project members who can receive a room grant. |
-| `add_room_member` | Enterprise only: grant a project member a role on a data room (``POST /v1/rooms/{id}/members``, 201). |
-| `change_room_member_role` | Enterprise only: change a room member's role (``PATCH /v1/rooms/{id}/members/{user_id}``). |
-| `remove_room_member` | Enterprise only: remove a member's grant on a data room (``DELETE /v1/rooms/{id}/members/{user_id}``). |
-| `transfer_room_ownership` | Enterprise only: make another room member the owner (``POST /v1/rooms/{id}/ownership``, 204). |
-| `leave_room` | Enterprise only: drop the caller's own grant on a data room (``POST /v1/rooms/{id}/leave``, 204). |
+| `list_room_members` | List the users holding a room grant. Supply a project selector for Pro. |
+| `list_room_eligible_members` | List project members who can receive a room grant. |
+| `add_room_member` | Grant a project member a role on a data room (``POST /v1/rooms/{id}/members``, 201). |
+| `change_room_member_role` | Change a room member's role (``PATCH /v1/rooms/{id}/members/{user_id}``). |
+| `remove_room_member` | Remove a member's grant on a data room (``DELETE /v1/rooms/{id}/members/{user_id}``). |
+| `transfer_room_ownership` | Make another room member the owner (``POST /v1/rooms/{id}/ownership``, 204). |
+| `leave_room` | Drop the caller's own grant on a data room (``POST /v1/rooms/{id}/leave``, 204). |
 | `list_room_links` | Enterprise only: list a data room's share links. |
 | `create_room_link` | Enterprise only: create a share link for a data room. |
 | `revoke_room_link` | Enterprise only: revoke a data room share link and its grants. |
@@ -170,6 +172,11 @@ Room management on both tiers. Grants, invitations, publication and anonymous ac
 | `accept_room_invitation` | Enterprise only: accept a room invitation for the signed-in user (``POST /v1/room-invitations/accept``). |
 | `get_room_publication` | Enterprise only: read a data room's publication settings (``GET /v1/rooms/{id}/publication``). |
 | `set_room_publication` | Enterprise only: publish or unpublish a data room (``PUT /v1/rooms/{id}/publication``). |
+| `get_pro_room_publication` | Pro: read settings and approval expiry for a metadata publication. |
+| `set_pro_room_publication` | Pro: stage reviewed metadata for separate approval, or withdraw it. Downloads and live mode are unavailable. |
+| `approve_pro_room_publication` | Pro: explicitly approve the reviewed generation and revision for 24 hours using the exact room version. |
+| `get_pro_public_room` | Pro: read an approved room's public metadata without sending credentials. |
+| `list_pro_public_room_items` | Pro: read a public page without credentials. Compare publication IDs to detect changes across pages. |
 | `get_public_room` | Enterprise only: read a published data room by slug, sending no credential (``GET /public/rooms/{slug}``). |
 | `list_public_room_items` | Enterprise only: list a published room's items, sending no credential (``GET /public/rooms/{slug}/items``). |
 | `get_public_room_item_content` | Enterprise only: read a published room item's extraction result, sending no credential (``GET /public/rooms/{slug}/items/{item_ref}/content``). |
@@ -207,7 +214,7 @@ Upload staging and metering on both tiers.
 
 ## Control plane
 
-Pro-only projects, keys and integrations.
+Pro projects, keys, integrations, and project invitations.
 
 | Method | Description |
 | --- | --- |
@@ -216,6 +223,9 @@ Pro-only projects, keys and integrations.
 | `pro_get_project` | Pro only: read a live project visible to the caller. |
 | `pro_update_project` | Pro only: rename a project. |
 | `pro_delete_project` | Pro only: soft-delete a project and revoke its API keys. |
+| `pro_invite_user` | Pro Standard: invite a verified email with a signed human session. Deliver the returned token privately. |
+| `pro_revoke_invitation` | Pro Standard: revoke a pending project invitation with a signed human session. |
+| `pro_accept_invitation` | Pro Standard: accept an invitation with the recipient's verified human session. |
 | `list_api_keys` | Pro only: list a project's API keys (``GET /v1/projects/{project_id}/api-keys``). |
 | `create_api_key` | Pro only: mint a project API key (``POST /v1/projects/{project_id}/api-keys``). |
 | `revoke_api_key` | Pro only: revoke an API key (``DELETE /v1/projects/{project_id}/api-keys/{key_id}``). |
@@ -230,7 +240,7 @@ Pro-only projects, keys and integrations.
 
 ## Enterprise control plane
 
-All backend operations use the configured control-plane origin and credential.
+Backend operations use the control-plane origin. Session rebinding takes an explicit human bearer.
 
 | Method | Description |
 | --- | --- |
@@ -239,6 +249,7 @@ All backend operations use the configured control-plane origin and credential.
 | `get_user_profile` | Enterprise backend: Get the authenticated user's durable profile (``GET /auth/profile``). |
 | `update_user_profile` | Enterprise backend: Update the authenticated user's display name (``PATCH /auth/profile``). |
 | `backend_login` | Enterprise backend: Authenticate with an OIDC ID token and receive a backend JWT (``POST /auth/login``). |
+| `rebind_session_project` | Enterprise backend: exchange an original human session for one with a new default project. |
 | `healthz` | Enterprise backend: Liveness probe - returns 200 if the process is running (``GET /healthz``). |
 | `readyz` | Enterprise backend: Readiness probe - returns 200 if the service can handle traffic (``GET /readyz``). |
 | `accept_invitation` | Enterprise backend: Accept an invitation using a token (``POST /v1/invitations/accept``). |
@@ -334,13 +345,11 @@ Pro-only session and configuration reads.
 | `backend_create_role_bound_api_key` | Enterprise backend: create an API key scoped to a project role. |
 | `bind_integration_rag_target` | Pro only: permanently bind an S3 integration to a managed RAG collection. |
 | `get_integration_sync` | Pro only: read durable synchronization state for an integration. |
-| `get_job_page_inventory` | Pro only: list stored one-based page image numbers for an extraction job. |
 | `get_license_info` | Pro only: report the instance's license state and entitlements (``GET /v1/license``). |
 | `get_saml_connection_test_status` | Enterprise backend: fetch the status of an unexpired SAML connection test. |
 | `get_subscription_delivery` | Enterprise only: read one delivery's payload previews (``GET /v1/webhooks/{id}/deliveries/{delivery_id}``). |
 | `get_webhook_delivery` | Enterprise backend: Fetch bounded payload previews for one retained managed attempt. (``GET /v1/projects/{id}/webhooks/{wh_id}/deliveries/{delivery_id}``). |
 | `list_managed_embedding_presets` | List the curated embedding presets a RAG collection may name (``GET /v1/rag/embedding-presets``). |
-| `list_rag_documents` | List live collection documents. Pass the previous page's cursor to continue. |
 | `list_subscription_deliveries` | Enterprise only: list a subscription's delivery attempts (``GET /v1/webhooks/{id}/deliveries``). |
 | `put_local_upload` | Pro only: write document bytes against a presigned capability (``PUT /v1/uploads/local/{project_id}/{token}``, 204). |
 | `revoke_scim_connection` | Enterprise backend: revoke SCIM credentials and tokens without changing provisioned members. |

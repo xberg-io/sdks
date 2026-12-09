@@ -9,6 +9,10 @@ The control-plane origin defaults to the data-plane origin.
 
 ## Client surfaces
 
+Availability depends on the product release and deployment profile. The table covers the SDK's
+current capabilities. The versioned baselines below show which product releases were used previously
+to generate the SDK.
+
 | Surface | Pro | Enterprise | Client behavior |
 | --- | --- | --- | --- |
 | Extraction, batches, job polling/results/cancellation | Yes | Yes | Shared methods use `base_url`. |
@@ -16,14 +20,16 @@ The control-plane origin defaults to the data-plane origin.
 | RAG, auto-tune, tuning profiles | Yes | Yes | Shared methods. On Pro these are operator switches (`PRO_RAG_ENABLED`, `PRO_AUTO_TUNE_ENABLED`), both on by default — not licence entitlements. |
 | Inline extraction webhooks | Yes | Yes | Supplied on the extraction request. |
 | Projects, API keys, integrations, project RAG configuration | Yes | Yes | Existing Pro methods use `base_url`; Enterprise uses dedicated backend methods. |
-| Members, invitations, managed webhook subscriptions, analytics | No | Yes | Dedicated Enterprise backend methods use `control_plane_base_url`. |
-| Enrichment, upload staging, page images | Yes | Yes | Data-plane methods use `base_url`. |
+| Project invitations | Yes | Yes | Pro uses the API origin and a verified OIDC session. Enterprise uses the backend origin. |
+| Member administration, managed webhook subscriptions, analytics, session project rebinding | No | Yes | Dedicated Enterprise backend methods use `control_plane_base_url`. |
+| Enrichment, upload staging, page inventory and images | Yes | Yes | Data-plane methods use `base_url`. |
 | Register a document with default extraction settings | Yes | No | Pro data-plane method uses `base_url`. |
 | Document version history, diff and extraction telemetry | No | Yes | Enterprise data-plane methods use `base_url`. |
-| Preset suggestions | No | Yes | Requires a deployment with suggestions enabled. |
+| Preset suggestions | Yes | Yes | Requires a deployment with suggestions enabled. |
 | Ranked full-text retrieval | Yes | Yes | Check the collection's availability before retrieving. |
-| Data rooms: room management, item ordering, read-only member list and project document list | Yes | Yes | The data-plane methods use `base_url`. See [Data rooms](/guides/data-rooms/). |
-| Data rooms: content, member grants, invitations, publication and public view | No | Yes | Enterprise data-plane methods use `base_url`. |
+| Data rooms: management, item ordering, member list and grants | Yes | Yes | See [Data rooms](/guides/data-rooms/) for deployment requirements. |
+| Data rooms: publication and public metadata | Yes | Yes | Pro uses reviewed metadata with time-limited approval. |
+| Data rooms: content, downloads, guest invitations and share links | No | Yes | Enterprise data-plane methods use `base_url`. |
 | Crawl event stream | Yes | Yes | Data-plane stream; supply caller cancellation. |
 
 ## Released OpenAPI baselines

@@ -303,3 +303,15 @@ func (c *Client) requireTier(ctx context.Context, required Target, method string
 	}
 	return nil
 }
+
+// requireKnownTier rejects a known mismatch without a discovery request.
+func (c *Client) requireKnownTier(required Target, operation string) error {
+	tier := string(c.cfg.target)
+	if tier == "" {
+		tier, _ = c.cachedTier()
+	}
+	if tier != "" && tier != string(required) {
+		return &TierError{Method: operation, Required: string(required), Actual: tier}
+	}
+	return nil
+}
