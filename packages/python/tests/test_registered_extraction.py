@@ -26,6 +26,7 @@ if TYPE_CHECKING:
 _PROJECT = "11111111-1111-4111-8111-111111111111"
 _ATTEMPT = "22222222-2222-4222-8222-222222222222"
 _JOB = "33333333-3333-4333-8333-333333333333"
+_AMBIENT_ATTEMPT = "44444444-4444-4444-8444-444444444444"
 _SESSION = "fixture-original-session"
 _REGISTER = "/v1/extract/registered"
 _ATTEMPTS = f"{_REGISTER}/attempts"
@@ -49,7 +50,7 @@ async def sdk(request: pytest.FixtureRequest, base_url: str) -> AsyncIterator[Xb
             "Cookie": "fixture=1",
             "X-Api-Key": "fixture-header-key",
             "X-Project-ID": "ambient",
-            "X-Xberg-Registration-Attempt": "ambient-attempt",
+            "X-Xberg-Registration-Attempt": _AMBIENT_ATTEMPT,
         },
         retries=1,
         retry_on=[429, 503, 504],
@@ -108,6 +109,8 @@ async def test_attempt_registration_preserves_receipt_states_and_request_identit
     assert (reserve.call_count, read.call_count, submit.call_count) == (1, 4, 2)
     assert reserve.calls[0].request.content == b""
     assert submit.calls[0].request.headers["X-Xberg-Registration-Attempt"] == _ATTEMPT
+    for route_call in [*reserve.calls, *read.calls]:
+        assert "X-Xberg-Registration-Attempt" not in route_call.request.headers
     for route_call in [*reserve.calls, *read.calls, submit.calls[0]]:
         wire = route_call.request
         assert wire.headers["Authorization"] == f"Bearer {_SESSION}"
@@ -138,6 +141,8 @@ async def test_validation_requires_original_session_before_attempt_requests(
         )
     with pytest.raises(ValueError, match="project ID"):
         await _call(sdk, "get_registered_extraction_attempt", _ATTEMPT, session_token=_SESSION, project_id=" ")
+    with pytest.raises(ValueError, match="attempt_id"):
+        await _call(sdk, "get_registered_extraction_attempt", "not-a-uuid", session_token=_SESSION)
     assert len(respx.calls) == 0
 
 
@@ -173,3 +178,20 @@ async def test_attempt_write_replays_explicit_rate_limit_only(
             await _call(sdk, method, *args, session_token=_SESSION, **kwargs)
         assert error.value.status_code == (failure if isinstance(failure, int) else None)
         assert route.call_count == 1
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "message"),
+    [
+        ("attempt_id", _AMBIENT_ATTEMPT, "does not match"),
+        ("status", "unrecognized", "invalid registration attempt response"),
+    ],
+)
+@respx.mock
+async def test_lookup_rejects_receipts_with_unexpected_identity_or_status(
+    sdk: XbergClient | AsyncXbergClient, base_url: str, field: str, value: str, message: str
+) -> None:
+    route = respx.get(f"{base_url}{_ATTEMPTS}/{_ATTEMPT}").respond(200, json={**_PENDING, field: value})
+    with pytest.raises(XbergError, match=message):
+        await _call(sdk, "get_registered_extraction_attempt", _ATTEMPT, session_token=_SESSION)
+    assert route.call_count == 1

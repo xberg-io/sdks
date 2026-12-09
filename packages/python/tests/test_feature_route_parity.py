@@ -377,6 +377,30 @@ async def test_sensitive_write_does_not_replay_ambiguous_transport_failure(
 
 
 @pytest.mark.parametrize("client_type", [XbergClient, AsyncXbergClient])
+@respx.mock
+async def test_pro_invite_and_revoke_use_the_path_project_without_an_inherited_selector(
+    base_url: str, api_key: str, client_type: type[XbergClient | AsyncXbergClient]
+) -> None:
+    invite = respx.post(base_url + INVITE_PATH).respond(201, json=INVITATION_RESPONSE)
+    revoke = respx.delete(f"{base_url}{INVITE_PATH}/{INVITE}").respond(204)
+    client = client_type(api_key=api_key, base_url=base_url, target="pro", headers={"X-Project-ID": ROOM})
+    if isinstance(client, AsyncXbergClient):
+        async with client:
+            response = await client.pro_invite_user(PROJECT, INVITATION_BODY, session_token=TOKEN)
+            await client.pro_revoke_invitation(PROJECT, str(response.id), session_token=TOKEN)
+    else:
+        with client:
+            response = client.pro_invite_user(PROJECT, INVITATION_BODY, session_token=TOKEN)
+            client.pro_revoke_invitation(PROJECT, str(response.id), session_token=TOKEN)
+    assert invite.call_count == revoke.call_count == 1
+    for route in (invite, revoke):
+        wire = route.calls.last.request
+        assert "X-Project-ID" not in wire.headers
+        assert wire.headers["Authorization"] == f"Bearer {TOKEN}"
+        assert not wire.url.query
+
+
+@pytest.mark.parametrize("client_type", [XbergClient, AsyncXbergClient])
 @pytest.mark.parametrize("project_id", [None, PROJECT])
 @respx.mock
 async def test_pro_accept_invitation_does_not_inherit_project_or_cookies_and_never_redirects(

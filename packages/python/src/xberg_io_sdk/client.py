@@ -877,16 +877,25 @@ def _project_selection_header(project_id: str | None) -> dict[str, str]:
     return {"X-Project-ID": project_id}
 
 
+def _registration_attempt_id(value: str | UUID, field: str) -> UUID:
+    try:
+        attempt_id = UUID(str(value))
+    except ValueError as exc:
+        raise ValueError(f"{field} must be a UUID") from exc
+    if not attempt_id.int:
+        raise ValueError(f"{field} must not be nil")
+    return attempt_id
+
+
 def _registration_headers(
     project_id: str | None, session_token: str | None, registration_attempt_id: str | UUID | None
 ) -> dict[str, str]:
     _check_session_token(session_token, required=registration_attempt_id is not None)
     headers = _project_selection_header(project_id)
     if registration_attempt_id is not None:
-        attempt_id = UUID(str(registration_attempt_id))
-        if not attempt_id.int:
-            raise ValueError("registration_attempt_id must not be nil")
-        headers[_REGISTRATION_ATTEMPT_HEADER] = str(attempt_id)
+        headers[_REGISTRATION_ATTEMPT_HEADER] = str(
+            _registration_attempt_id(registration_attempt_id, "registration_attempt_id")
+        )
     return headers
 
 
@@ -1087,6 +1096,23 @@ def _registration_attempt_write(method: str, path: str, extra_headers: Mapping[s
         path == _REGISTRATION_ATTEMPTS_PATH
         or (path == _REGISTERED_EXTRACT_PATH and _REGISTRATION_ATTEMPT_HEADER in (extra_headers or {}))
     )
+
+
+def _omit_registration_attempt_header(path: str, extra_headers: Mapping[str, str] | None) -> bool:
+    registration_path = path in {_REGISTERED_EXTRACT_PATH, _REGISTRATION_ATTEMPTS_PATH} or path.startswith(
+        f"{_REGISTRATION_ATTEMPTS_PATH}/"
+    )
+    return registration_path and _REGISTRATION_ATTEMPT_HEADER not in (extra_headers or {})
+
+
+def _parse_registration_attempt(payload: Any, expected_attempt_id: UUID | None = None) -> RegistrationAttemptResponse:
+    try:
+        receipt = RegistrationAttemptResponse.from_dict(_expect_object(payload, "registration attempt"))
+    except (AttributeError, KeyError, TypeError, ValueError) as exc:
+        raise XbergError("invalid registration attempt response", status_code=None) from exc
+    if expected_attempt_id is not None and receipt.attempt_id != expected_attempt_id:
+        raise XbergError("registration attempt response ID does not match the requested ID", status_code=None)
+    return receipt
 
 
 def _uncertain_submission(method: str, path: str) -> bool:
@@ -1465,7 +1491,7 @@ class XbergClient(_BaseClient):
                     self._replace_credential(request, control_plane=control_plane, public=public, token=token)
                 if omit_project_header:
                     request.headers.pop("X-Project-ID", None)
-                if path == _REGISTERED_EXTRACT_PATH and not registration_attempt_write:
+                if _omit_registration_attempt_header(path, extra_headers):
                     request.headers.pop(_REGISTRATION_ATTEMPT_HEADER, None)
                 response = self._send_job_request(request, wait_deadline, retries)
             except httpx.TransportError as exc:
@@ -1765,7 +1791,7 @@ class XbergClient(_BaseClient):
             extra_headers=_project_selection_header(project_id),
             omit_project_header=project_id is None,
         )
-        return RegistrationAttemptResponse.from_dict(_expect_object(payload, "registration attempt"))
+        return _parse_registration_attempt(payload)
 
     def get_registered_extraction_attempt(
         self, attempt_id: str | UUID, *, session_token: str, project_id: str | None = None
@@ -1775,15 +1801,16 @@ class XbergClient(_BaseClient):
         A pending receipt or a :class:`NotFoundError` leaves the upload outcome unconfirmed.
         """
         _check_session_token(session_token, required=True)
+        expected_id = _registration_attempt_id(attempt_id, "attempt_id")
         self._require_known_pro_tier("get_registered_extraction_attempt")
         payload = self._request_json(
             "GET",
-            f"{_REGISTRATION_ATTEMPTS_PATH}/{_q(attempt_id)}",
+            f"{_REGISTRATION_ATTEMPTS_PATH}/{expected_id}",
             token=session_token,
             extra_headers=_project_selection_header(project_id),
             omit_project_header=project_id is None,
         )
-        return RegistrationAttemptResponse.from_dict(_expect_object(payload, "registration attempt"))
+        return _parse_registration_attempt(payload, expected_id)
 
     def get_job(self, job_id: str, *, project_id: str | None = None) -> GetJobResponse:
         """Fetch a tagged extraction or crawl job record (``GET /v1/jobs/{id}``)."""
@@ -2363,6 +2390,7 @@ class XbergClient(_BaseClient):
             f"/v1/projects/{_q(project_id)}/invitations",
             json_body=_coerce_body(body),
             token=session_token,
+            omit_project_header=True,
             one_time_write=True,
         )
         return ProCreateInvitationResponse.from_dict(_expect_object(payload, "project invitation"))
@@ -2375,6 +2403,7 @@ class XbergClient(_BaseClient):
             "DELETE",
             f"/v1/projects/{_q(project_id)}/invitations/{_q(invitation_id)}",
             token=session_token,
+            omit_project_header=True,
             one_time_write=True,
         )
 
@@ -3856,7 +3885,7 @@ class AsyncXbergClient(_BaseClient):
                     self._replace_credential(request, control_plane=control_plane, public=public, token=token)
                 if omit_project_header:
                     request.headers.pop("X-Project-ID", None)
-                if path == _REGISTERED_EXTRACT_PATH and not registration_attempt_write:
+                if _omit_registration_attempt_header(path, extra_headers):
                     request.headers.pop(_REGISTRATION_ATTEMPT_HEADER, None)
                 response = await self._send_job_request(request, wait_deadline, retries)
             except httpx.TransportError as exc:
@@ -4148,7 +4177,7 @@ class AsyncXbergClient(_BaseClient):
             extra_headers=_project_selection_header(project_id),
             omit_project_header=project_id is None,
         )
-        return RegistrationAttemptResponse.from_dict(_expect_object(payload, "registration attempt"))
+        return _parse_registration_attempt(payload)
 
     async def get_registered_extraction_attempt(
         self, attempt_id: str | UUID, *, session_token: str, project_id: str | None = None
@@ -4158,15 +4187,16 @@ class AsyncXbergClient(_BaseClient):
         A pending receipt or a :class:`NotFoundError` leaves the upload outcome unconfirmed.
         """
         _check_session_token(session_token, required=True)
+        expected_id = _registration_attempt_id(attempt_id, "attempt_id")
         self._require_known_pro_tier("get_registered_extraction_attempt")
         payload = await self._request_json(
             "GET",
-            f"{_REGISTRATION_ATTEMPTS_PATH}/{_q(attempt_id)}",
+            f"{_REGISTRATION_ATTEMPTS_PATH}/{expected_id}",
             token=session_token,
             extra_headers=_project_selection_header(project_id),
             omit_project_header=project_id is None,
         )
-        return RegistrationAttemptResponse.from_dict(_expect_object(payload, "registration attempt"))
+        return _parse_registration_attempt(payload, expected_id)
 
     async def get_job(self, job_id: str, *, project_id: str | None = None) -> GetJobResponse:
         """Async equivalent of :meth:`XbergClient.get_job`."""
@@ -4754,6 +4784,7 @@ class AsyncXbergClient(_BaseClient):
             f"/v1/projects/{_q(project_id)}/invitations",
             json_body=_coerce_body(body),
             token=session_token,
+            omit_project_header=True,
             one_time_write=True,
         )
         return ProCreateInvitationResponse.from_dict(_expect_object(payload, "project invitation"))
@@ -4766,6 +4797,7 @@ class AsyncXbergClient(_BaseClient):
             "DELETE",
             f"/v1/projects/{_q(project_id)}/invitations/{_q(invitation_id)}",
             token=session_token,
+            omit_project_header=True,
             one_time_write=True,
         )
 
