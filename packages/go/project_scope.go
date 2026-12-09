@@ -170,10 +170,7 @@ func (c *Client) applyProProject(ctx context.Context, spec requestSpec) (request
 	if !ownsJobProjectScope(spec.method, u.EscapedPath()) {
 		return spec, nil
 	}
-	if strings.TrimSpace(projectID) == "" {
-		return spec, fmt.Errorf("xberg: Pro project ID must not be blank")
-	}
-	if err := c.requireTier(ctx, TargetPro, "job project selection"); err != nil {
+	if err := c.validateJobProject(ctx, projectID); err != nil {
 		return spec, err
 	}
 	if isExtractionSubmission(u.Path) {
@@ -185,6 +182,13 @@ func (c *Client) applyProProject(ctx context.Context, spec requestSpec) (request
 		spec.path = u.String()
 	}
 	return spec, nil
+}
+
+func (c *Client) validateJobProject(ctx context.Context, projectID string) error {
+	if strings.TrimSpace(projectID) == "" {
+		return fmt.Errorf("xberg: Pro project ID must not be blank")
+	}
+	return c.requireTier(ctx, TargetPro, "job project selection")
 }
 
 func (c *Client) applyProHeaderProject(ctx context.Context, spec requestSpec, projectID string) (requestSpec, error) {

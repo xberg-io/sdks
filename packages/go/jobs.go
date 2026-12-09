@@ -3,12 +3,10 @@ package xberg
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
 	"strconv"
-	"sync"
 	"time"
 )
 
@@ -205,27 +203,19 @@ func (c *Client) WaitForJob(
 ) (*ExtractionJobResponse, error) {
 	options := normaliseWaitOptions(opts)
 	start := time.Now()
-	deadline := start.Add(options.Timeout)
+	waitCtx, cancel := context.WithTimeout(ctx, options.Timeout)
+	defer cancel()
 	pollInterval := options.PollInterval
 	for {
-		job, err := c.getExtractionJob(ctx, jobID)
+		job, err := c.getExtractionJob(waitCtx, jobID)
 		if err != nil {
-			return nil, err
+			return nil, jobWaitError(ctx, waitCtx, jobID, start, err)
 		}
 		if IsTerminalStatus(job.Status) {
 			return jobFromTerminal(jobID, job)
 		}
-		if !time.Now().Before(deadline) {
-			return nil, &TimeoutError{JobID: jobID, Elapsed: time.Since(start)}
-		}
-		wait := pollInterval
-		if remaining := time.Until(deadline); remaining < wait {
-			wait = remaining
-		}
-		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		case <-time.After(wait):
+		if err := waitDelay(waitCtx, pollInterval); err != nil {
+			return nil, jobWaitError(ctx, waitCtx, jobID, start, err)
 		}
 		if options.Backoff == BackoffExponential {
 			pollInterval = nextPollInterval(pollInterval)
@@ -233,48 +223,14 @@ func (c *Client) WaitForJob(
 	}
 }
 
-// WaitForJobs concurrently waits for a slice of job IDs and returns their
-// results in submission order. Errors from individual jobs are propagated
-// immediately — the first error cancels the remaining waits.
-//
-// Part of the shared surface (Enterprise + Pro).
-func (c *Client) WaitForJobs(
-	ctx context.Context,
-	jobIDs []string,
-	opts *WaitOptions,
-) ([]*ExtractionJobResponse, error) {
-	if len(jobIDs) == 0 {
-		return nil, nil
+func jobWaitError(parent, wait context.Context, jobID string, start time.Time, err error) error {
+	if parent.Err() != nil {
+		return parent.Err()
 	}
-	results := make([]*ExtractionJobResponse, len(jobIDs))
-	errs := make([]error, len(jobIDs))
-	groupCtx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	var waitGroup sync.WaitGroup
-	for index, jobID := range jobIDs {
-		waitGroup.Add(1)
-		go func(i int, id string) {
-			defer waitGroup.Done()
-			result, err := c.WaitForJob(groupCtx, id, opts)
-			results[i] = result
-			if err != nil {
-				errs[i] = err
-				cancel()
-			}
-		}(index, jobID)
+	if wait.Err() != nil {
+		return &TimeoutError{JobID: jobID, Elapsed: time.Since(start)}
 	}
-	waitGroup.Wait()
-	for _, err := range errs {
-		if err != nil && !errors.Is(err, context.Canceled) {
-			return results, err
-		}
-	}
-	for _, err := range errs {
-		if err != nil {
-			return results, err
-		}
-	}
-	return results, nil
+	return err
 }
 
 // ExtractAndWait is a convenience wrapper that submits a single document and
@@ -321,11 +277,10 @@ func normaliseWaitOptions(opts *WaitOptions) WaitOptions {
 }
 
 func nextPollInterval(current time.Duration) time.Duration {
-	next := current * 2
-	if next > maxWaitPollInterval {
+	if current >= maxWaitPollInterval/2 {
 		return maxWaitPollInterval
 	}
-	return next
+	return current * 2
 }
 
 // jobFromTerminal returns a terminal job or maps a failed/cancelled state to an

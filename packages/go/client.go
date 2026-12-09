@@ -80,13 +80,12 @@ func WithTimeout(d time.Duration) Option {
 	return func(c *clientConfig) { c.timeout = d }
 }
 
-// WithRetries sets the maximum number of automatic retry attempts. Default: 0
-// (no retries). A transport failure and a 429 (honoring Retry-After) are
-// retried for every method; a 502, 503 or 504 only for GET, HEAD, OPTIONS, PUT
-// and DELETE that carry no If-Match. POST, PATCH and If-Match writes are not
-// retried on those statuses unless [WithRetryNonIdempotent] is also given. A
-// replayed DELETE whose first attempt applied returns [NotFoundError]. A 408 is
-// never retried.
+// WithRetries sets the maximum number of automatic retry attempts. Default: 0.
+// A 429 can be retried for any operation. Retries honor Retry-After as a
+// minimum. The client can retry 502, 503 and 504 for batch status reads, keyed
+// extraction, and idempotent methods without If-Match. Other writes need
+// [WithRetryNonIdempotent] to retry those statuses. A transport failure can
+// retry except on an unkeyed extraction submission. A 408 is never retried.
 func WithRetries(n int) Option {
 	return func(c *clientConfig) { c.retries = n }
 }
