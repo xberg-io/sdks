@@ -117,10 +117,10 @@ than the per-request timeout — the poll itself is always a short status read; 
 needs to span the whole extraction.
 
 Use `wait_for_jobs` / `waitForJobs` / `WaitForJobs` for several jobs. The client sends up to 100
-distinct outstanding IDs per request to `POST /v1/jobs/status`. Each terminal job is fetched once
-for its full job record. Successful results follow the input order, including repeated IDs. The
-client spaces out individual checks on older servers that report the batch status route as
-unavailable.
+distinct outstanding IDs per request to `POST /v1/jobs/status`. Pro accepts read-scope keys on
+this route when they have job-read access. The client reads full job records for terminal IDs.
+Successful results follow the input order, including repeated IDs. The client spaces out
+individual checks on older servers that report the batch status route as unavailable.
 
 One deadline covers the entire wait, including polling, terminal record reads and
 [rate-limit delays](/concepts/errors-and-retries/#job-wait-and-cancellation-deadlines).

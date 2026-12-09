@@ -256,9 +256,17 @@ const DOCUMENTS_PATH = "/v1/documents";
 const JOBS_PATH = "/v1/jobs";
 const JOB_STATUS_PATH = `${JOBS_PATH}/status`;
 const MAX_JOB_STATUS_IDS = 100;
+const MAX_TERMINAL_READS = 8;
+const MAX_TIMER_DELAY_MS = 2 ** 31 - 1;
 const LEGACY_POLL_SPACING_MS = 200;
 const MAX_JOB_RETRY_JITTER_MS = 100;
 const TERMINAL_STATUSES: ReadonlySet<string> = new Set(TERMINAL_JOB_STATUSES);
+const KNOWN_JOB_STATUSES: ReadonlySet<string> = new Set<Job["status"]>([
+  "awaiting_upload",
+  "pending",
+  "processing",
+  ...TERMINAL_JOB_STATUSES,
+]);
 const CRAWL_JOBS_PATH = "/v1/crawl-jobs";
 const WEBHOOKS_PATH = "/v1/webhooks";
 const ROOMS_PATH = "/v1/rooms";
@@ -816,7 +824,7 @@ export class XbergClient {
       json: body,
       headers: this.projectSelection(options),
       bearerToken: requiredSessionToken(options.sessionToken),
-      retryTransport: false,
+      retryUncertainWrite: false,
     });
   }
 
@@ -830,7 +838,7 @@ export class XbergClient {
     return this.requestJson("DELETE", `${this.projectPath(projectId)}/invitations/${encodePathSegment(invitationId)}`, {
       headers: this.projectSelection(options),
       bearerToken: requiredSessionToken(options.sessionToken),
-      retryTransport: false,
+      retryUncertainWrite: false,
     });
   }
 
@@ -844,7 +852,7 @@ export class XbergClient {
       json: body,
       headers: this.projectSelection(options),
       bearerToken: requiredSessionToken(options.sessionToken),
-      retryTransport: false,
+      retryUncertainWrite: false,
       omitProjectHeader: options.projectId === undefined,
     });
   }
@@ -1397,7 +1405,7 @@ export class XbergClient {
     const initialInterval = options.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS;
     const backoff = options.backoff ?? "exponential";
     const wait = this.jobWait(timeoutMs, options.signal);
-    const params = await this.jobScope(options);
+    const params = await this.jobScope(options, wait);
     let interval = initialInterval;
 
     for (;;) {
@@ -1413,17 +1421,17 @@ export class XbergClient {
   public async waitForJobs(jobIds: readonly string[], options: WaitOptions = {}): Promise<Job[]> {
     if (jobIds.length === 0) return [];
     const wait = this.jobWait(options.timeoutMs ?? DEFAULT_WAIT_TIMEOUT_MS, options.signal);
-    const params = await this.jobScope(options);
     const ids = jobIds.map((id) => canonicalJobId(id));
     const pending = new Set(ids);
     const results = new Map<string, Job>();
     const backoff = options.backoff ?? "exponential";
     let interval = options.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS;
+    const params = await this.jobScope(options, wait);
     let legacy = false;
     while (pending.size > 0) {
       if (!legacy) {
         try {
-          await this.pollJobBatches(pending, results, options.projectId, params, wait);
+          await this.pollJobBatches(pending, results, params.project_id, params, wait);
         } catch (error) {
           if (!(error instanceof UnsupportedJobStatusRoute)) throw error;
           legacy = true;
@@ -2403,7 +2411,7 @@ export class XbergClient {
   ): Promise<RoomMemberResponse> {
     return this.requestJson("POST", `${this.roomPath(roomId)}/members`, {
       ...this.projectSession(options),
-      retryTransport: false,
+      retryUncertainWrite: false,
       json: body,
     });
   }
@@ -2412,7 +2420,7 @@ export class XbergClient {
   public async removeRoomMember(roomId: string, userId: string, options: ProjectSessionOptions = {}): Promise<void> {
     await this.requestJson("DELETE", this.roomMemberPath(roomId, userId), {
       ...this.projectSession(options),
-      retryTransport: false,
+      retryUncertainWrite: false,
     });
   }
 
@@ -2425,7 +2433,7 @@ export class XbergClient {
   ): Promise<RoomMemberResponse> {
     return this.requestJson("PATCH", this.roomMemberPath(roomId, userId), {
       ...this.projectSession(options),
-      retryTransport: false,
+      retryUncertainWrite: false,
       json: body,
     });
   }
@@ -2434,7 +2442,7 @@ export class XbergClient {
   public async leaveRoom(roomId: string, options: ProjectSessionOptions = {}): Promise<void> {
     await this.requestJson("POST", `${this.roomPath(roomId)}/leave`, {
       ...this.projectSession(options),
-      retryTransport: false,
+      retryUncertainWrite: false,
     });
   }
 
@@ -2446,7 +2454,7 @@ export class XbergClient {
   ): Promise<void> {
     await this.requestJson("POST", `${this.roomPath(roomId)}/ownership`, {
       ...this.projectSession(options),
-      retryTransport: false,
+      retryUncertainWrite: false,
       json: body,
     });
   }
@@ -2620,7 +2628,7 @@ export class XbergClient {
     await this.requireTier("pro", "setProRoomPublication");
     return this.requestJson("PUT", `${this.roomPath(roomId)}/publication`, {
       ...sessionBearer(options),
-      retryTransport: false,
+      retryUncertainWrite: false,
       headers: { ...this.projectSelection(options), ...ifMatch(version) },
       json: body,
     });
@@ -2636,7 +2644,7 @@ export class XbergClient {
     await this.requireTier("pro", "approveProRoomPublication");
     return this.requestJson("POST", `${this.roomPath(roomId)}/publication/approval`, {
       ...sessionBearer(options),
-      retryTransport: false,
+      retryUncertainWrite: false,
       headers: { ...this.projectSelection(options), ...ifMatch(version) },
       json: body,
     });
@@ -2747,8 +2755,15 @@ export class XbergClient {
         if (isUnsupportedJobStatusRoute(error)) throw new UnsupportedJobStatusRoute();
         throw error;
       }
-      for (const id of terminalJobIds(batch, body)) {
-        await this.recordTerminalJob(id, pending, results, params, wait);
+      const terminal = terminalJobIds(batch, body);
+      for (let first = 0; first < terminal.length; first += MAX_TERMINAL_READS) {
+        const outcomes = await Promise.allSettled(
+          terminal
+            .slice(first, first + MAX_TERMINAL_READS)
+            .map((id) => this.recordTerminalJob(id, pending, results, params, wait)),
+        );
+        const failure = outcomes.find((outcome) => outcome.status === "rejected");
+        if (failure?.status === "rejected") throw failure.reason;
       }
     }
   }
@@ -2781,9 +2796,10 @@ export class XbergClient {
     }
   }
 
-  private async jobScope(scope: JobScopeParams): Promise<QueryParams> {
-    if (scope.projectId !== undefined) await this.requireTier("pro", "projectId");
-    return { project_id: scope.projectId };
+  private async jobScope(scope: JobScopeParams, wait?: JobWait): Promise<{ project_id: string | undefined }> {
+    const { projectId } = scope;
+    if (projectId !== undefined) await this.requireTier("pro", "projectId", wait);
+    return { project_id: projectId };
   }
 
   private projectHeaderName(): string {
@@ -2884,23 +2900,19 @@ export class XbergClient {
    * next call retries instead of being stuck with a poisoned result for the
    * client's lifetime. Concurrent callers share a single in-flight probe.
    */
-  private async resolveTier(): Promise<Target> {
-    if (this.target !== undefined) {
-      return this.target;
-    }
-    if (this.probedTier !== undefined) {
-      return this.probedTier;
-    }
-    if (this.tierProbe === undefined) {
-      this.tierProbe = this.probeTier();
-    }
-    try {
-      const tier = await this.tierProbe;
-      this.probedTier = tier;
-      return tier;
-    } finally {
-      this.tierProbe = undefined;
-    }
+  private async resolveTier(wait?: JobWait): Promise<Target> {
+    remainingJobWait(wait);
+    if (this.target !== undefined) return this.target;
+    if (this.probedTier !== undefined) return this.probedTier;
+    const probe = (this.tierProbe ??= this.probeTier()
+      .then((tier) => {
+        this.probedTier = tier;
+        return tier;
+      })
+      .finally(() => {
+        this.tierProbe = undefined;
+      }));
+    return wait === undefined ? probe : tierBeforeJobDeadline(probe, wait);
   }
 
   /**
@@ -2922,8 +2934,8 @@ export class XbergClient {
   }
 
   /** Throw a clear error when the connected tier does not match the required one. */
-  private async requireTier(required: Target, methodName: string): Promise<void> {
-    this.checkTier(await this.resolveTier(), required, methodName);
+  private async requireTier(required: Target, methodName: string, wait?: JobWait): Promise<void> {
+    this.checkTier(await this.resolveTier(wait), required, methodName);
   }
 
   private checkTier(tier: Target | undefined, required: Target, methodName: string): void {
@@ -3064,30 +3076,30 @@ export class XbergClient {
 
   /**
    * Whether a response status is retryable for this request under the configured policy. A request
-   * carrying `If-Match` (`conditional`) is treated like a POST: once an attempt applied, the room
-   * version moved, so a replay can only answer 412.
+   * with an uncertain write outcome requires explicit opt-in for gateway-status retries.
+   * Rate-limit responses stay eligible because they reject the request before admission.
    */
-  private shouldRetryStatus(method: string, status: number, conditional: boolean): boolean {
+  private shouldRetryStatus(method: string, status: number, uncertainWrite: boolean): boolean {
     if (!this.retryOn.includes(status)) {
       return false;
     }
     if (status === 429 || this.retryNonIdempotent) {
       return true;
     }
-    return !conditional && IDEMPOTENT_METHODS.has(method.toUpperCase());
+    return !uncertainWrite && IDEMPOTENT_METHODS.has(method.toUpperCase());
   }
 
   private shouldRetryResponse(
     method: string,
     path: string,
     status: number,
-    conditional: boolean,
+    uncertainWrite: boolean,
     attempt: number,
     wait: JobWait | undefined,
   ): boolean {
     if (wait !== undefined && status === 429) return true;
     const retryMethod = path === JOB_STATUS_PATH ? "GET" : method;
-    return attempt < this.retries && this.shouldRetryStatus(retryMethod, status, conditional);
+    return attempt < this.retries && this.shouldRetryStatus(retryMethod, status, uncertainWrite);
   }
 
   private async sleepBeforeRetry(interval: number, wait: JobWait | undefined, response?: Response): Promise<void> {
@@ -3106,7 +3118,9 @@ export class XbergClient {
     }
     const origin = init.controlPlane ? this.controlPlaneBaseUrl : this.baseUrl;
     const url = `${origin}${path}${buildQueryString(init.params)}`;
-    const conditional = Object.keys(init.headers ?? {}).some((name) => name.toLowerCase() === "if-match");
+    const uncertainWrite =
+      init.retryUncertainWrite === false ||
+      Object.keys(init.headers ?? {}).some((name) => name.toLowerCase() === "if-match");
     let attempt = 0;
     let interval = DEFAULT_RETRY_BACKOFF_BASE_MS;
     for (;;) {
@@ -3117,7 +3131,7 @@ export class XbergClient {
         response = await this.fetchImpl(url, requestInit);
       } catch (cause) {
         remainingJobWait(init.wait);
-        if (attempt < this.retries && init.retryTransport !== false && !isUncertainSubmission(method, path)) {
+        if (attempt < this.retries && init.retryUncertainWrite !== false && !isUncertainSubmission(method, path)) {
           attempt += 1;
           await this.sleepBeforeRetry(interval, init.wait);
           interval = nextBackoffInterval(interval, this.retryBackoff);
@@ -3137,7 +3151,7 @@ export class XbergClient {
         return response;
       }
 
-      if (this.shouldRetryResponse(method, path, response.status, conditional, attempt, init.wait)) {
+      if (this.shouldRetryResponse(method, path, response.status, uncertainWrite, attempt, init.wait)) {
         attempt += 1;
         await response.body?.cancel();
         await this.sleepBeforeRetry(interval, init.wait, response);
@@ -3159,8 +3173,8 @@ interface RequestParts {
   bearerToken?: string;
   /** Let the invitation token choose its own project. */
   omitProjectHeader?: boolean;
-  /** Some writes cannot distinguish a lost response from an uncommitted request. */
-  retryTransport?: false;
+  /** A gateway or transport failure can leave this write's outcome uncertain. */
+  retryUncertainWrite?: false;
   backendPublic?: boolean;
   sandboxToken?: string;
   acceptRedirect?: boolean;
@@ -3192,12 +3206,45 @@ function remainingJobWait(wait: JobWait | undefined): number | undefined {
   if (wait === undefined) return undefined;
   wait.signal?.throwIfAborted();
   const remaining = wait.deadline - Date.now();
-  if (remaining <= 0)
-    throw new TimeoutError("Timed out waiting for job to reach terminal status", {
-      status: 408,
-      body: null,
-    });
+  if (remaining <= 0) throw jobWaitTimeoutError();
   return remaining;
+}
+
+function jobWaitTimeoutError(): TimeoutError {
+  return new TimeoutError("Timed out waiting for job to reach terminal status", {
+    status: 408,
+    body: null,
+  });
+}
+
+async function tierBeforeJobDeadline(probe: Promise<Target>, wait: JobWait): Promise<Target> {
+  remainingJobWait(wait);
+  const { deadline, signal } = wait;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let onAbort: (() => void) | undefined;
+  try {
+    return await Promise.race([
+      probe,
+      new Promise<never>((_, reject) => {
+        const checkDeadline = () => {
+          const remaining = deadline - Date.now();
+          if (remaining <= 0) {
+            reject(jobWaitTimeoutError());
+          } else {
+            timer = setTimeout(checkDeadline, Math.min(remaining, MAX_TIMER_DELAY_MS));
+          }
+        };
+        checkDeadline();
+        if (signal !== undefined) {
+          onAbort = () => reject(signal.reason);
+          signal.addEventListener("abort", onAbort, { once: true });
+        }
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+    if (onAbort !== undefined) signal?.removeEventListener("abort", onAbort);
+  }
 }
 
 async function sleepWithSignal(
@@ -3246,6 +3293,8 @@ function terminalJobIds(ids: readonly string[], body: unknown): string[] {
     }
     if (row.status === null)
       throw new NotFoundError(`Job not found: ${id}`, { status: 404, code: "job_not_found", body: null });
+    if (!KNOWN_JOB_STATUSES.has(row.status))
+      throw new ValidationError("Unexpected batch job status", { status: 200, body });
     return TERMINAL_STATUSES.has(row.status);
   });
 }

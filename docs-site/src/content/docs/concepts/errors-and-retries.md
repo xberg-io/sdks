@@ -95,8 +95,9 @@ For other writes you can safely repeat, these options extend status retries:
 | TypeScript | `retryNonIdempotent: true` |
 | Go | `WithRetryNonIdempotent(true)` |
 
-A request that carries `If-Match`, such as a versioned data-room write, is non-idempotent for
-retry purposes. If the first attempt applied, its replay can fail with 412 because the resource's
+Versioned data-room writes that carry `If-Match` use the non-idempotent retry policy for 502,
+503, and 504 responses. Connection errors follow the client's transport-retry policy for the
+operation. If the first attempt applied, a replay can fail with 412 because the resource's
 version has changed.
 
 Job cancellation returns 204 when the job is already terminal. Other `DELETE` endpoints can

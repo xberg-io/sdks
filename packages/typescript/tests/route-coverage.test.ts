@@ -328,3 +328,13 @@ it("does not replay invitation, publication or room grant writes after losing th
   await expect(client.proAcceptInvitation({ token: "invite" }, options)).resolves.toEqual({ user_id: "member" });
   expect(fetch).toHaveBeenCalledTimes(2);
 });
+
+it.each([false, true])("only retries invitation revoke on 503 with status opt-in %s", async (retryNonIdempotent) => {
+  const { client, fetch } = transport("pro", { retries: 1, retryNonIdempotent, sleep: async () => {} });
+  fetch.mockResolvedValueOnce(Response.json({ message: "gateway unavailable" }, { status: 503 }));
+  fetch.mockResolvedValueOnce(new Response(null, { status: 204 }));
+  const result = client.proRevokeInvitation("tenant", "invite", { sessionToken: "human" });
+  if (retryNonIdempotent) await expect(result).resolves.toBeUndefined();
+  else await expect(result).rejects.toMatchObject({ status: 503 });
+  expect(fetch).toHaveBeenCalledTimes(retryNonIdempotent ? 2 : 1);
+});
