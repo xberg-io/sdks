@@ -4092,6 +4092,28 @@ type AutoTuneWebhookEventType string
 // AutoTuneWebhookStatus defines model for AutoTuneWebhookStatus.
 type AutoTuneWebhookStatus string
 
+// BatchJobStatusEntry One requested extraction job's current lifecycle state.
+type BatchJobStatusEntry struct {
+	// Id Requested extraction job UUID.
+	Id     openapi_types.UUID `json:"id"`
+	Status *JobStatus         `json:"status"`
+}
+
+// BatchJobStatusRequest Project-scoped lookup for extraction job states.
+type BatchJobStatusRequest struct {
+	// JobIds Extraction job UUIDs in the desired response order.
+	JobIds []openapi_types.UUID `json:"job_ids"`
+
+	// ProjectId Project to read. Defaults to the authenticated project.
+	ProjectId *openapi_types.UUID `json:"project_id,omitempty"`
+}
+
+// BatchJobStatusResponse Statuses in first-occurrence request order, with duplicate IDs omitted.
+type BatchJobStatusResponse struct {
+	// Jobs One entry for each distinct requested UUID, including unavailable ones.
+	Jobs []BatchJobStatusEntry `json:"jobs"`
+}
+
 // BibtexMetadata BibTeX bibliography metadata.
 type BibtexMetadata struct {
 	// Authors Author names collected across all bibliography entries.
@@ -12549,6 +12571,9 @@ type ExtractJSONRequestBody = ExtractRequest
 
 // ExtractMultipartRequestBody defines body for Extract for multipart/form-data ContentType.
 type ExtractMultipartRequestBody = ExtractMultipartForm
+
+// BatchJobStatusJSONRequestBody defines body for BatchJobStatus for application/json ContentType.
+type BatchJobStatusJSONRequestBody = BatchJobStatusRequest
 
 // SuggestPresetJSONRequestBody defines body for SuggestPreset for application/json ContentType.
 type SuggestPresetJSONRequestBody = PresetSuggestionRequest

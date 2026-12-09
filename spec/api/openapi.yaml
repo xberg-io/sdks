@@ -2725,6 +2725,110 @@ paths:
                 $ref: '#/components/schemas/TimeoutErrorResponse'
       security:
         - bearer_auth: []
+  /v1/jobs/status:
+    post:
+      tags:
+        - jobs
+      summary: Read extraction job statuses in one project. First occurrences determine response order.
+      operationId: batch_job_status
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BatchJobStatusRequest'
+        required: true
+      responses:
+        "200":
+          description: Requested job statuses. Missing and unreadable jobs have a null status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BatchJobStatusResponse'
+        "400":
+          description: Invalid job IDs, project, or request body
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "403":
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "404":
+          description: The current session has no membership in the requested project
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "408":
+          description: The request body stopped arriving before the upload completed (`details.limit` is `body_idle`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+        "413":
+          description: Request body exceeds the status batch byte limit
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "415":
+          description: Request body must be JSON
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "429":
+          description: Rate limit exceeded for this caller. The body is the shared error envelope with code `rate_limited`; `Retry-After` and the `x-ratelimit-*` headers carry the wait.
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+              description: Seconds until this request may be retried.
+            x-ratelimit-after:
+              schema:
+                type: integer
+              description: Seconds until the rate-limit bucket admits another request.
+            x-ratelimit-limit:
+              schema:
+                type: integer
+              description: Maximum requests allowed in the current rate-limit burst.
+            x-ratelimit-remaining:
+              schema:
+                type: integer
+              description: Requests remaining in the current rate-limit burst.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "500":
+          description: Persistence error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "503":
+          description: Service unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "504":
+          description: The server did not produce a response in time (`details.limit` is `handler`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+      security:
+        - bearer_auth: []
   /v1/jobs/{id}:
     get:
       tags:
@@ -5182,9 +5286,7 @@ paths:
           description: When supplied, availability is false unless it matches the current collection at the named path
           required: false
           schema:
-            type:
-              - string
-              - "null"
+            type: string
             format: uuid
       responses:
         "200":
@@ -5408,18 +5510,14 @@ paths:
           description: Required for a human session. For an API key, must name its project when supplied
           required: false
           schema:
-            type:
-              - string
-              - "null"
+            type: string
             format: uuid
         - name: X-Collection-ID
           in: header
           description: When supplied, must match the current collection at the named path
           required: false
           schema:
-            type:
-              - string
-              - "null"
+            type: string
             format: uuid
       requestBody:
         content:
@@ -11233,6 +11331,54 @@ components:
       enum:
         - completed
         - failed
+    BatchJobStatusEntry:
+      type: object
+      description: One requested extraction job's current lifecycle state.
+      required:
+        - id
+        - status
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Requested extraction job UUID.
+        status:
+          oneOf:
+            - $ref: '#/components/schemas/JobStatus'
+              description: Null for a missing or unreadable extraction job. Only the result endpoint can grant result access.
+            - type: "null"
+    BatchJobStatusRequest:
+      type: object
+      description: Project-scoped lookup for extraction job states.
+      required:
+        - job_ids
+      properties:
+        job_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+          description: Extraction job UUIDs in the desired response order.
+          maxItems: 100
+          minItems: 1
+        project_id:
+          type:
+            - string
+            - "null"
+          format: uuid
+          description: Project to read. Defaults to the authenticated project.
+      additionalProperties: false
+    BatchJobStatusResponse:
+      type: object
+      description: Statuses in first-occurrence request order, with duplicate IDs omitted.
+      required:
+        - jobs
+      properties:
+        jobs:
+          type: array
+          items:
+            $ref: '#/components/schemas/BatchJobStatusEntry'
+          description: One entry for each distinct requested UUID, including unavailable ones.
     BibtexMetadata:
       type: object
       description: BibTeX bibliography metadata.

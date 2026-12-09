@@ -228,12 +228,6 @@ func (e SamlConnectionTestState) Valid() bool {
 	}
 }
 
-// AcceptInvitationRequest Request to accept an invitation using its token.
-type AcceptInvitationRequest struct {
-	// Token Invitation token received via email.
-	Token string `json:"token"`
-}
-
 // AnalyticsQuery Query parameters for analytics endpoint
 type AnalyticsQuery struct {
 	// EndDate End date (ISO 8601 format, e.g., "2025-01-31")
@@ -1414,48 +1408,6 @@ type CheckoutResponse struct {
 	Url string `json:"url"`
 }
 
-// CreateInvitationRequest Request to create a project invitation.
-type CreateInvitationRequest struct {
-	// CustomRoleId Legacy singular custom role. Only valid with `MEMBER`.
-	CustomRoleId *openapi_types.UUID `json:"custom_role_id,omitempty"`
-
-	// CustomRoleIds Additive custom roles. Only valid with `MEMBER`.
-	CustomRoleIds *[]openapi_types.UUID `json:"custom_role_ids,omitempty"`
-
-	// Email Email address to invite.
-	Email string `json:"email"`
-
-	// Role Role to assign: `"OWNER"` or `"MEMBER"`.
-	Role string `json:"role"`
-}
-
-// CreateInvitationResponse Response returned when creating an invitation. Includes the plaintext
-// token (for email delivery by the caller) and omits `status`/`created_at`,
-// which are implicit (`PENDING`, "now") at creation time.
-type CreateInvitationResponse struct {
-	// CustomRoleId First custom role for compatibility with singular-role clients.
-	CustomRoleId *openapi_types.UUID `json:"custom_role_id,omitempty"`
-
-	// CustomRoleIds Additive custom roles assigned on acceptance.
-	CustomRoleIds *[]openapi_types.UUID `json:"custom_role_ids,omitempty"`
-
-	// Email Invited email address.
-	Email string `json:"email"`
-
-	// ExpiresAt ISO 8601 expiration timestamp.
-	ExpiresAt string `json:"expires_at"`
-
-	// Id Unique invitation identifier.
-	Id string `json:"id"`
-
-	// Role Assigned role.
-	Role string `json:"role"`
-
-	// Token Invitation token to include in the invitation email link. Only
-	// returned once, at creation time.
-	Token string `json:"token"`
-}
-
 // CreateProjectRoleRequest defines model for CreateProjectRoleRequest.
 type CreateProjectRoleRequest struct {
 	Description *string             `json:"description,omitempty"`
@@ -1707,36 +1659,6 @@ type ListWebhooksResponse struct {
 	Webhooks []WebhookResponse `json:"webhooks"`
 }
 
-// MemberResponse Project member details.
-type MemberResponse struct {
-	// CreatedAt ISO 8601 creation timestamp.
-	CreatedAt string `json:"created_at"`
-
-	// CustomRoleId First custom role for compatibility with singular-role clients.
-	CustomRoleId *openapi_types.UUID `json:"custom_role_id,omitempty"`
-
-	// CustomRoleIds Additive custom roles for a `MEMBER`.
-	CustomRoleIds *[]openapi_types.UUID `json:"custom_role_ids,omitempty"`
-
-	// DisplayName Member's display name, when known.
-	DisplayName *string `json:"display_name,omitempty"`
-
-	// Email Member's email address, when known.
-	Email *string `json:"email,omitempty"`
-
-	// Id Unique member identifier.
-	Id string `json:"id"`
-
-	// ProvisioningSource Membership authority: `manual` or `scim`.
-	ProvisioningSource string `json:"provisioning_source"`
-
-	// Role Member's role in the project (e.g. `"OWNER"`, `"MEMBER"`).
-	Role string `json:"role"`
-
-	// UserId User ID of the member.
-	UserId string `json:"user_id"`
-}
-
 // MimeTypeUsage Per-MIME-type usage breakdown
 type MimeTypeUsage struct {
 	// Documents Number of documents processed
@@ -1816,6 +1738,17 @@ type PublicSandboxExtractForm struct {
 
 	// Url Seed URL to crawl — required for `web` mode.
 	Url *string `json:"url,omitempty"`
+}
+
+// RebindProjectRequest Project to bind as the default for this human session.
+type RebindProjectRequest struct {
+	ProjectId openapi_types.UUID `json:"project_id"`
+}
+
+// RebindProjectResponse Replacement session with the same original lifetime.
+type RebindProjectResponse struct {
+	ExpiresAt int    `json:"expires_at"`
+	Token     string `json:"token"`
 }
 
 // ReplaceScimGroupRolesRequest defines model for ReplaceScimGroupRolesRequest.
@@ -2290,6 +2223,9 @@ type AcsFormdataRequestBody = SamlAcsForm
 // ExchangeJSONRequestBody defines body for Exchange for application/json ContentType.
 type ExchangeJSONRequestBody = SamlExchangeRequest
 
+// RebindSessionProjectJSONRequestBody defines body for RebindSessionProject for application/json ContentType.
+type RebindSessionProjectJSONRequestBody = RebindProjectRequest
+
 // CreateScimGroupApplicationScimPlusJSONRequestBody defines body for CreateScimGroup for application/scim+json ContentType.
 type CreateScimGroupApplicationScimPlusJSONRequestBody = ScimGroupInput
 
@@ -2311,14 +2247,8 @@ type ReplaceScimUserApplicationScimPlusJSONRequestBody = ScimUserInput
 // IssueScimTokenFormdataRequestBody defines body for IssueScimToken for application/x-www-form-urlencoded ContentType.
 type IssueScimTokenFormdataRequestBody = ScimTokenRequest
 
-// AcceptInvitationJSONRequestBody defines body for AcceptInvitation for application/json ContentType.
-type AcceptInvitationJSONRequestBody = AcceptInvitationRequest
-
 // CreateRoleBoundApiKeyJSONRequestBody defines body for CreateRoleBoundApiKey for application/json ContentType.
 type CreateRoleBoundApiKeyJSONRequestBody = CreateRoleBoundApiKeyRequest
-
-// InviteUserJSONRequestBody defines body for InviteUser for application/json ContentType.
-type InviteUserJSONRequestBody = CreateInvitationRequest
 
 // UpdateMemberRoleJSONRequestBody defines body for UpdateMemberRole for application/json ContentType.
 type UpdateMemberRoleJSONRequestBody = UpdateMemberRoleRequest
