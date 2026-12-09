@@ -1378,9 +1378,10 @@ export class XbergClient {
    * `204`.
    */
   public async cancelJob(jobId: string, scope: JobScopeParams = {}): Promise<void> {
+    const wait = this.jobWait(this.timeoutMs);
     await this.requestJson("DELETE", `${JOBS_PATH}/${encodePathSegment(jobId)}`, {
-      params: await this.jobScope(scope),
-      wait: { deadline: Date.now() + this.timeoutMs },
+      params: await this.jobScope(scope, wait),
+      wait,
     });
   }
 
@@ -3097,16 +3098,6 @@ export class XbergClient {
     else await this.sleepForJobWait(wait, delay + Math.random() * MAX_JOB_RETRY_JITTER_MS);
   }
 
-  private async waitForJobCooldown(bucket: "poll" | "cancel", wait: JobWait): Promise<void> {
-    for (;;) {
-      const until = this.jobCooldownUntil[bucket];
-      const delay = until - Date.now();
-      if (delay <= 0) return;
-      await this.sleepForJobWait(wait, delay);
-      if (this.jobCooldownUntil[bucket] <= until) return;
-    }
-  }
-
   private recordJobCooldown(bucket: "poll" | "cancel", response: Response, interval: number): void {
     const retryAfter = parseRetryAfterHeader(response.headers.get("retry-after"));
     const delay = retryAfter === undefined ? interval : retryAfter * 1000;
@@ -3114,6 +3105,20 @@ export class XbergClient {
       this.jobCooldownUntil[bucket],
       Date.now() + delay + Math.random() * MAX_JOB_RETRY_JITTER_MS,
     );
+  }
+
+  private async observeJobResponse(
+    dispatched: Promise<Response>,
+    wait: JobWait,
+    bucket: "poll" | "cancel",
+    rateLimitInterval: number,
+  ): Promise<Response> {
+    const response = await dispatched;
+    if (response.status === 429) this.recordJobCooldown(bucket, response, rateLimitInterval);
+    if (wait.signal?.aborted || Date.now() >= wait.deadline) {
+      void response.body?.cancel().catch(() => undefined);
+    }
+    return response;
   }
 
   private async requestWithRetry(method: string, path: string, init: RequestParts = {}): Promise<Response> {
@@ -3134,12 +3139,20 @@ export class XbergClient {
     const retryMethod = path === JOB_STATUS_PATH ? "GET" : method;
     const jobBucket = method === "DELETE" ? "cancel" : "poll";
     for (;;) {
-      if (init.wait !== undefined) await this.waitForJobCooldown(jobBucket, init.wait);
+      const cooldown = this.jobCooldownUntil[jobBucket] - Date.now();
+      if (init.wait !== undefined && cooldown > 0) {
+        await this.sleepForJobWait(init.wait, Math.min(cooldown, MAX_TIMER_DELAY_MS));
+        continue;
+      }
       const requestInit = this.prepareRequest(method, init);
 
       let response: Response;
       try {
-        response = await beforeJobDeadline(this.fetchImpl(url, requestInit), init.wait);
+        const dispatched = this.fetchImpl(url, requestInit);
+        const wait = init.wait;
+        const observed =
+          wait === undefined ? dispatched : this.observeJobResponse(dispatched, wait, jobBucket, rateLimitInterval);
+        response = await beforeJobDeadline(observed, wait);
       } catch (cause) {
         remainingJobWait(init.wait);
         if (attempt < this.retries && init.retryUncertainWrite !== false && !isUncertainSubmission(method, path)) {
@@ -3163,7 +3176,6 @@ export class XbergClient {
       }
 
       if (init.wait !== undefined && response.status === 429) {
-        this.recordJobCooldown(jobBucket, response, rateLimitInterval);
         if (response.body !== null) {
           // A truncated body does not invalidate the response status or Retry-After header.
           await beforeJobDeadline(

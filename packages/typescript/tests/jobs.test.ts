@@ -91,7 +91,21 @@ describe("cancelJob", () => {
           : new HttpResponse(null, { status: 204 });
       }),
     );
-    await makeClient(delays).cancelJob("job-1");
+    let now = 0;
+    const clock = vi.spyOn(Date, "now").mockImplementation(() => now);
+    try {
+      const client = new XbergClient({
+        apiKey: "k",
+        baseUrl: TEST_BASE_URL,
+        sleep: async (delay) => {
+          delays.push(delay);
+          now += delay;
+        },
+      });
+      await client.cancelJob("job-1");
+    } finally {
+      clock.mockRestore();
+    }
     expect(calls).toBe(2);
     expect(delays).toHaveLength(1);
     expect(delays[0]).toBeGreaterThanOrEqual(1_000);
@@ -452,6 +466,60 @@ describe("waitForJob", () => {
     }
   });
 
+  it("does not send early if the cooldown sleeper returns before its timer", async () => {
+    let now = 0;
+    const clock = vi.spyOn(Date, "now").mockImplementation(() => now);
+    const jitter = vi.spyOn(Math, "random").mockReturnValue(0);
+    try {
+      const sends: number[] = [];
+      const client = new XbergClient({
+        apiKey: "k",
+        baseUrl: TEST_BASE_URL,
+        fetch: async () => {
+          sends.push(now);
+          return sends.length === 1
+            ? new Response(null, { status: 429, headers: { "Retry-After": "1" } })
+            : Response.json(makeJob({ id: "job-1", status: "completed" }));
+        },
+        sleep: async (delay) => {
+          now += Math.min(delay, 500);
+        },
+      });
+      expect((await client.waitForJob("job-1")).status).toBe("completed");
+      expect(sends).toEqual([0, 1_000]);
+    } finally {
+      jitter.mockRestore();
+      clock.mockRestore();
+    }
+  });
+
+  it("splits a cooldown longer than the platform timer limit without calling early", async () => {
+    let now = 0;
+    const clock = vi.spyOn(Date, "now").mockImplementation(() => now);
+    const jitter = vi.spyOn(Math, "random").mockReturnValue(0);
+    try {
+      const delays: number[] = [];
+      const client = new XbergClient({
+        apiKey: "k",
+        baseUrl: TEST_BASE_URL,
+        fetch: async () => {
+          if (now === 0) return new Response(null, { status: 429, headers: { "Retry-After": "3000000" } });
+          return Response.json(makeJob({ id: "job-1", status: "completed" }));
+        },
+        sleep: async (delay) => {
+          delays.push(delay);
+          now += delay;
+        },
+      });
+      expect((await client.waitForJob("job-1", { timeoutMs: 3_000_000_010 })).status).toBe("completed");
+      expect(now).toBe(3_000_000_000);
+      expect(delays).toEqual([2_147_483_647, 852_516_353]);
+    } finally {
+      jitter.mockRestore();
+      clock.mockRestore();
+    }
+  });
+
   it("shares a polling cooldown with concurrent waits while cancellation still reaches the server", async () => {
     vi.useFakeTimers();
     const jitter = vi.spyOn(Math, "random").mockReturnValue(0);
@@ -521,6 +589,61 @@ describe("waitForJob", () => {
       expect(calls.slice(2).sort()).toEqual([`DELETE /v1/jobs/${firstId}`, `DELETE /v1/jobs/${secondId}`]);
     } finally {
       jitter.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps a received cooldown even when its original caller has timed out", async () => {
+    vi.useFakeTimers();
+    try {
+      const sends: string[] = [];
+      const client = new XbergClient({
+        apiKey: "k",
+        baseUrl: TEST_BASE_URL,
+        fetch: async (input) => {
+          sends.push(new URL(String(input)).pathname);
+          if (sends.length > 1) return Response.json(makeJob({ id: "another", status: "completed" }));
+          await new Promise<void>((resolve) => {
+            setTimeout(resolve, 30);
+          });
+          return new Response(null, { status: 429, headers: { "Retry-After": "65" } });
+        },
+      });
+      const first = client.waitForJob("late-response", { timeoutMs: 20 }).catch((error: unknown) => error);
+      await vi.advanceTimersByTimeAsync(30);
+      expect(await first).toBeInstanceOf(TimeoutError);
+      const later = client.waitForJob("another", { timeoutMs: 20 }).catch((error: unknown) => error);
+      await vi.advanceTimersByTimeAsync(20);
+      expect(await later).toBeInstanceOf(TimeoutError);
+      expect(sends).toEqual(["/v1/jobs/late-response"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("includes project tier discovery in the cancellation deadline", async () => {
+    vi.useFakeTimers();
+    try {
+      const sends: string[] = [];
+      const client = new XbergClient({
+        apiKey: "k",
+        baseUrl: TEST_BASE_URL,
+        timeoutMs: 20,
+        fetch: async (input) => {
+          const path = new URL(String(input)).pathname;
+          sends.push(path);
+          if (path !== "/healthz") return new Response(null, { status: 204 });
+          await new Promise<void>((resolve) => {
+            setTimeout(resolve, 30);
+          });
+          return Response.json({ tier: "pro" });
+        },
+      });
+      const result = client.cancelJob("job-1", { projectId: "selected" }).catch((error: unknown) => error);
+      await vi.advanceTimersByTimeAsync(30);
+      expect(await result).toBeInstanceOf(TimeoutError);
+      expect(sends).toEqual(["/healthz"]);
+    } finally {
       vi.useRealTimers();
     }
   });
