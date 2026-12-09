@@ -122,8 +122,10 @@ this route when they have job-read access. The client reads full job records for
 Successful results follow the input order, including repeated IDs. The client spaces out
 individual checks on older servers that report the batch status route as unavailable.
 
-One deadline covers the entire wait, including polling, terminal record reads and
+The wait deadline includes tier detection, polling, terminal record reads and
 [rate-limit delays](/concepts/errors-and-retries/#job-wait-and-cancellation-deadlines).
+The synchronous Python client checks the deadline between blocking transport operations.
+A blocking operation can return after the deadline, in which case the wait raises a timeout.
 
 `extract_and_wait` / `extractAndWait` / `ExtractAndWait` combine submit and wait in one call — see
 the quickstart for the single-document form.
