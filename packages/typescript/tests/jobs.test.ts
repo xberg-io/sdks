@@ -1,7 +1,7 @@
 import { HttpResponse, http } from "msw";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { XbergClient } from "../src/client.js";
-import { NotFoundError, TimeoutError } from "../src/errors.js";
+import { NotFoundError, TimeoutError, ValidationError } from "../src/errors.js";
 import type { Job, JobResult } from "../src/types.js";
 import { TEST_BASE_URL, createTestServer, url } from "./_helpers.js";
 
@@ -292,8 +292,9 @@ describe("waitForJob", () => {
     expect(recorded).toEqual([10, 10, 10]);
   });
 
-  it("deduplicates jobs, polls only pending IDs, and preserves result order", async () => {
+  it("deduplicates UUID forms, polls only pending IDs, and preserves result order", async () => {
     const first = "aaaaaaaa-1111-1111-1111-aaaaaaaaaaaa";
+    const aliases = [first, first.toUpperCase().replaceAll("-", ""), `{${first}}`, `URN:UUID:${first.toUpperCase()}`];
     const second = "bbbbbbbb-2222-2222-2222-bbbbbbbbbbbb";
     const batches: string[][] = [];
     const detailIds: string[] = [];
@@ -301,8 +302,9 @@ describe("waitForJob", () => {
       http.post(url("/v1/jobs/status"), async ({ request }) => {
         const { job_ids: ids } = (await request.json()) as { job_ids: string[] };
         batches.push(ids);
+        const canonicalIds = [...new Set(ids.map((id) => (aliases.includes(id) ? first : id)))];
         return HttpResponse.json({
-          jobs: ids.map((id) => ({
+          jobs: canonicalIds.map((id) => ({
             id,
             status: id === second && batches.length === 1 ? "processing" : "completed",
           })),
@@ -315,11 +317,32 @@ describe("waitForJob", () => {
       }),
     );
 
-    const results = await makeClient().waitForJobs([first, second, first]);
+    const results = await makeClient().waitForJobs([first, second, ...aliases.slice(1)]);
 
-    expect(results.map((result) => result.id)).toEqual([first, second, first]);
+    expect(results.map((result) => result.id)).toEqual([first, second, first, first, first]);
     expect(batches).toEqual([[first, second], [second]]);
     expect(detailIds).toEqual([first, second]);
+  });
+
+  it.each([
+    "aaaaaaaa1111-1111-1111-aaaaaaaaaaaa",
+    "{aaaaaaaa111111111111aaaaaaaaaaaa}",
+    "urn:uuid:aaaaaaaa-1111-1111-1111-aaaaaaaaaaaa\n",
+  ])("leaves malformed job ID %j for server validation", async (invalidId) => {
+    const batches: string[][] = [];
+    server.use(
+      http.post(url("/v1/jobs/status"), async ({ request }) => {
+        const { job_ids: ids } = (await request.json()) as { job_ids: string[] };
+        batches.push(ids);
+        return HttpResponse.json({ error: { code: "validation_error" } }, { status: 422 });
+      }),
+    );
+    await expect(makeClient().waitForJobs([invalidId])).rejects.toMatchObject({
+      constructor: ValidationError,
+      status: 422,
+      code: "validation_error",
+    });
+    expect(batches).toEqual([[invalidId]]);
   });
 
   it.each([40_000, 100_000])("respects a 65-second Retry-After with a %i ms deadline", async (timeoutMs) => {

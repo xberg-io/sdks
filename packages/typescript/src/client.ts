@@ -3052,10 +3052,14 @@ function terminalJobIds(ids: readonly string[], body: unknown): string[] {
 }
 
 function canonicalJobId(id: string): string {
-  const hex = id.replace(/-/g, "");
-  return /^[a-f0-9]{32}$/i.test(hex)
-    ? hex.toLowerCase().replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5")
-    : id;
+  if (id.length === 32 && /^[a-f0-9]{32}$/i.test(id)) {
+    return id.toLowerCase().replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5");
+  }
+  const urnPrefix = "urn:uuid:";
+  let hyphenated = id.toLowerCase();
+  if (hyphenated.startsWith(urnPrefix)) hyphenated = hyphenated.slice(urnPrefix.length);
+  else if (hyphenated.startsWith("{") && hyphenated.endsWith("}")) hyphenated = hyphenated.slice(1, -1);
+  return hyphenated.length === 36 && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(hyphenated) ? hyphenated : id;
 }
 
 function extractionJob(job: GetJobResponse): Job {
