@@ -2010,8 +2010,7 @@ class XbergClient(_BaseClient):
         return self._request_json("GET", "/v1/usage", params=params)
 
     def get_job_page_inventory(self, job_id: str, *, project_id: str | None = None) -> JobPageInventory:
-        """Pro only: list stored one-based page image numbers for an extraction job."""
-        self._require_tier("pro", "get_job_page_inventory")
+        """List stored one-based page image numbers for an extraction job."""
         payload = self._request_json("GET", f"/v1/jobs/{_q(job_id)}/pages", project_id=project_id)
         return JobPageInventory.from_dict(_expect_object(payload, "job page inventory"))
 
@@ -4072,8 +4071,7 @@ class AsyncXbergClient(_BaseClient):
         return await self._request_json("GET", "/v1/usage", params=params)
 
     async def get_job_page_inventory(self, job_id: str, *, project_id: str | None = None) -> JobPageInventory:
-        """Pro only: list stored one-based page image numbers for an extraction job."""
-        await self._require_tier("pro", "get_job_page_inventory")
+        """List stored one-based page image numbers for an extraction job."""
         payload = await self._request_json("GET", f"/v1/jobs/{_q(job_id)}/pages", project_id=project_id)
         return JobPageInventory.from_dict(_expect_object(payload, "job page inventory"))
 

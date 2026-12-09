@@ -97,8 +97,12 @@ a stalled upload body is not fixed by sending it again unchanged.
 Transport failures are still retried for every method, and after one the server may already have
 accepted a submission. Keep retries disabled for writes unless repeating the operation is acceptable.
 
-## Waiting for a job is not a retry
+## Job polling deadlines
 
-Polling a job is a separate loop with its own timeout, and it is not affected by the retry
-setting. A job that ends `failed` or `cancelled` raises rather than returning quietly — the wait
-promised a result, so not getting one is an error.
+The wait timeout includes status requests, backoff, and rate-limit cooldowns. A polling response
+that arrives after the deadline yields a timeout. Blocking Python transports receive the remaining
+budget for the request, but their phase timeouts can allow the call to return after that deadline.
+
+When a job poll receives HTTP 429, the same SDK client pauses subsequent job status requests in the
+same rate-limit scope. It uses the server retry delay when present. Cancellation has an independent
+cooldown, and a job ending in `failed` or `cancelled` causes the wait to raise.

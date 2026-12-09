@@ -32,7 +32,7 @@ Poll, read, page through and cancel extraction jobs.
 | `GetJobPage` | GetJobPage downloads one page raster persisted during a structured extraction (GET /v1/jobs/{jobID}/pages/{pageNumber}) |
 | `CancelJob` | CancelJob cancels a running job (DELETE /v1/jobs/{id}) |
 | `WaitForJob` | WaitForJob polls GET /v1/jobs/{id} until the job reaches a terminal status or the configured timeout elapses |
-| `WaitForJobs` | WaitForJobs concurrently waits for a slice of job IDs and returns their results in submission order |
+| `WaitForJobs` | WaitForJobs polls batches of unique job IDs and returns full extraction metadata in input order, including for repeated IDs |
 | `Audit` | Audit fetches audit-log entries via GET /v1/audit |
 
 ## Crawl
@@ -187,12 +187,14 @@ Read, replace or clear the extraction defaults used by Enterprise projects.
 
 ## Enrich
 
-Asynchronous enrichment on both tiers. Available capabilities depend on the deployment configuration.
+Asynchronous enrichment on both tiers and standalone text redaction on supported Enterprise deployments.
 
 | Method | Description |
 | --- | --- |
 | `SubmitEnrich` | SubmitEnrich submits text for asynchronous enrichment (POST /v1/enrich) and returns the queued job's ID |
 | `GetEnrichStatus` | GetEnrichStatus polls an enrichment job (GET /v1/enrich/{jobID}) |
+| `GetTextRedactionCapabilities` | GetTextRedactionCapabilities checks whether an Enterprise project accepts standalone text redaction |
+| `RedactText` | RedactText synchronously redacts plain text using local patterns and optional literal terms on a supported Enterprise deployment |
 
 ## Uploads and usage
 
@@ -241,6 +243,7 @@ All backend operations use the configured control-plane origin and credential.
 | `GetUserProfile` | GetUserProfile calls GET /auth/profile on the Enterprise control plane |
 | `UpdateUserProfile` | UpdateUserProfile calls PATCH /auth/profile on the Enterprise control plane |
 | `BackendLogin` | BackendLogin calls POST /auth/login on the Enterprise control plane. |
+| `RebindSessionProject` | RebindSessionProject selects the default project for an Enterprise human session using its original bearer |
 | `Healthz` | Healthz calls GET /healthz on the Enterprise control plane. |
 | `Readyz` | Readyz calls GET /readyz on the Enterprise control plane. |
 | `AcceptInvitation` | AcceptInvitation calls POST /v1/invitations/accept on the Enterprise control plane. |

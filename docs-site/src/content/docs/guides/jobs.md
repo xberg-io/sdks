@@ -108,8 +108,11 @@ exponential backoff capped at 30 seconds. Raise the **wait** timeout for large d
 than the per-request timeout — the poll itself is always a short status read; only the wait loop
 needs to span the whole extraction.
 
-`wait_for_jobs` / `waitForJobs` / `WaitForJobs` wait for several job ids. Python waits sequentially;
-TypeScript and Go wait concurrently and Go cancels the remaining waits on the first error.
+`wait_for_jobs` / `waitForJobs` / `WaitForJobs` return results in the caller's original order, including
+repeated IDs. Enterprise 0.8.10 checks up to 100 unique outstanding IDs per `POST /v1/jobs/status`
+request. On Pro 0.8.7, the SDK falls back to paced individual reads when the server reports that the
+batch route is absent. Other batch failures surface as errors. All three clients apply poll
+rate-limit cooldowns across waits on the same client. Cancellation uses a separate cooldown.
 
 `extract_and_wait` / `extractAndWait` / `ExtractAndWait` combine submit and wait in one call — see
 the quickstart for the single-document form.

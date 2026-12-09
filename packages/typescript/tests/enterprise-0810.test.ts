@@ -6,13 +6,17 @@ const projectId = "aaaaaaaa-1111-1111-1111-aaaaaaaaaaaa";
 const dataOrigin = "https://data.fixture.test";
 const controlOrigin = "https://control.fixture.test";
 
-function clientWithFetch(fetchImpl: typeof fetch, target: "enterprise" | "pro" = "enterprise"): XbergClient {
+function clientWithFetch(
+  fetchImpl: typeof fetch,
+  target: "enterprise" | "pro" = "enterprise",
+  headers: Record<string, string> = {},
+): XbergClient {
   return new XbergClient({
     apiKey: "fixture-data-key",
     baseUrl: dataOrigin,
     controlPlaneBaseUrl: controlOrigin,
     controlPlaneToken: "fixture-control-token",
-    headers: { Cookie: "fixture-cookie=old", "X-API-Key": "old-key", "x-project-id": "previous-project" },
+    headers: { Cookie: "fixture-cookie=old", "X-API-Key": "old-key", "x-project-id": "previous-project", ...headers },
     target,
     fetch: fetchImpl,
   });
@@ -49,7 +53,8 @@ describe("Enterprise 0.8.10 routes", () => {
       expect(headers.get("X-Xberg-Redaction-Mode")).toBe(sessionToken === undefined ? null : "signed-session");
       return Response.json({ text: "Synthetic text", counts: { total: 0 } });
     });
-    const result = await clientWithFetch(fetchImpl).redactText(input, {
+    const defaultHeaders = sessionToken === undefined ? {} : { "x-xberg-redaction-mode": "inherited-mode" };
+    const result = await clientWithFetch(fetchImpl, "enterprise", defaultHeaders).redactText(input, {
       projectId,
       ...(sessionToken === undefined ? {} : { sessionToken }),
     });

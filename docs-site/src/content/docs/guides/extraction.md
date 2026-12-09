@@ -18,7 +18,19 @@ A batch is a fan-out, not a single unit of work: each document becomes its own j
 and its own result. That matters for failure handling — one document failing does not discard the
 others, and each job reports its own status.
 
-Batch wait helpers wait on every job. Python waits sequentially; TypeScript and Go wait concurrently.
+[Job wait helpers](/guides/jobs/) coordinate polling for a set of job IDs.
+
+## Redacting plain text on Enterprise
+
+Enterprise 0.8.10 provides standalone text redaction on admitted Standard deployments using the
+legacy data plane. Replicated protected profiles refuse it. Use `get_text_redaction_capabilities` /
+`getTextRedactionCapabilities` / `GetTextRedactionCapabilities` with a signed human session to check
+availability for the selected project.
+
+`redact_text` / `redactText` / `RedactText` accept plain text with local redaction patterns and optional
+literal terms. Use a full-write key or supply a signed human session explicitly. The SDK sets the
+signed session mode when you pass that session. The response includes redacted text and replacement
+counts. Review the text before sharing it.
 
 ## Reading results
 

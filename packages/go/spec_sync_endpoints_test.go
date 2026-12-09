@@ -65,6 +65,17 @@ func TestSpecSyncDataPlaneEndpoints(t *testing.T) {
 			},
 		},
 		{
+			name: "Enterprise job page inventory", target: TargetEnterprise, method: http.MethodGet,
+			path: "/v1/jobs/id%2Fspace/pages", response: `{"pages":[1,3]}`,
+			call: func(c *Client) error {
+				inventory, err := c.GetJobPageInventory(context.Background(), "id/space")
+				if err == nil && (len(inventory.Pages) != 2 || inventory.Pages[0] != 1 || inventory.Pages[1] != 3) {
+					return fmt.Errorf("unexpected inventory: %+v", inventory)
+				}
+				return err
+			},
+		},
+		{
 			name: "Pro integration binding", target: TargetPro, method: http.MethodPut,
 			path: "/v1/projects/project%2Fspace/integrations/integration%2Fspace/sync/rag-target",
 			body: `{"collection_id":"` + cursor.String() + `"}`, status: http.StatusNoContent,

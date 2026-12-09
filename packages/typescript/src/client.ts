@@ -1731,7 +1731,7 @@ export class XbergClient {
   /** List the available rendered page numbers for an extraction job. */
   public async getJobPageInventory(jobId: string, scope: JobScopeParams = {}): Promise<JobPageInventory> {
     return await this.requestJson<JobPageInventory>("GET", `${JOBS_PATH}/${encodePathSegment(jobId)}/pages`, {
-      params: { project_id: scope.projectId },
+      params: await this.jobScope(scope),
     });
   }
 
@@ -1752,7 +1752,11 @@ export class XbergClient {
     this.checkTier(this.target ?? this.probedTier, "enterprise", "redactText");
     const headers = this.textRedactionHeaders(options.projectId);
     const token = options.sessionToken;
-    if (token !== undefined) headers["X-Xberg-Redaction-Mode"] = "signed-session";
+    if (token !== undefined) {
+      const modeHeader = "X-Xberg-Redaction-Mode";
+      const headerName = Object.keys(this.headers).find((name) => name.toLowerCase() === modeHeader.toLowerCase());
+      headers[headerName ?? modeHeader] = "signed-session";
+    }
     return this.requestJson("POST", TEXT_REDACTION_PATH, {
       json: body,
       headers,
@@ -1766,9 +1770,7 @@ export class XbergClient {
     if (projectId.trim().length === 0) {
       throw new ValidationError("projectId must not be blank", { status: 0, body: null });
     }
-    const headerName =
-      Object.keys(this.headers).find((name) => name.toLowerCase() === "x-project-id") ?? "X-Project-ID";
-    return { [headerName]: projectId };
+    return { [this.projectHeaderName()]: projectId };
   }
 
   /** Submit text for enrichment (`POST /v1/enrich`). */

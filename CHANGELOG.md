@@ -14,10 +14,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Register a document using Pro's default extraction plan.
 - Check collection availability for ranked full-text retrieval and run ranked searches on either edition.
 - Generate preset suggestions and list eligible room members on Enterprise.
+- Wait for jobs with batched status checks on Enterprise and paced polling on Pro.
+- Read stored page inventories, redact plain text and rebind signed sessions on Enterprise.
 
 ### Changed
 
-- Align Go, Python and TypeScript with the Pro 0.8.7 and Enterprise 0.8.8 APIs.
+- Align Go, Python and TypeScript with the Pro 0.8.7 and Enterprise 0.8.10 APIs.
 - Enable the shared data room and project document methods on Pro.
 - Go omits the empty `LlmConfig.ApiKey` string from JSON for Enterprise self-hosted providers.
 

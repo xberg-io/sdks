@@ -32,7 +32,7 @@ Poll, read, page through and cancel extraction jobs.
 | `get_job_page` | Fetch a rendered page image (``GET /v1/jobs/{id}/pages/{n}``, ``image/png`` bytes). |
 | `cancel_job` | Cancel an extraction job (``DELETE /v1/jobs/{id}``, 204 whether pending or already terminal). |
 | `wait_for_job` | Poll ``GET /v1/jobs/{id}`` until the job reaches a terminal status or ``timeout`` elapses. |
-| `wait_for_jobs` | Wait for multiple jobs sequentially (sync). |
+| `wait_for_jobs` | Wait for many jobs, checking at most 100 outstanding IDs per status request. |
 | `audit` | Fetch audit-log entries via ``GET /v1/audit``. Returns the decoded response body. |
 
 ## Crawl
@@ -187,12 +187,14 @@ Read, replace or clear the extraction defaults used by Enterprise projects.
 
 ## Enrich
 
-Asynchronous enrichment on both tiers. Available capabilities depend on the deployment configuration.
+Asynchronous enrichment on both tiers and standalone text redaction on supported Enterprise deployments.
 
 | Method | Description |
 | --- | --- |
 | `submit_enrich` | Submit text for enrichment (``POST /v1/enrich``, 202 Accepted). |
 | `get_enrich_status` | Poll an enrichment job (``GET /v1/enrich/{job_id}``). |
+| `get_text_redaction_capabilities` | Check standalone text redaction with a signed Enterprise session. |
+| `redact_text` | Redact text in Enterprise with the configured API key or an explicit signed session. |
 
 ## Uploads and usage
 
@@ -239,6 +241,7 @@ All backend operations use the configured control-plane origin and credential.
 | `get_user_profile` | Enterprise backend: Get the authenticated user's durable profile (``GET /auth/profile``). |
 | `update_user_profile` | Enterprise backend: Update the authenticated user's display name (``PATCH /auth/profile``). |
 | `backend_login` | Enterprise backend: Authenticate with an OIDC ID token and receive a backend JWT (``POST /auth/login``). |
+| `rebind_session_project` | Exchange an original Enterprise session for one with a new default project and the same expiry. |
 | `healthz` | Enterprise backend: Liveness probe - returns 200 if the process is running (``GET /healthz``). |
 | `readyz` | Enterprise backend: Readiness probe - returns 200 if the service can handle traffic (``GET /readyz``). |
 | `accept_invitation` | Enterprise backend: Accept an invitation using a token (``POST /v1/invitations/accept``). |
@@ -334,7 +337,7 @@ Pro-only session and configuration reads.
 | `backend_create_role_bound_api_key` | Enterprise backend: create an API key scoped to a project role. |
 | `bind_integration_rag_target` | Pro only: permanently bind an S3 integration to a managed RAG collection. |
 | `get_integration_sync` | Pro only: read durable synchronization state for an integration. |
-| `get_job_page_inventory` | Pro only: list stored one-based page image numbers for an extraction job. |
+| `get_job_page_inventory` | List stored one-based page image numbers for an extraction job. |
 | `get_license_info` | Pro only: report the instance's license state and entitlements (``GET /v1/license``). |
 | `get_saml_connection_test_status` | Enterprise backend: fetch the status of an unexpired SAML connection test. |
 | `get_subscription_delivery` | Enterprise only: read one delivery's payload previews (``GET /v1/webhooks/{id}/deliveries/{delivery_id}``). |

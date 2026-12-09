@@ -37,6 +37,11 @@ the backend uses a session token. An explicit empty token disables the fallback.
 session token. Its response uses the backend login schema. Use the resulting backend token for later
 control-plane calls; an external OIDC ID token is not itself a backend session token.
 
+On Enterprise 0.8.10, `rebind_session_project` / `rebindSessionProject` / `RebindSessionProject`
+send the original human session explicitly to `POST /auth/session/project` with the authorized
+project ID in the body. The returned session uses that project by default and retains the original
+expiry. Use the returned token when you want to make calls in the new session.
+
 Public sandbox extraction takes a separate explicit token. No project key or backend session token
 is forwarded implicitly to that endpoint. Fileless extraction requires web mode and a URL.
 

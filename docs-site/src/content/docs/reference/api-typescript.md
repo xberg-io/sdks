@@ -187,12 +187,14 @@ Read, replace or clear the extraction defaults used by Enterprise projects.
 
 ## Enrich
 
-Asynchronous enrichment on both tiers. Available capabilities depend on the deployment configuration.
+Asynchronous enrichment on both tiers and standalone text redaction on supported Enterprise deployments.
 
 | Method | Description |
 | --- | --- |
 | `submitEnrich` |  |
 | `getEnrichStatus` |  |
+| `getTextRedactionCapabilities` |  |
+| `redactText` |  |
 
 ## Uploads and usage
 
@@ -239,6 +241,7 @@ All backend operations use the configured control-plane origin and credential.
 | `getUserProfile` |  |
 | `updateUserProfile` |  |
 | `backendLogin` |  |
+| `rebindSessionProject` |  |
 | `healthz` |  |
 | `readyz` |  |
 | `acceptInvitation` |  |
