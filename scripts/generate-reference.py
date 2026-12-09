@@ -24,7 +24,16 @@ GROUPS: list[tuple[str, str, list[str]]] = [
     (
         "Extraction",
         "Submit documents and wait for results.",
-        ["extract", "extract_batch", "extract_keyed", "register_extraction_document", "extract_and_wait"],
+        [
+            "extract",
+            "extract_batch",
+            "extract_keyed",
+            "register_extraction_document",
+            "reserve_registered_extraction_attempt",
+            "get_registered_extraction_attempt",
+            "register_extraction_document_with_attempt",
+            "extract_and_wait",
+        ],
     ),
     (
         "Jobs",
@@ -55,7 +64,7 @@ GROUPS: list[tuple[str, str, list[str]]] = [
     ),
     (
         "Preset suggestions",
-        "Enterprise model discovery, saved preset baselines, and draft suggestions.",
+        "Model discovery, saved preset baselines, and draft suggestions on enabled deployments.",
         ["list_preset_suggestion_models", "get_saved_preset_suggestion_baseline", "suggest_preset"],
     ),
     (
@@ -104,7 +113,7 @@ GROUPS: list[tuple[str, str, list[str]]] = [
     ),
     (
         "Data rooms",
-        "Room management on both tiers. Grants, invitations, publication and anonymous access require Enterprise.",
+        "Room management and grants on both tiers, with edition-specific publication and sharing.",
         [
             "list_rooms",
             "create_room",
@@ -137,6 +146,11 @@ GROUPS: list[tuple[str, str, list[str]]] = [
             "accept_room_invitation",
             "get_room_publication",
             "set_room_publication",
+            "get_pro_room_publication",
+            "set_pro_room_publication",
+            "approve_pro_room_publication",
+            "get_pro_public_room",
+            "list_pro_public_room_items",
             "get_public_room",
             "list_public_room_items",
             "get_public_room_item_content",
@@ -150,8 +164,14 @@ GROUPS: list[tuple[str, str, list[str]]] = [
     ),
     (
         "Enrich",
-        "Asynchronous enrichment on both tiers and standalone text redaction on supported Enterprise deployments.",
-        ["submit_enrich", "get_enrich_status", "get_text_redaction_capabilities", "redact_text"],
+        "Asynchronous enrichment and standalone text redaction on supported deployments.",
+        [
+            "submit_enrich",
+            "get_enrich_status",
+            "get_classification_capabilities",
+            "get_text_redaction_capabilities",
+            "redact_text",
+        ],
     ),
     (
         "Uploads and usage",
@@ -167,13 +187,16 @@ GROUPS: list[tuple[str, str, list[str]]] = [
     ),
     (
         "Control plane",
-        "Pro-only projects, keys and integrations.",
+        "Pro projects, keys, integrations, and project invitations.",
         [
             "list_projects",
             "create_project",
             "pro_get_project",
             "pro_update_project",
             "pro_delete_project",
+            "pro_invite_user",
+            "pro_revoke_invitation",
+            "pro_accept_invitation",
             "list_api_keys",
             "create_api_key",
             "revoke_api_key",
@@ -379,6 +402,7 @@ LANGUAGE_LOCAL = {
         "PresignUploadTyped",
         "ConfirmUploadTyped",
         "GetJobPageInventoryForProject",
+        "RegisterExtractionDocumentWithAttempt",
     },
 }
 

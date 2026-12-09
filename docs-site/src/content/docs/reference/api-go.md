@@ -18,6 +18,9 @@ Submit documents and wait for results.
 | `ExtractBatch` | ExtractBatch submits multiple documents in a single multipart request |
 | `ExtractKeyed` | ExtractKeyed submits one retryable inline batch to Pro's POST /v1/extract/keyed |
 | `RegisterExtractionDocument` | RegisterExtractionDocument registers a document using Pro's default extraction plan. |
+| `ReserveRegisteredExtractionAttempt` | ReserveRegisteredExtractionAttempt reserves an attempt for the original signed Pro session and project |
+| `GetRegisteredExtractionAttempt` | GetRegisteredExtractionAttempt reads a receipt with the same signed Pro session and project used for reservation |
+| `RegisterExtractionDocumentWithAttempt` | RegisterExtractionDocumentWithAttempt submits once using the reserved attempt and the original signed Pro session and project |
 | `ExtractAndWait` | ExtractAndWait is a convenience wrapper that submits a single document and blocks until extraction completes, returning the terminal [ExtractionJobResponse] |
 
 ## Jobs
@@ -69,13 +72,13 @@ Project-scoped presets you create and update.
 
 ## Preset suggestions
 
-Enterprise model discovery, saved preset baselines, and draft suggestions.
+Model discovery, saved preset baselines, and draft suggestions on enabled deployments.
 
 | Method | Description |
 | --- | --- |
-| `ListPresetSuggestionModels` | ListPresetSuggestionModels lists the models available for Enterprise preset suggestions. |
-| `GetSavedPresetSuggestionBaseline` | GetSavedPresetSuggestionBaseline reads a saved Enterprise preset's revision and fingerprint. |
-| `SuggestPreset` | SuggestPreset creates a validated Enterprise preset draft from completed job samples. |
+| `ListPresetSuggestionModels` | ListPresetSuggestionModels lists the models available for preset suggestions. |
+| `GetSavedPresetSuggestionBaseline` | GetSavedPresetSuggestionBaseline reads a saved preset's revision and fingerprint. |
+| `SuggestPreset` | SuggestPreset creates a validated preset draft from completed job samples. |
 
 ## RAG
 
@@ -137,7 +140,7 @@ Project documents on both tiers and document history on Enterprise.
 
 ## Data rooms
 
-Room management on both tiers. Grants, invitations, publication and anonymous access require Enterprise.
+Room management and grants on both tiers, with edition-specific publication and sharing.
 
 | Method | Description |
 | --- | --- |
@@ -155,7 +158,7 @@ Room management on both tiers. Grants, invitations, publication and anonymous ac
 | `DownloadRoomItem` | DownloadRoomItem returns the original bytes of a room item (GET /v1/rooms/{roomID}/items/{documentID}/download) |
 | `GetRoomItemPage` | GetRoomItemPage returns one 1-indexed page of a room item as PNG bytes (GET /v1/rooms/{roomID}/items/{documentID}/pages/{pageNumber}), whatever the room's download setting |
 | `ListRoomMembers` | ListRoomMembers lists the users holding a grant on a room (GET /v1/rooms/{roomID}/members, paginated) |
-| `ListRoomEligibleMembers` | ListRoomEligibleMembers lists project members who can receive a room grant |
+| `ListRoomEligibleMembers` | ListRoomEligibleMembers lists project members who can receive a room grant. |
 | `AddRoomMember` | AddRoomMember gives a project member a grant on a room (POST /v1/rooms/{roomID}/members) |
 | `ChangeRoomMemberRole` | ChangeRoomMemberRole changes a member's role to an editor or a viewer (PATCH /v1/rooms/{roomID}/members/{userID}) |
 | `RemoveRoomMember` | RemoveRoomMember removes a member's grant on a room (DELETE /v1/rooms/{roomID}/members/{userID}) |
@@ -172,6 +175,11 @@ Room management on both tiers. Grants, invitations, publication and anonymous ac
 | `AcceptRoomInvitation` | AcceptRoomInvitation accepts an invitation token for the signed-in user and grants them the room (POST /v1/room-invitations/accept) |
 | `GetRoomPublication` | GetRoomPublication reads a room's public-view settings (GET /v1/rooms/{roomID}/publication) |
 | `SetRoomPublication` | SetRoomPublication publishes or unpublishes a room and optionally sets its mode and download setting (PUT /v1/rooms/{roomID}/publication), sending version as If-Match; a nil field keeps its stored value |
+| `GetProRoomPublication` | GetProRoomPublication reads publication settings, including the review generation, pinned revision and any approval expiry |
+| `SetProRoomPublication` | SetProRoomPublication stages or unpublishes a room using its current version |
+| `ApproveProRoomPublication` | ApproveProRoomPublication approves the exact review generation and pinned revision for 24 hours |
+| `GetProPublicRoom` | GetProPublicRoom reads an approved publication without sending credentials. |
+| `ListProPublicRoomItems` | ListProPublicRoomItems lists metadata for a page of approved items without sending credentials |
 | `GetPublicRoom` | GetPublicRoom reads a published room by its slug (GET /public/rooms/{slug}) |
 | `ListPublicRoomItems` | ListPublicRoomItems lists a published room's items in room order (GET /public/rooms/{slug}/items, paginated) without sending a credential |
 | `GetPublicRoomItemContent` | GetPublicRoomItemContent fetches the extraction result of a published room's item (GET /public/rooms/{slug}/items/{itemRef}/content) without sending a credential |
@@ -189,14 +197,15 @@ Read, replace or clear the extraction defaults used by Enterprise projects.
 
 ## Enrich
 
-Asynchronous enrichment on both tiers and standalone text redaction on supported Enterprise deployments.
+Asynchronous enrichment and standalone text redaction on supported deployments.
 
 | Method | Description |
 | --- | --- |
 | `SubmitEnrich` | SubmitEnrich submits text for asynchronous enrichment (POST /v1/enrich) and returns the queued job's ID |
 | `GetEnrichStatus` | GetEnrichStatus polls an enrichment job (GET /v1/enrich/{jobID}) |
-| `GetTextRedactionCapabilities` | GetTextRedactionCapabilities checks whether an Enterprise project accepts standalone text redaction |
-| `RedactText` | RedactText synchronously redacts plain text using local patterns and optional literal terms on a supported Enterprise deployment |
+| `GetClassificationCapabilities` | GetClassificationCapabilities lists the local classification providers available to an explicitly signed Pro session |
+| `GetTextRedactionCapabilities` | GetTextRedactionCapabilities checks whether a project on Pro or Enterprise accepts standalone text redaction |
+| `RedactText` | RedactText synchronously redacts plain text using local patterns and optional literal terms on a supported Pro or Enterprise deployment |
 
 ## Uploads and usage
 
@@ -213,7 +222,7 @@ Upload staging and metering on both tiers.
 
 ## Control plane
 
-Pro-only projects, keys and integrations.
+Pro projects, keys, integrations, and project invitations.
 
 | Method | Description |
 | --- | --- |
@@ -222,6 +231,9 @@ Pro-only projects, keys and integrations.
 | `ProGetProject` | ProGetProject reads a live project visible to the caller |
 | `ProUpdateProject` | ProUpdateProject renames a project |
 | `ProDeleteProject` | ProDeleteProject soft-deletes a project and revokes its API keys |
+| `ProInviteUser` | ProInviteUser creates a project invitation using a verified Pro OIDC session. |
+| `ProRevokeInvitation` | ProRevokeInvitation revokes a pending invitation using a verified Pro OIDC session. |
+| `ProAcceptInvitation` | ProAcceptInvitation consumes a project invitation as the verified invitee |
 | `ListAPIKeys` | ListAPIKeys lists a project's API keys (GET /v1/projects/{projectID}/api-keys, paginated) |
 | `CreateAPIKey` | CreateAPIKey issues a new API key for a project (POST /v1/projects/{projectID}/api-keys) |
 | `RevokeAPIKey` | RevokeAPIKey revokes an API key (DELETE /v1/projects/{projectID}/api-keys/{keyID}) |

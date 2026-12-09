@@ -196,12 +196,17 @@ def test_one_editions_room_route_cannot_cover_the_other(
         (
             '"/v1/jobs/status"',
             '"/v1/missing-job-status"',
-            ["enterprise: POST /v1/jobs/status"],
+            ["enterprise: POST /v1/jobs/status", "pro: POST /v1/jobs/status"],
         ),
         (
             'f"{_ENRICH_PATH}/redact"',
             'f"{_ENRICH_PATH}/missing-redaction"',
-            ["enterprise: GET /v1/enrich/redact", "enterprise: POST /v1/enrich/redact"],
+            [
+                "enterprise: GET /v1/enrich/redact",
+                "enterprise: POST /v1/enrich/redact",
+                "pro: GET /v1/enrich/redact",
+                "pro: POST /v1/enrich/redact",
+            ],
         ),
         (
             '"/auth/session/project"',
@@ -210,9 +215,7 @@ def test_one_editions_room_route_cannot_cover_the_other(
         ),
     ],
 )
-def test_gate_detects_missing_enterprise_0810_routes(
-    tmp_path: Path, target: str, replacement: str, expected: list[str]
-) -> None:
+def test_gate_detects_missing_0810_routes(tmp_path: Path, target: str, replacement: str, expected: list[str]) -> None:
     source = (ROOT / "packages/python/src/xberg_io_sdk/client.py").read_text()
     assert target in source
     result = run_gate(tmp_path, source.replace(target, replacement))
@@ -220,4 +223,19 @@ def test_gate_detects_missing_enterprise_0810_routes(
     assert result.stderr.splitlines() == [
         "spec coverage gaps:",
         *[f"  {route} is in the spec, in no client, and not excluded" for route in expected],
+    ]
+
+
+def test_pro_public_metadata_wrappers_cannot_cover_enterprise(tmp_path: Path) -> None:
+    source = (ROOT / "packages/python/src/xberg_io_sdk/client.py").read_text()
+    start = source.index("    def get_public_room(")
+    end = source.index("    def get_public_room_item_content(", start)
+    assert 'self._require_known_pro_tier("get_pro_public_room")' in source[:start]
+    assert 'self._require_known_pro_tier("list_pro_public_room_items")' in source[:start]
+    result = run_gate(tmp_path, source[:start] + source[end:])
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert result.stderr.splitlines() == [
+        "spec coverage gaps:",
+        "  enterprise: GET /public/rooms/{} is in the spec, in no client, and not excluded",
+        "  enterprise: GET /public/rooms/{}/items is in the spec, in no client, and not excluded",
     ]

@@ -1,12 +1,13 @@
 ---
 title: Data rooms
-description: Manage data rooms on Pro and Enterprise, and share them with guests or the public on Enterprise.
+description: Manage data rooms on Pro and Enterprise, including grants and edition-specific publication.
 ---
 
-A data room is an ordered set of a project's documents that you share with project members, invited
-guests, or, on Enterprise, anyone holding its public link. Pro supports listing project documents,
-creating, editing, deleting and restoring rooms, managing item order, and listing room members.
-Content access, member grants, invitations and public sharing require Enterprise.
+A data room is an ordered set of a project's documents. Both editions support room management,
+item ordering, and project-member grants. Enterprise supports guest room invitations, share links,
+item content, and downloads. On eligible Pro deployments, signed-in users can manage room grants
+and publish reviewed room metadata for anonymous access.
+
 Method names follow the spec's operation IDs in each language's casing (`create_room`, `createRoom`,
 `CreateRoom`), and `list_documents` lists the project documents a room can hold.
 
@@ -17,9 +18,9 @@ plan without rooms, every room route, the public ones included, answers 404 with
 `data_room.disabled`. Every SDK raises that as `DataRoomsDisabledError`, a subclass of its
 `NotFoundError`, so code that already handles a 404 still matches.
 
-## Concurrency: room versions and `If-Match`
+## Room versions and `If-Match`
 
-Every room carries an integer version. Three writes send the version you last read as `If-Match`, and
+Every room carries an integer version. Versioned writes send the version you last read as `If-Match`, and
 the server refuses a stale one with 412 (`PreconditionFailedError`) and a missing one with 428
 (`PreconditionRequiredError`):
 
@@ -27,9 +28,9 @@ the server refuses a stale one with 412 (`PreconditionFailedError`) and a missin
 | --- | --- |
 | Rename or describe a room | `version` on the room |
 | Reorder room items | `version` on the item list |
-| Publish or unpublish | `room_version` on the publication settings |
+| Change publication settings or approve a Pro revision | `room_version` on the publication settings |
 
-The version travels in response bodies, not in an `ETag` header. Each of the three writes returns the
+The version travels in response bodies, not in an `ETag` header. Each versioned write returns the
 new version (`version` on the room and on the reorder answer, `room_version` on the publication
 settings), so one versioned write can follow another without a read. Adding or removing an item also
 moves the version but returns none: after `add_room_item` or `remove_room_item`, read the version again
@@ -41,6 +42,42 @@ Room management uses the client's credential: a project API key or a user sessio
 Previewing and accepting an invitation admit only a signed-in user, so a project API key gets a 403
 there. The public routes under `/public/rooms` take no credential, and the SDK sends none to them, even
 from a client that holds an API key.
+
+## Pro room grants and reviewed metadata
+
+Pro reports `room_membership_lifecycle_available` and `room_public_metadata_available` in
+its health response. These flags describe the deployment profile. They first appeared in
+product releases that include these routes. Use a signed-in human session with the required
+room and project permissions. Pass an authorized project selector when working outside the
+session's default project.
+
+| Operation | Python | TypeScript | Go |
+| --- | --- | --- | --- |
+| List current grants | `list_room_members` | `listRoomMembers` | `ListRoomMembers` |
+| List eligible project members | `list_room_eligible_members` | `listRoomEligibleMembers` | `ListRoomEligibleMembers` |
+| Grant a room role | `add_room_member` | `addRoomMember` | `AddRoomMember` |
+| Change a room role | `change_room_member_role` | `changeRoomMemberRole` | `ChangeRoomMemberRole` |
+| Revoke a room grant | `remove_room_member` | `removeRoomMember` | `RemoveRoomMember` |
+| Leave a room | `leave_room` | `leaveRoom` | `LeaveRoom` |
+| Transfer ownership | `transfer_room_ownership` | `transferRoomOwnership` | `TransferRoomOwnership` |
+| Read publication settings | `get_pro_room_publication` | `getProRoomPublication` | `GetProRoomPublication` |
+| Stage or withdraw metadata | `set_pro_room_publication` | `setProRoomPublication` | `SetProRoomPublication` |
+| Approve a staged revision | `approve_pro_room_publication` | `approveProRoomPublication` | `ApproveProRoomPublication` |
+| Read public room metadata | `get_pro_public_room` | `getProPublicRoom` | `GetProPublicRoom` |
+| List public item metadata | `list_pro_public_room_items` | `listProPublicRoomItems` | `ListProPublicRoomItems` |
+
+For Pro publication, the installation must enable public room metadata and the caller needs
+room read and project publish rights. Stage the reviewed revision with `state: "published"`
+and `mode: "reviewed"`. After inspecting it, send its exact `generation` and
+`published_revision` to the approval method with the returned `room_version` as `If-Match`.
+Approval lasts 24 hours. An edit that changes the version can make approval fail with 412.
+Read the current settings and review the current revision before approving it. If the
+connection drops after submission, read the current settings before trying the write again.
+
+The Pro public methods send no credentials and return an opaque publication identity from
+`X-Xberg-Room-Publication`. Compare the identity on the room and item results, including between
+item pages, before combining them. A mismatched identity means the pages describe different
+approved revisions. Pro publishes reviewed metadata only.
 
 ## Python
 
@@ -94,7 +131,7 @@ number, quoted or bare, which is sent as given.
 `delete_room` keeps the room restorable until its `restorable_until`; `list_rooms(state="deleted")`
 lists those rooms and `restore_room` brings one back.
 
-### Members and invitations
+### Enterprise members and room invitations
 
 ```python title="Python"
 client.add_room_member(room_id, {"user_id": "project-member-sub", "role": "VIEWER"})
@@ -117,7 +154,7 @@ accepted = client.accept_room_invitation({"token": invitation_token}, session_to
 A blank `session_token` raises `ValueError` before any request. A token that cannot be accepted answers
 404 whatever the reason, and a caller who is already in the room gets 409.
 
-### Publication and the public view
+### Enterprise publication and the public view
 
 ```python title="Python"
 settings = client.get_room_publication(room_id)

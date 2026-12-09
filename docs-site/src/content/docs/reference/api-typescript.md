@@ -18,6 +18,8 @@ Submit documents and wait for results.
 | `extractBatch` | Submit multiple documents in a single multipart request. Returns one |
 | `extractKeyed` | Submit one retryable inline batch to Pro's `POST /v1/extract/keyed`. |
 | `registerExtractionDocument` |  |
+| `reserveRegisteredExtractionAttempt` |  |
+| `getRegisteredExtractionAttempt` |  |
 | `extractAndWait` |  |
 
 ## Jobs
@@ -68,7 +70,7 @@ Project-scoped presets you create and update.
 
 ## Preset suggestions
 
-Enterprise model discovery, saved preset baselines, and draft suggestions.
+Model discovery, saved preset baselines, and draft suggestions on enabled deployments.
 
 | Method | Description |
 | --- | --- |
@@ -136,7 +138,7 @@ Project documents on both tiers and document history on Enterprise.
 
 ## Data rooms
 
-Room management on both tiers. Grants, invitations, publication and anonymous access require Enterprise.
+Room management and grants on both tiers, with edition-specific publication and sharing.
 
 | Method | Description |
 | --- | --- |
@@ -155,11 +157,11 @@ Room management on both tiers. Grants, invitations, publication and anonymous ac
 | `getRoomItemPage` | Enterprise only: download one rendered page of a room item as a PNG |
 | `listRoomMembers` |  |
 | `listRoomEligibleMembers` |  |
-| `addRoomMember` | Enterprise only: give a project member a grant on a room |
-| `changeRoomMemberRole` | Enterprise only: change a room member's role to an editor or a viewer |
-| `removeRoomMember` | Enterprise only: remove a member's grant on a room |
-| `transferRoomOwnership` | Enterprise only: make another room member the owner |
-| `leaveRoom` | Enterprise only: remove the caller's own grant on a room |
+| `addRoomMember` |  |
+| `changeRoomMemberRole` |  |
+| `removeRoomMember` |  |
+| `transferRoomOwnership` |  |
+| `leaveRoom` |  |
 | `listRoomLinks` |  |
 | `createRoomLink` |  |
 | `revokeRoomLink` |  |
@@ -171,6 +173,11 @@ Room management on both tiers. Grants, invitations, publication and anonymous ac
 | `acceptRoomInvitation` | Enterprise only: accept an invitation token for the signed-in user |
 | `getRoomPublication` | Enterprise only: read a room's publication settings |
 | `setRoomPublication` | Enterprise only: publish or unpublish a room, optionally changing its mode |
+| `getProRoomPublication` |  |
+| `setProRoomPublication` |  |
+| `approveProRoomPublication` |  |
+| `getProPublicRoom` |  |
+| `listProPublicRoomItems` |  |
 | `getPublicRoom` | Enterprise only: read a published room by its slug (`GET /public/rooms/{slug}`). |
 | `listPublicRoomItems` | Enterprise only: list a published room's items in room order |
 | `getPublicRoomItemContent` | Enterprise only: fetch the extraction result of a published room's item |
@@ -188,12 +195,13 @@ Read, replace or clear the extraction defaults used by Enterprise projects.
 
 ## Enrich
 
-Asynchronous enrichment on both tiers and standalone text redaction on supported Enterprise deployments.
+Asynchronous enrichment and standalone text redaction on supported deployments.
 
 | Method | Description |
 | --- | --- |
 | `submitEnrich` |  |
 | `getEnrichStatus` |  |
+| `getClassificationCapabilities` |  |
 | `getTextRedactionCapabilities` |  |
 | `redactText` |  |
 
@@ -210,7 +218,7 @@ Upload staging and metering on both tiers.
 
 ## Control plane
 
-Pro-only projects, keys and integrations.
+Pro projects, keys, integrations, and project invitations.
 
 | Method | Description |
 | --- | --- |
@@ -219,6 +227,9 @@ Pro-only projects, keys and integrations.
 | `proGetProject` |  |
 | `proUpdateProject` |  |
 | `proDeleteProject` |  |
+| `proInviteUser` |  |
+| `proRevokeInvitation` |  |
+| `proAcceptInvitation` |  |
 | `listApiKeys` |  |
 | `createApiKey` |  |
 | `revokeApiKey` |  |

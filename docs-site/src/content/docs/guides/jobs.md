@@ -109,9 +109,9 @@ than the per-request timeout — the poll itself is always a short status read; 
 needs to span the whole extraction.
 
 `wait_for_jobs` / `waitForJobs` / `WaitForJobs` return results in the caller's original order, including
-repeated IDs. Enterprise 0.8.10 checks up to 100 unique outstanding IDs per `POST /v1/jobs/status`
-request. On Pro 0.8.7, the SDK falls back to paced individual reads when the server reports that the
-batch route is absent. Other batch failures surface as errors. All three clients apply poll
+repeated IDs. Pro and Enterprise 0.8.10 check up to 100 unique outstanding IDs per
+`POST /v1/jobs/status` request. The SDK falls back to paced individual reads on older versions,
+including Pro 0.8.7, when the server reports that the batch route is absent. Other batch failures surface as errors. All three clients apply poll
 rate-limit cooldowns across waits on the same client. Cancellation uses a separate cooldown.
 
 `extract_and_wait` / `extractAndWait` / `ExtractAndWait` combine submit and wait in one call — see
