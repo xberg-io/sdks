@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import gc
 import json
 import time
 from typing import TYPE_CHECKING
@@ -17,7 +18,7 @@ from xberg_io_sdk import AsyncXbergClient, ValidationError, XbergClient, XbergEr
 from xberg_io_sdk import TimeoutError as ClientTimeoutError
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import AsyncIterator, Iterator
 
 
 @respx.mock
@@ -556,3 +557,193 @@ async def test_cancel_job_async_hits_delete_and_returns_none(base_url: str, api_
 
     assert route.calls.last.request.method == "DELETE"
     assert route.calls.last.request.url.path == f"/v1/jobs/{job_id}"
+
+
+@pytest.mark.parametrize("caller_cancels", [False, True])
+async def test_async_tier_probe_survives_first_waiter_ending(base_url: str, api_key: str, caller_cancels: bool) -> None:
+    job_id = "aaaaaaaa-1111-1111-1111-aaaaaaaaaaaa"
+    project_id = "cccccccc-3333-3333-3333-cccccccccccc"
+    probe_started = asyncio.Event()
+    release_probe = asyncio.Event()
+    probe_entries = 0
+
+    async def probe(_request: httpx.Request) -> httpx.Response:
+        nonlocal probe_entries
+        probe_entries += 1
+        probe_started.set()
+        await release_probe.wait()
+        return httpx.Response(200, json={"tier": "pro"})
+
+    with respx.mock() as router:
+        router.get(f"{base_url}/healthz").mock(side_effect=probe)
+        router.get(f"{base_url}/v1/jobs/{job_id}?project_id={project_id}").mock(
+            return_value=httpx.Response(200, json=make_job_payload(job_id=job_id, status="completed"))
+        )
+        async with AsyncXbergClient(api_key=api_key, base_url=base_url) as client:
+            first = asyncio.create_task(
+                client.wait_for_job(job_id, project_id=project_id, timeout=1 if caller_cancels else 0.1)
+            )
+            await asyncio.wait_for(probe_started.wait(), timeout=1)
+            second = asyncio.create_task(client.wait_for_job(job_id, project_id=project_id, timeout=2))
+            if caller_cancels:
+                first.cancel()
+            try:
+                with pytest.raises(asyncio.CancelledError if caller_cancels else ClientTimeoutError):
+                    await first
+            finally:
+                release_probe.set()
+                job = await asyncio.wait_for(second, timeout=2)
+
+    assert str(job.id) == job_id
+    assert probe_entries == 1
+
+
+async def test_async_close_drains_tier_probe_after_waiter_cancels(base_url: str, api_key: str) -> None:
+    job_id = "aaaaaaaa-1111-1111-1111-aaaaaaaaaaaa"
+    project_id = "cccccccc-3333-3333-3333-cccccccccccc"
+    probe_started = asyncio.Event()
+    probe_finished = asyncio.Event()
+
+    async def probe(_request: httpx.Request) -> httpx.Response:
+        probe_started.set()
+        try:
+            await asyncio.Event().wait()
+        finally:
+            probe_finished.set()
+        return httpx.Response(200, json={"tier": "pro"})
+
+    with respx.mock(assert_all_called=False) as router:
+        router.get(f"{base_url}/healthz").mock(side_effect=probe)
+        async with AsyncXbergClient(api_key=api_key, base_url=base_url) as client:
+            waiter = asyncio.create_task(client.wait_for_job(job_id, project_id=project_id, timeout=2))
+            await asyncio.wait_for(probe_started.wait(), timeout=1)
+            waiter.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await waiter
+            finished_before_close = probe_finished.is_set()
+
+    assert not finished_before_close
+    assert probe_finished.is_set()
+
+
+async def test_async_tier_probe_timeout_is_bounded_and_allows_rediscovery(base_url: str, api_key: str) -> None:
+    job_id = "aaaaaaaa-1111-1111-1111-aaaaaaaaaaaa"
+    project_id = "cccccccc-3333-3333-3333-cccccccccccc"
+    calls = 0
+
+    async def probe(_request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            await asyncio.Event().wait()
+        return httpx.Response(200, json={"tier": "pro"})
+
+    with respx.mock() as router:
+        router.get(f"{base_url}/healthz").mock(side_effect=probe)
+        router.get(f"{base_url}/v1/jobs/{job_id}?project_id={project_id}").mock(
+            return_value=httpx.Response(200, json=make_job_payload(job_id=job_id, status="completed"))
+        )
+        async with AsyncXbergClient(api_key=api_key, base_url=base_url, timeout=0.05) as client:
+            with pytest.raises(ClientTimeoutError, match="tier discovery exceeded"):
+                await asyncio.wait_for(client.wait_for_job(job_id, project_id=project_id, timeout=2), timeout=0.5)
+            job = await client.wait_for_job(job_id, project_id=project_id, timeout=2)
+
+    assert calls == 2
+    assert str(job.id) == job_id
+
+
+async def test_async_failed_probe_with_no_waiters_is_observed_and_not_cached(
+    base_url: str, api_key: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    job_id = "aaaaaaaa-1111-1111-1111-aaaaaaaaaaaa"
+    project_id = "cccccccc-3333-3333-3333-cccccccccccc"
+    release_probe = asyncio.Event()
+    probe_started = asyncio.Event()
+    original_probe: asyncio.Task[object] | None = None
+    calls = 0
+    unhandled: list[object] = []
+    monkeypatch.setattr(asyncio.get_running_loop(), "call_exception_handler", unhandled.append)
+
+    async def probe(_request: httpx.Request) -> httpx.Response:
+        nonlocal original_probe, calls
+        calls += 1
+        if calls == 1:
+            original_probe = asyncio.current_task()
+            probe_started.set()
+            await release_probe.wait()
+            return httpx.Response(200, json={"tier": None})
+        return httpx.Response(200, json={"tier": "pro"})
+
+    with respx.mock() as router:
+        router.get(f"{base_url}/healthz").mock(side_effect=probe)
+        router.get(f"{base_url}/v1/jobs/{job_id}?project_id={project_id}").mock(
+            return_value=httpx.Response(200, json=make_job_payload(job_id=job_id, status="completed"))
+        )
+        async with AsyncXbergClient(api_key=api_key, base_url=base_url) as client:
+            waiter = asyncio.create_task(client.wait_for_job(job_id, project_id=project_id, timeout=2))
+            await asyncio.wait_for(probe_started.wait(), timeout=1)
+            waiter.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await waiter
+            assert original_probe is not None
+            release_probe.set()
+            await asyncio.wait((original_probe,), timeout=1)
+            assert original_probe.done()
+            original_probe = None
+            job = await client.wait_for_job(job_id, project_id=project_id, timeout=2)
+
+    gc.collect()
+    assert not unhandled
+    assert calls == 2
+    assert str(job.id) == job_id
+
+
+class _TruncatedRateLimitStream(httpx.SyncByteStream, httpx.AsyncByteStream):
+    def __init__(self) -> None:
+        self.closed = False
+
+    def __iter__(self) -> Iterator[bytes]:
+        yield b'{"error":'
+        raise httpx.RemoteProtocolError("truncated rate limit response")
+
+    async def __aiter__(self) -> AsyncIterator[bytes]:
+        yield b'{"error":'
+        raise httpx.RemoteProtocolError("truncated rate limit response")
+
+    def close(self) -> None:
+        self.closed = True
+
+    async def aclose(self) -> None:
+        self.close()
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+async def test_batch_wait_honors_rate_limit_header_without_its_body(
+    base_url: str, api_key: str, asynchronous: bool
+) -> None:
+    job_id = "aaaaaaaa-1111-1111-1111-aaaaaaaaaaaa"
+    stream = _TruncatedRateLimitStream()
+    calls: list[float] = []
+
+    def poll(_request: httpx.Request) -> httpx.Response:
+        calls.append(time.monotonic())
+        if len(calls) == 1:
+            return httpx.Response(429, headers={"Retry-After": "1"}, stream=stream)
+        return httpx.Response(200, json={"jobs": [{"id": job_id, "status": "completed"}]})
+
+    with respx.mock(assert_all_called=False) as router:
+        router.post(f"{base_url}/v1/jobs/status").mock(side_effect=poll)
+        router.get(f"{base_url}/v1/jobs/{job_id}").mock(
+            return_value=httpx.Response(200, json=make_job_payload(job_id=job_id, status="completed"))
+        )
+        if asynchronous:
+            async with AsyncXbergClient(api_key=api_key, base_url=base_url) as client:
+                jobs = await client.wait_for_jobs([job_id], timeout=5)
+        else:
+            with XbergClient(api_key=api_key, base_url=base_url) as client:
+                jobs = client.wait_for_jobs([job_id], timeout=5)
+
+    assert stream.closed
+    assert len(calls) == 2
+    assert calls[1] - calls[0] >= 1
+    assert [str(job.id) for job in jobs] == [job_id]

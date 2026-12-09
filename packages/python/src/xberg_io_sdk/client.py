@@ -1428,10 +1428,11 @@ class XbergClient(_BaseClient):
         request.extensions["timeout"] = httpx.Timeout(min(self._timeout, _remaining_job_wait(deadline))).as_dict()
         response = self._http.send(request, follow_redirects=False, stream=True)
         try:
-            request.extensions["timeout"]["read"] = min(self._timeout, _remaining_job_wait(deadline))
-            if isinstance(response.stream, httpx.SyncByteStream):
-                response.stream = _SyncJobWaitStream(response.stream, deadline)
-            response.read()
+            if response.status_code != 429:
+                request.extensions["timeout"]["read"] = min(self._timeout, _remaining_job_wait(deadline))
+                if isinstance(response.stream, httpx.SyncByteStream):
+                    response.stream = _SyncJobWaitStream(response.stream, deadline)
+                response.read()
             return response
         finally:
             response.close()
@@ -3568,7 +3569,8 @@ class AsyncXbergClient(_BaseClient):
             retry_non_idempotent=retry_non_idempotent,
         )
         self._http = httpx.AsyncClient(base_url=self._base_url, timeout=self._timeout, headers=self._headers)
-        self._tier_lock = asyncio.Lock()
+        self._tier_probe: asyncio.Task[str] | None = None
+        self._closing = False
 
     async def __aenter__(self) -> Self:
         """Enter the async context manager."""
@@ -3584,8 +3586,16 @@ class AsyncXbergClient(_BaseClient):
         await self.aclose()
 
     async def aclose(self) -> None:
-        """Close the underlying async HTTP transport, releasing connections."""
-        await self._http.aclose()
+        """Stop tier discovery and close the underlying async transport."""
+        probe = self._tier_probe
+        if probe is not None and not self._closing:
+            probe.cancel()
+        self._closing = True
+        try:
+            if probe is not None:
+                await asyncio.gather(probe, return_exceptions=True)
+        finally:
+            await self._http.aclose()
 
     async def _request(  # noqa: PLR0913 ~keep Preserve explicit transport flags and per-request project isolation.
         self,
@@ -3678,7 +3688,13 @@ class AsyncXbergClient(_BaseClient):
             return await self._http.send(request, follow_redirects=False)
         try:
             async with asyncio.timeout(_remaining_job_wait(deadline)):
-                return await self._http.send(request, follow_redirects=False)
+                response = await self._http.send(request, follow_redirects=False, stream=True)
+                try:
+                    if response.status_code != 429:
+                        await response.aread()
+                    return response
+                finally:
+                    await response.aclose()
         except TimeoutError:
             raise ClientTimeoutError("job status request exceeded the wait timeout", status_code=None) from None
 
@@ -3755,29 +3771,45 @@ class AsyncXbergClient(_BaseClient):
             yield response
 
     async def _resolve_tier(self, wait_deadline: float | None = None) -> str:
-        """Return the effective tier — an explicit ``target`` if set, else probed from ``/healthz``.
-
-        ``_tier_lock`` makes the probe single-flight: concurrent callers share
-        one in-flight ``GET /healthz`` instead of each issuing their own. The
-        lock is dedicated to tier resolution, so it never serializes unrelated
-        requests. A failed probe (see :func:`_parse_probed_tier`) is never
-        cached, so a later call can retry instead of being stuck with a bad
-        result for the client's lifetime.
-        """
+        """Share one bounded probe while each caller keeps its own deadline."""
         if self._target is not None:
             return self._target
+        if self._probed_tier is not None:
+            return self._probed_tier
+        if self._closing:
+            raise RuntimeError("Cannot discover the tier after the client is closed")
         budget = asyncio.timeout(None if wait_deadline is None else _remaining_job_wait(wait_deadline))
+        probe = self._tier_probe
+        if probe is None or probe.done():
+            probe = asyncio.create_task(self._probe_tier())
+            probe.add_done_callback(self._finish_tier_probe)
+            self._tier_probe = probe
         try:
-            async with budget, self._tier_lock:
-                if self._probed_tier is None:
-                    self._probed_tier = _parse_probed_tier(
-                        await self._request_json("GET", "/healthz", wait_deadline=wait_deadline)
-                    )
-                return self._probed_tier
+            async with budget:
+                return await asyncio.shield(probe)
         except TimeoutError:
             if not budget.expired():
                 raise
             raise ClientTimeoutError("tier discovery exceeded the wait timeout", status_code=None) from None
+
+    async def _probe_tier(self) -> str:
+        budget = asyncio.timeout(self._timeout)
+        try:
+            async with budget:
+                tier = _parse_probed_tier(await self._request_json("GET", "/healthz"))
+                self._probed_tier = tier
+                return tier
+        except TimeoutError:
+            if not budget.expired():
+                raise
+            raise ClientTimeoutError("tier discovery exceeded the request timeout", status_code=None) from None
+
+    def _finish_tier_probe(self, probe: asyncio.Task[str]) -> None:
+        if self._tier_probe is probe:
+            self._tier_probe = None
+        if not probe.cancelled():
+            # ~keep All waiters may have abandoned their shields before a probe failed.
+            probe.exception()
 
     async def _require_tier(self, required: Target, method_name: str, wait_deadline: float | None = None) -> None:
         self._require_tier_or_raise(await self._resolve_tier(wait_deadline), required, method_name)

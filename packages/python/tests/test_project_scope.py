@@ -213,12 +213,23 @@ def test_sync_wait_tier_probe_uses_the_caller_budget(base_url: str, bulk: bool) 
 
 
 @pytest.mark.parametrize("bulk", [False, True])
-async def test_async_wait_tier_lock_uses_the_caller_budget(base_url: str, bulk: bool) -> None:
-    async with AsyncXbergClient(base_url=base_url) as client, client._tier_lock:
-        request = (
-            client.wait_for_jobs([JOB_ID], project_id=PROJECT_ID, timeout=0.01)
-            if bulk
-            else client.wait_for_job(JOB_ID, project_id=PROJECT_ID, timeout=0.01)
-        )
-        with pytest.raises(ClientTimeoutError):
-            await asyncio.wait_for(request, timeout=0.3)
+async def test_async_wait_tier_discovery_uses_the_caller_budget(base_url: str, bulk: bool) -> None:
+    probe_started = asyncio.Event()
+
+    async def probe(_request: httpx.Request) -> httpx.Response:
+        probe_started.set()
+        await asyncio.Event().wait()
+        return httpx.Response(200, json={"tier": "pro"})
+
+    with respx.mock(assert_all_called=False) as router:
+        router.get(f"{base_url}/healthz").mock(side_effect=probe)
+        async with AsyncXbergClient(base_url=base_url) as client:
+            request = (
+                client.wait_for_jobs([JOB_ID], project_id=PROJECT_ID, timeout=0.1)
+                if bulk
+                else client.wait_for_job(JOB_ID, project_id=PROJECT_ID, timeout=0.1)
+            )
+            with pytest.raises(ClientTimeoutError):
+                await asyncio.wait_for(request, timeout=1.0)
+
+    assert probe_started.is_set()
