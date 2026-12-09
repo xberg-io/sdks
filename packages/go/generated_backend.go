@@ -1818,6 +1818,17 @@ type PublicSandboxExtractForm struct {
 	Url *string `json:"url,omitempty"`
 }
 
+// RebindProjectRequest Project to bind as the default for this human session.
+type RebindProjectRequest struct {
+	ProjectId openapi_types.UUID `json:"project_id"`
+}
+
+// RebindProjectResponse Replacement session with the same original lifetime.
+type RebindProjectResponse struct {
+	ExpiresAt int    `json:"expires_at"`
+	Token     string `json:"token"`
+}
+
 // ReplaceScimGroupRolesRequest defines model for ReplaceScimGroupRolesRequest.
 type ReplaceScimGroupRolesRequest struct {
 	RoleIds []openapi_types.UUID `json:"role_ids"`
@@ -2289,6 +2300,9 @@ type AcsFormdataRequestBody = SamlAcsForm
 
 // ExchangeJSONRequestBody defines body for Exchange for application/json ContentType.
 type ExchangeJSONRequestBody = SamlExchangeRequest
+
+// RebindSessionProjectJSONRequestBody defines body for RebindSessionProject for application/json ContentType.
+type RebindSessionProjectJSONRequestBody = RebindProjectRequest
 
 // CreateScimGroupApplicationScimPlusJSONRequestBody defines body for CreateScimGroup for application/scim+json ContentType.
 type CreateScimGroupApplicationScimPlusJSONRequestBody = ScimGroupInput
