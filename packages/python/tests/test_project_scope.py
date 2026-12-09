@@ -38,6 +38,13 @@ def project_server() -> Iterator[tuple[str, list[tuple[str, str, str | None]]]]:
         def do_POST(self) -> None:
             body = self.rfile.read(int(self.headers["Content-Length"]))
             seen.append(("POST", self.path, self.headers.get("X-Project-ID")))
+            if self.path == "/v1/jobs/status":
+                request = json.loads(body)
+                if request.get("project_id") != PROJECT_ID:
+                    self.respond(404, {"error": {"code": "job_not_found"}})
+                    return
+                self.respond(200, {"jobs": [{"id": job_id, "status": "completed"} for job_id in request["job_ids"]]})
+                return
             ids = [JOB_ID, OTHER_JOB_ID] if body.count(b"filename=") == 2 else [JOB_ID]
             self.respond(202, {"job_ids": ids})
 
@@ -78,10 +85,13 @@ def assert_scoped_trace(seen: list[tuple[str, str, str | None]], target: str | N
     probes = [row for row in seen if row[1] == "/healthz"]
     assert len(probes) == (1 if target is None else 0)
     operations = [row for row in seen if row[1] != "/healthz"]
-    assert len(operations) == 14
-    assert [row[0] for row in operations].count("POST") == 2
+    assert len(operations) == 15
+    assert [row[0] for row in operations].count("POST") == 3
     for method, path, header in operations:
-        if method == "POST":
+        if path == "/v1/jobs/status":
+            assert method == "POST"
+            assert header is None
+        elif method == "POST":
             assert header == PROJECT_ID
             assert path == "/v1/extract"
         else:

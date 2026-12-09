@@ -32,7 +32,7 @@ Poll, read, page through and cancel extraction jobs.
 | `get_job_page` | Fetch a rendered page image (``GET /v1/jobs/{id}/pages/{n}``, ``image/png`` bytes). |
 | `cancel_job` | Cancel an extraction job (``DELETE /v1/jobs/{id}``, 204 whether pending or already terminal). |
 | `wait_for_job` | Poll ``GET /v1/jobs/{id}`` until the job reaches a terminal status or ``timeout`` elapses. |
-| `wait_for_jobs` | Wait for multiple jobs sequentially (sync). |
+| `wait_for_jobs` | Wait for many jobs, checking at most 100 outstanding IDs per status request. |
 | `audit` | Fetch audit-log entries via ``GET /v1/audit``. Returns the decoded response body. |
 
 ## Crawl

@@ -84,7 +84,7 @@ with XbergClient(api_key="kz_...", base_url="https://pro.internal", target="pro"
 Saved presets are served by both products at `/v1/saved_presets`, so the same
 call works against either target.
 
-### Async — batch extract with parallel waits
+### Async batch extraction and polling
 
 ```python
 import asyncio
@@ -101,17 +101,27 @@ async def main() -> None:
 asyncio.run(main())
 ```
 
+Both Python clients poll up to 100 distinct outstanding IDs per status request. They fetch each
+terminal job record once per unique ID and return records in the order you supplied, including
+duplicates. On older servers that report the batch status route as unavailable, the clients space
+out individual checks. The `timeout` covers the whole wait and defaults to 300 seconds.
+
 ## Public API
 
 One `XbergClient` (sync) / `AsyncXbergClient` (async) serves both products.
 Constructor: `(api_key=None, base_url=None, target=None, timeout=30,
 headers=None, retries=0, retry_on=..., retry_backoff="exponential",
-retry_non_idempotent=False)`. With `retries` set, 429 is retried for every
-method and 502/503/504 only for `GET`/`HEAD`/`OPTIONS`/`PUT`/`DELETE` without
-`If-Match`; `retry_non_idempotent=True` extends those statuses to `POST`/`PATCH`
-and to `If-Match` writes, whose replay fails with 412 once the first attempt
-applied. A replayed `DELETE` whose first attempt applied raises `NotFoundError`.
-`base_url` must name the deployment; omitting it raises `XbergError`.
+retry_non_idempotent=False)`. `base_url` must name the deployment. Omitting it raises `XbergError`.
+
+Job waits and `cancel_job` retry 429 within their own deadlines, including when `retries=0`.
+They honor the full `Retry-After` delay and add a small amount of jitter. Cancellation uses the
+client request timeout, which defaults to 30 seconds.
+
+General retries are opt-in. With `retries` set, 429 is retryable for every method by default.
+The client treats batch status as a read and retries 502, 503 and 504 for eligible reads and
+idempotent operations without `If-Match`. `retry_non_idempotent=True` extends those status retries
+to other writes. An unkeyed extraction submission is never replayed after a transport failure.
+Use `retry_non_idempotent` only for writes you can safely repeat.
 
 Shared methods (both tiers):
 
@@ -121,7 +131,7 @@ Shared methods (both tiers):
 | `extract_batch(files, options=...)` | Submit many documents in ONE multipart request. |
 | `get_job(job_id)` | Fetch a tagged extraction or crawl record. |
 | `wait_for_job(job_id, timeout=300, ...)` | Poll until terminal (raises on `failed`/`cancelled`). |
-| `wait_for_jobs(job_ids, ...)` | Wait for multiple jobs. |
+| `wait_for_jobs(job_ids, ...)` | Poll job statuses in batches and return terminal records in input order. |
 | `extract_and_wait(file=..., ...)` | Submit + wait in one call. |
 | `get_job_result(job_id)` | Fetch a job's stored `JobResult` envelope. |
 | `list_jobs(...)`, `audit(...)` | List jobs / read the audit log. |

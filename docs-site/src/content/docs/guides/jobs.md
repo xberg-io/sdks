@@ -108,8 +108,14 @@ exponential backoff capped at 30 seconds. Raise the **wait** timeout for large d
 than the per-request timeout — the poll itself is always a short status read; only the wait loop
 needs to span the whole extraction.
 
-`wait_for_jobs` / `waitForJobs` / `WaitForJobs` wait for several job ids. Python waits sequentially;
-TypeScript and Go wait concurrently and Go cancels the remaining waits on the first error.
+Use `wait_for_jobs` / `waitForJobs` / `WaitForJobs` for several jobs. The client sends up to 100
+distinct outstanding IDs per request to `POST /v1/jobs/status`. Each terminal job is fetched once
+for its full job record. Successful results follow the input order, including repeated IDs. The
+client spaces out individual checks on older servers that report the batch status route as
+unavailable.
+
+One deadline covers the entire wait, including polling, terminal record reads and
+[rate-limit delays](/concepts/errors-and-retries/#job-wait-and-cancellation-deadlines).
 
 `extract_and_wait` / `extractAndWait` / `ExtractAndWait` combine submit and wait in one call — see
 the quickstart for the single-document form.
@@ -117,8 +123,9 @@ the quickstart for the single-document form.
 ## Cancelling and listing
 
 `cancel_job` / `cancelJob` / `CancelJob` issues `DELETE /v1/jobs/{id}` and is idempotent: a job
-already in a terminal state also answers 204. `list_jobs` / `listJobs` / `ListJobs` paginates
-`GET /v1/jobs` with `limit`/`offset`.
+already in a terminal state also answers 204. A rate-limited cancel retries after `Retry-After`
+within its deadline. Read the job to confirm its final state. `list_jobs` / `listJobs` / `ListJobs`
+paginates `GET /v1/jobs` with `limit` and `offset`.
 
 ## Partial success
 
@@ -137,6 +144,6 @@ In Go, derive `projectCtx := xberg.WithProProject(ctx, projectID)` and pass that
 existing extraction and job methods. The selection follows internal job reads and polling, and
 concurrent contexts can select different projects on the same client.
 
-Explicit project selection requires Pro. The SDK sends `X-Project-ID` when submitting extraction
-and `project_id` when reading or cancelling jobs. Calls without a selection keep their existing
-request URLs. Go's project context leaves unrelated routes unchanged.
+Explicit project selection requires Pro. The SDK sends `X-Project-ID` when submitting extraction,
+`project_id` in the batch status request body, and `project_id` in the query when reading or
+cancelling individual jobs. Go's project context leaves unrelated routes unchanged.

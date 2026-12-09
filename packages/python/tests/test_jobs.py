@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import json
 import time
+from uuid import UUID
 
 import httpx
 import pytest
@@ -186,26 +188,125 @@ def test_wait_for_job_constant_backoff_keeps_interval_steady(
     assert sleeps == [pytest.approx(0.25), pytest.approx(0.25)]
 
 
-@pytest.mark.asyncio
-@respx.mock
-async def test_wait_for_jobs_async_runs_in_parallel(base_url: str, api_key: str) -> None:
-    job_ids = [
-        "aaaaaaaa-1111-1111-1111-aaaaaaaaaaaa",
-        "bbbbbbbb-2222-2222-2222-bbbbbbbbbbbb",
-    ]
-    for jid in job_ids:
-        respx.get(f"{base_url}/v1/jobs/{jid}").mock(
-            return_value=httpx.Response(
-                200,
-                json=make_job_payload(job_id=jid, status="completed", result=make_extraction_result()),
-            ),
+@pytest.mark.parametrize("asynchronous", [False, True])
+async def test_bulk_wait_deduplicates_polling_and_fetches_terminal_metadata(
+    base_url: str, api_key: str, asynchronous: bool
+) -> None:
+    first = "aaaaaaaa-1111-1111-1111-aaaaaaaaaaaa"
+    second = "bbbbbbbb-2222-2222-2222-bbbbbbbbbbbb"
+    with respx.mock() as router:
+        status = router.post(f"{base_url}/v1/jobs/status").mock(
+            side_effect=[
+                httpx.Response(
+                    200, json={"jobs": [{"id": first, "status": "completed"}, {"id": second, "status": "processing"}]}
+                ),
+                httpx.Response(200, json={"jobs": [{"id": second, "status": "completed"}]}),
+            ]
         )
+        details = [
+            router.get(f"{base_url}/v1/jobs/{job_id}").mock(
+                return_value=httpx.Response(200, json=make_job_payload(job_id=job_id, status="completed"))
+            )
+            for job_id in (first, second)
+        ]
 
-    async with AsyncXbergClient(api_key=api_key, base_url=base_url) as client:
-        jobs = await client.wait_for_jobs(job_ids, poll_interval=0.01, timeout=2.0)
+        if asynchronous:
+            async with AsyncXbergClient(api_key=api_key, base_url=base_url) as client:
+                jobs = await client.wait_for_jobs([first, UUID(second), UUID(first)], poll_interval=0.01)
+        else:
+            with XbergClient(api_key=api_key, base_url=base_url) as client:
+                jobs = client.wait_for_jobs([first, UUID(second), UUID(first)], poll_interval=0.01)
 
-    assert {str(j.id) for j in jobs} == set(job_ids)
-    assert all(j.status == "completed" for j in jobs)
+    assert [str(job.id) for job in jobs] == [first, second, first]
+    assert [json.loads(call.request.content)["job_ids"] for call in status.calls] == [[first, second], [second]]
+    assert [route.call_count for route in details] == [1, 1]
+
+
+@pytest.mark.parametrize("timeout", [40.0, 100.0])
+def test_bulk_wait_obeys_long_retry_after_and_deadline(
+    base_url: str, api_key: str, monkeypatch: pytest.MonkeyPatch, timeout: float
+) -> None:
+    from types import SimpleNamespace
+
+    from xberg_io_sdk import client as client_module
+
+    job_id = "aaaaaaaa-1111-1111-1111-aaaaaaaaaaaa"
+    clock = 0.0
+    sleeps: list[float] = []
+
+    def advance(delay: float) -> None:
+        nonlocal clock
+        clock += delay
+        sleeps.append(delay)
+
+    monkeypatch.setattr(client_module, "time", SimpleNamespace(monotonic=lambda: clock, sleep=advance))
+    monkeypatch.setattr(client_module.secrets, "randbelow", lambda _: 10)
+    with respx.mock(assert_all_called=False) as router:
+        status = router.post(f"{base_url}/v1/jobs/status").mock(
+            side_effect=[
+                httpx.Response(429, headers={"Retry-After": "65"}),
+                httpx.Response(200, json={"jobs": [{"id": job_id, "status": "completed"}]}),
+            ]
+        )
+        detail = router.get(f"{base_url}/v1/jobs/{job_id}").mock(
+            return_value=httpx.Response(200, json=make_job_payload(job_id=job_id, status="completed"))
+        )
+        with XbergClient(api_key=api_key, base_url=base_url) as client:
+            if timeout < 65:
+                with pytest.raises(ClientTimeoutError):
+                    client.wait_for_jobs([job_id], timeout=timeout)
+            else:
+                assert str(client.wait_for_jobs([job_id], timeout=timeout)[0].id) == job_id
+
+    can_retry = timeout > 65
+    assert sleeps == [pytest.approx(min(timeout, 65.01))]
+    assert status.call_count == (2 if can_retry else 1)
+    assert detail.call_count == int(can_retry)
+
+
+@pytest.mark.parametrize(("http_status", "code"), [(401, "unauthorized"), (404, "job_not_found")])
+def test_bulk_wait_does_not_fallback_on_application_errors(
+    base_url: str, api_key: str, http_status: int, code: str
+) -> None:
+    job_id = "aaaaaaaa-1111-1111-1111-aaaaaaaaaaaa"
+    with respx.mock() as router:
+        status = router.post(f"{base_url}/v1/jobs/status").mock(
+            return_value=httpx.Response(http_status, json={"error": {"code": code}})
+        )
+        with XbergClient(api_key=api_key, base_url=base_url) as client, pytest.raises(XbergError) as failure:
+            client.wait_for_jobs([job_id])
+    assert failure.value.code == code
+    assert status.call_count == 1
+
+
+@respx.mock
+def test_cancel_retries_a_rate_limit_after_the_server_delay(
+    base_url: str, api_key: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from xberg_io_sdk import client as client_module
+
+    delays: list[float] = []
+    monkeypatch.setattr(client_module.time, "sleep", delays.append)
+    job_id = "aaaaaaaa-1111-1111-1111-aaaaaaaaaaaa"
+    cancel = respx.delete(f"{base_url}/v1/jobs/{job_id}").mock(
+        side_effect=[httpx.Response(429, headers={"Retry-After": "1"}), httpx.Response(204)]
+    )
+    with XbergClient(api_key=api_key, base_url=base_url) as client:
+        client.cancel_job(job_id)
+    assert cancel.call_count == 2
+    assert len(delays) == 1
+    assert delays[0] >= 1
+
+
+@respx.mock
+def test_uncertain_direct_submission_is_not_replayed(base_url: str, api_key: str) -> None:
+    submit = respx.post(f"{base_url}/v1/extract").mock(side_effect=httpx.ReadError("response lost after send"))
+    with (
+        XbergClient(api_key=api_key, base_url=base_url, retries=2) as client,
+        pytest.raises(XbergError, match="network error"),
+    ):
+        client.extract(file=b"document")
+    assert submit.call_count == 1
 
 
 @respx.mock

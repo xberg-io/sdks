@@ -60,21 +60,34 @@ server-error check still matches a 504. In TypeScript the 408, 410, 412 and 428 
 `ValidationError`, the class those statuses mapped to before, so `instanceof ValidationError` still
 matches them; in Python and Go they derive from the base error.
 
-## What gets retried
+## Job wait and cancellation deadlines
 
-Retries are **off by default**; set the retry count to enable them. For ordinary requests,
-all three clients retry transport failures and HTTP 429, 502, 503 and 504 by default,
-with exponential backoff. Python and TypeScript event streams are not retried.
-Python and TypeScript let you replace the status set with `retry_on` and `retryOn` respectively.
-Go uses the fixed status set. A server-provided `Retry-After` can override the delay;
-Go reads it for 429 responses and caps the delay at 30 seconds.
+Job waits and cancellation retry HTTP 429 within the operation's deadline, even with general
+retries disabled. The clients wait at least as long as `Retry-After` specifies and add a small
+random delay so many callers do not retry at the same instant. If the delay extends past the
+deadline, the operation times out before retrying.
 
-All three clients filter status retries by HTTP method. A 502, 503 or 504 can arrive after the
-server has already accepted the work — a 504 from the handler timeout races a job that was
-enqueued — so replaying a `POST` or `PATCH` can submit it twice. The clients therefore retry those
-statuses only for `GET`, `HEAD`, `OPTIONS`, `PUT` and `DELETE`, and retry 429 for every method,
-because a rate-limited request did no work. To retry `POST` and `PATCH` on the other statuses as
-well, opt in:
+The wait timeout includes status checks and reads of terminal job records. It defaults to five
+minutes. In Go an earlier context deadline takes precedence. In TypeScript you can stop the wait
+with an `AbortSignal`. Cancellation uses the request timeout, which defaults to 30 seconds.
+
+## General retries
+
+Other automatic retries are off by default. Set `retries` in Python or TypeScript, or
+`WithRetries(n)` in Go, to enable them. Enabled retries use exponential backoff by default. The
+default status set is 429, 502, 503 and 504. Python and TypeScript let you replace it with
+`retry_on` and `retryOn`. Go uses a fixed set. Python and TypeScript event streams skip retries.
+
+With general retries enabled, 429 is eligible for retry across methods. The clients filter
+502, 503 and 504 by whether the operation is safe to repeat. A gateway error can arrive after
+the server has accepted a submission. The default policy retries eligible reads and idempotent
+methods without `If-Match`. Batch status is a read operation even though it uses `POST`.
+
+The clients do not replay an unkeyed extraction submission after a transport failure. On a
+supported Pro deployment, use `POST /v1/extract/keyed` when you need to repeat a submission
+after losing the response. A 408 is outside the default retry set.
+
+For other writes you can safely repeat, these options extend status retries:
 
 | Client | Option |
 | --- | --- |
@@ -82,23 +95,9 @@ well, opt in:
 | TypeScript | `retryNonIdempotent: true` |
 | Go | `WithRetryNonIdempotent(true)` |
 
-A request that carries `If-Match`, such as the versioned data-room writes (`update_room`,
-`reorder_room_items`, `set_room_publication` and their TypeScript and Go counterparts), counts as
-non-idempotent even when it is a `PUT`: once an attempt applied, the version moved, so a replay can
-only fail with 412. It is retried on 502, 503 or 504 only with the option above.
+A request that carries `If-Match`, such as a versioned data-room write, is non-idempotent for
+retry purposes. If the first attempt applied, its replay can fail with 412 because the resource's
+version has changed.
 
-`DELETE` stays retryable. When the first attempt applied before the failure, the replay finds
-nothing to delete and answers 404, raised as `NotFoundError` (`*NotFoundError` in Go); treat that
-404 after a retried delete as already gone.
-
-The status set still decides which statuses are considered at all. 408 is not retried by default:
-a stalled upload body is not fixed by sending it again unchanged.
-
-Transport failures are still retried for every method, and after one the server may already have
-accepted a submission. Keep retries disabled for writes unless repeating the operation is acceptable.
-
-## Waiting for a job is not a retry
-
-Polling a job is a separate loop with its own timeout, and it is not affected by the retry
-setting. A job that ends `failed` or `cancelled` raises rather than returning quietly — the wait
-promised a result, so not getting one is an error.
+Job cancellation returns 204 when the job is already terminal. Other `DELETE` endpoints can
+return 404 on replay if the first attempt already removed the resource.

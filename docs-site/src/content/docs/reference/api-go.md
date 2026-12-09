@@ -32,7 +32,7 @@ Poll, read, page through and cancel extraction jobs.
 | `GetJobPage` | GetJobPage downloads one page raster persisted during a structured extraction (GET /v1/jobs/{jobID}/pages/{pageNumber}) |
 | `CancelJob` | CancelJob cancels a running job (DELETE /v1/jobs/{id}) |
 | `WaitForJob` | WaitForJob polls GET /v1/jobs/{id} until the job reaches a terminal status or the configured timeout elapses |
-| `WaitForJobs` | WaitForJobs concurrently waits for a slice of job IDs and returns their results in submission order |
+| `WaitForJobs` | WaitForJobs polls batches of unique job IDs and returns full extraction metadata in input order, including for repeated IDs |
 | `Audit` | Audit fetches audit-log entries via GET /v1/audit |
 
 ## Crawl

@@ -2,6 +2,7 @@ package xberg_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -66,6 +67,17 @@ func jobSurfaceHandler(t *testing.T, probes, operations *int) http.Handler {
 			return
 		}
 		*operations++
+		if r.Method == http.MethodPost && r.URL.Path == jobStatusPath {
+			var request statusRequestFixture
+			if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+				t.Errorf("bad status request: %v", err)
+			}
+			if request.ProjectID != scopeProjectID || r.URL.RawQuery != "" || r.Header.Get("X-Project-ID") != "" {
+				t.Errorf("bad status scope: %s %v %+v", r.URL, r.Header, request)
+			}
+			fmt.Fprintf(w, `{"jobs":[{"id":%q,"status":"completed"}]}`, extractJobA)
+			return
+		}
 		if r.Method == http.MethodPost {
 			if r.Header.Get("X-Project-ID") != scopeProjectID || r.URL.RawQuery != "" {
 				t.Errorf("bad submit scope: %s %v", r.URL, r.Header)
@@ -131,8 +143,8 @@ func TestSelectedProjectJobSurfaceAndSingleAutoProbe(t *testing.T) {
 			if target == "" {
 				wantProbes = 1
 			}
-			if probes != wantProbes || operations != 10 {
-				t.Fatalf("probes=%d operations=%d; want %d/10", probes, operations, wantProbes)
+			if probes != wantProbes || operations != 11 {
+				t.Fatalf("probes=%d operations=%d; want %d/11", probes, operations, wantProbes)
 			}
 		})
 	}
