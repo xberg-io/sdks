@@ -37,10 +37,10 @@ jobs, err := client.ExtractBatch(ctx, []xberg.FileSource{
 
 ## A batch is a fan-out, not one unit of work
 
-Each document becomes its own job with its own id and its own terminal status. One document
-failing does not discard the others: a batch of three can end with two jobs `completed` and one
-`failed`. That is why waiting on a batch waits on every job independently rather than treating the
-batch as a single pass/fail unit.
+Each document becomes its own job with its own ID and terminal status. For example, two jobs can
+complete while a third fails. Use the [multi-job wait](/guides/jobs/#the-wait-helpers) to poll up
+to 100 distinct outstanding jobs per status request. The status request can check IDs from several
+submissions.
 
 ## Correlating results back to inputs
 

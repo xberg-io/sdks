@@ -139,7 +139,7 @@ func main() {
 }
 ```
 
-## Batch extraction with parallel waits
+## Batch extraction and polling
 
 ```go
 package main
@@ -196,6 +196,14 @@ func main() {
 }
 ```
 
+## Waiting for multiple jobs
+
+`WaitForJobs` polls up to 100 distinct outstanding IDs per status request. It fetches each terminal
+job record once per unique ID and returns records in the order you supplied, including duplicates.
+On older servers that report the batch status route as unavailable, the client spaces out
+individual checks. The same wait deadline covers all IDs. It defaults to five minutes and an
+earlier context deadline takes precedence.
+
 ## Errors
 
 Every non-2xx response is mapped to a typed error. Use `errors.As` to
@@ -226,13 +234,16 @@ originate from an HTTP response — embeds `XbergError`, so a single
 
 ## Retries
 
-`WithRetries(n)` enables retries (off by default). Transport failures and 429
-(honoring `Retry-After`) are retried for every method; 502, 503 and 504 only for
-GET, HEAD, OPTIONS, PUT and DELETE without `If-Match`. A POST, PATCH or `If-Match`
-write the gateway timed out on may still have run, so it is retried only with
-`WithRetryNonIdempotent(true)`; a replayed `If-Match` write that already applied
-fails with 412. A replayed DELETE whose first attempt applied returns
-`*NotFoundError`. A 408 is never retried.
+Job waits and `CancelJob` retry 429 within their own deadlines, including when `WithRetries(0)`
+is set. They honor the full `Retry-After` delay and add a small amount of jitter. Cancellation
+uses the earlier of the caller's context deadline and the request timeout, which defaults to
+30 seconds.
+
+General retries are opt-in through `WithRetries(n)`. With retries enabled, 429 is retryable for
+every method. The client retries 502, 503 and 504 for batch status, keyed submissions and
+idempotent operations without `If-Match`. `WithRetryNonIdempotent(true)` extends those status
+retries to other writes. An unkeyed extraction submission is never replayed after a transport
+failure. Use `WithRetryNonIdempotent` only for writes you can safely repeat.
 
 ## Webhook signatures
 

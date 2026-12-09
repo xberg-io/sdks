@@ -76,7 +76,7 @@ const result = await client.extractAndWait({
 console.log(result.result?.content);
 ```
 
-## Quickstart — batch + parallel wait
+## Quickstart for batch extraction and polling
 
 ```ts
 import { XbergClient } from "@xberg-io/sdk";
@@ -94,6 +94,12 @@ const jobs = await client.extractBatch({ files });
 const results = await client.waitForJobs(jobs.map((j) => j.id));
 for (const r of results) console.log(r.id, r.status);
 ```
+
+`waitForJobs` polls up to 100 distinct outstanding IDs per status request. It fetches each terminal
+job record once per unique ID and returns records in the order you supplied, including duplicates.
+On older servers that report the batch status route as unavailable, the client spaces out
+individual checks. `timeoutMs` covers the whole wait and defaults to five minutes. Pass an
+`AbortSignal` to stop the wait early.
 
 ## API
 
@@ -164,12 +170,15 @@ envelope's `code` and `details`; the two timeout errors also expose `limit` and
 `timeoutSeconds`. `RateLimitError.retryAfter` is parsed from the `Retry-After`
 response header.
 
-`retries` enables retries (off by default). 429 and transport failures are
-retried for every method; 502, 503 and 504 only for GET, HEAD, OPTIONS, PUT and
-DELETE without `If-Match`, because a POST, PATCH or versioned write the gateway
-timed out on may still have run, and a replayed `If-Match` write then fails with
-412. Set `retryNonIdempotent: true` to retry them too. A replayed DELETE whose
-first attempt applied throws `NotFoundError`. 408 is not retried by default.
+Job waits and `cancelJob` retry 429 within their own deadlines, including when `retries` is zero.
+They honor the full `Retry-After` delay and add a small amount of jitter. Cancellation uses the
+client request timeout, which defaults to 30 seconds.
+
+General retries are opt-in through `retries`. With retries enabled, 429 is retryable for every
+method by default. The client treats batch status as a read and retries 502, 503 and 504 for
+eligible reads and idempotent operations without `If-Match`. `retryNonIdempotent: true` extends
+those status retries to other writes. An unkeyed extraction submission is never replayed after a
+transport failure. Use `retryNonIdempotent` only for writes you can safely repeat.
 
 `verifyWebhookSignature(secret, header, rawBody)` checks a delivery's
 `X-Webhook-Signature` header in constant time and rejects timestamps older or
