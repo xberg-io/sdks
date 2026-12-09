@@ -24,6 +24,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Enable the shared data room and project document methods on Pro.
 - Go omits the empty `LlmConfig.ApiKey` string from JSON for Enterprise self-hosted providers.
 
+### Fixed
+
+- A clean Python install now includes the HTTP transport used by the generated clients, so the SDK imports without
+  installing the code generator.
+
 ## [0.13.0] - 2026-11-26
 
 ### Added
