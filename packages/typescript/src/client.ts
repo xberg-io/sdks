@@ -521,6 +521,7 @@ export class XbergClient {
   private readonly retryNonIdempotent: boolean;
   private readonly retryBackoff: BackoffStrategy;
   private readonly sleep: (ms: number) => Promise<void>;
+  private readonly jobCooldownUntil = { poll: 0, cancel: 0 };
   private readonly target?: Target;
   private probedTier: Target | undefined;
   /** In-flight `/healthz` probe, memoised so concurrent callers share one request (single-flight). */
@@ -3096,6 +3097,25 @@ export class XbergClient {
     else await this.sleepForJobWait(wait, delay + Math.random() * MAX_JOB_RETRY_JITTER_MS);
   }
 
+  private async waitForJobCooldown(bucket: "poll" | "cancel", wait: JobWait): Promise<void> {
+    for (;;) {
+      const until = this.jobCooldownUntil[bucket];
+      const delay = until - Date.now();
+      if (delay <= 0) return;
+      await this.sleepForJobWait(wait, delay);
+      if (this.jobCooldownUntil[bucket] <= until) return;
+    }
+  }
+
+  private recordJobCooldown(bucket: "poll" | "cancel", response: Response, interval: number): void {
+    const retryAfter = parseRetryAfterHeader(response.headers.get("retry-after"));
+    const delay = retryAfter === undefined ? interval : retryAfter * 1000;
+    this.jobCooldownUntil[bucket] = Math.max(
+      this.jobCooldownUntil[bucket],
+      Date.now() + delay + Math.random() * MAX_JOB_RETRY_JITTER_MS,
+    );
+  }
+
   private async requestWithRetry(method: string, path: string, init: RequestParts = {}): Promise<Response> {
     if (init.controlPlane && (this.target ?? this.probedTier) === "pro") {
       throw new XbergError("Enterprise backend methods are not available on the 'pro' tier", {
@@ -3112,7 +3132,9 @@ export class XbergClient {
     let interval = DEFAULT_RETRY_BACKOFF_BASE_MS;
     let rateLimitInterval = DEFAULT_RETRY_BACKOFF_BASE_MS;
     const retryMethod = path === JOB_STATUS_PATH ? "GET" : method;
+    const jobBucket = method === "DELETE" ? "cancel" : "poll";
     for (;;) {
+      if (init.wait !== undefined) await this.waitForJobCooldown(jobBucket, init.wait);
       const requestInit = this.prepareRequest(method, init);
 
       let response: Response;
@@ -3141,6 +3163,7 @@ export class XbergClient {
       }
 
       if (init.wait !== undefined && response.status === 429) {
+        this.recordJobCooldown(jobBucket, response, rateLimitInterval);
         if (response.body !== null) {
           // A truncated body does not invalidate the response status or Retry-After header.
           await beforeJobDeadline(
@@ -3148,7 +3171,6 @@ export class XbergClient {
             init.wait,
           );
         }
-        await this.sleepBeforeRetry(rateLimitInterval, init.wait, response);
         rateLimitInterval = nextBackoffInterval(rateLimitInterval, this.retryBackoff);
         continue;
       }

@@ -414,6 +414,8 @@ describe("waitForJob", () => {
     const id = "aaaaaaaa-1111-1111-1111-aaaaaaaaaaaa";
     const statuses = [429, 503, 200];
     const delays: number[] = [];
+    let now = Date.now();
+    const clock = vi.spyOn(Date, "now").mockImplementation(() => now);
     const jitter = vi.spyOn(Math, "random").mockReturnValue(0);
     try {
       const client = new XbergClient({
@@ -436,6 +438,7 @@ describe("waitForJob", () => {
         },
         sleep: async (delay) => {
           delays.push(delay);
+          now += delay;
         },
       });
       await expect(client.waitForJobs([id])).resolves.toEqual([
@@ -445,6 +448,80 @@ describe("waitForJob", () => {
       expect(delays).toEqual([1_000, 200]);
     } finally {
       jitter.mockRestore();
+      clock.mockRestore();
+    }
+  });
+
+  it("shares a polling cooldown with concurrent waits while cancellation still reaches the server", async () => {
+    vi.useFakeTimers();
+    const jitter = vi.spyOn(Math, "random").mockReturnValue(0);
+    try {
+      const firstId = "aaaaaaaa-1111-1111-1111-aaaaaaaaaaaa";
+      const secondId = "bbbbbbbb-1111-1111-1111-bbbbbbbbbbbb";
+      const attempts: string[] = [];
+      const started = Date.now();
+      const fetchImpl = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+        const path = new URL(String(input)).pathname;
+        attempts.push(`${init?.method} ${path}`);
+        if (init?.method === "DELETE") return new Response(null, { status: 204 });
+        if (path === "/v1/jobs/status") return Response.json({ jobs: [{ id: secondId, status: "completed" }] });
+        if (path.endsWith(firstId) && Date.now() - started < 65_000) {
+          return new Response(null, { status: 429, headers: { "Retry-After": "65" } });
+        }
+        const id = path.endsWith(firstId) ? firstId : secondId;
+        return Response.json(makeJob({ id, status: "completed" }));
+      });
+      const client = new XbergClient({ apiKey: "k", baseUrl: TEST_BASE_URL, fetch: fetchImpl });
+      const first = client.waitForJob(firstId, { timeoutMs: 120_000 });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(attempts).toEqual([`GET /v1/jobs/${firstId}`]);
+
+      const second = client.waitForJobs([secondId], { timeoutMs: 100 }).catch((error: unknown) => error);
+      await client.cancelJob(secondId);
+      await vi.advanceTimersByTimeAsync(100);
+      expect(await second).toBeInstanceOf(TimeoutError);
+      expect(attempts).toEqual([`GET /v1/jobs/${firstId}`, `DELETE /v1/jobs/${secondId}`]);
+      await vi.advanceTimersByTimeAsync(64_899);
+      expect(attempts).toHaveLength(2);
+      await vi.advanceTimersByTimeAsync(1);
+      expect((await first).id).toBe(firstId);
+      expect(attempts).toEqual([`GET /v1/jobs/${firstId}`, `DELETE /v1/jobs/${secondId}`, `GET /v1/jobs/${firstId}`]);
+    } finally {
+      jitter.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it("shares cancellation cooldown without delaying polling", async () => {
+    vi.useFakeTimers();
+    const jitter = vi.spyOn(Math, "random").mockReturnValue(0);
+    try {
+      const firstId = "aaaaaaaa-1111-1111-1111-aaaaaaaaaaaa";
+      const secondId = "bbbbbbbb-1111-1111-1111-bbbbbbbbbbbb";
+      const calls: string[] = [];
+      const started = Date.now();
+      const fetchImpl = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+        const path = new URL(String(input)).pathname;
+        calls.push(`${init?.method} ${path}`);
+        if (init?.method === "GET") return Response.json(makeJob({ id: secondId, status: "completed" }));
+        if (Date.now() - started < 65_000) {
+          return new Response(null, { status: 429, headers: { "Retry-After": "65" } });
+        }
+        return new Response(null, { status: 204 });
+      });
+      const client = new XbergClient({ apiKey: "k", baseUrl: TEST_BASE_URL, fetch: fetchImpl, timeoutMs: 120_000 });
+      const first = client.cancelJob(firstId);
+      await vi.advanceTimersByTimeAsync(0);
+      const second = client.cancelJob(secondId);
+      expect((await client.waitForJob(secondId)).id).toBe(secondId);
+      await vi.advanceTimersByTimeAsync(64_999);
+      expect(calls).toEqual([`DELETE /v1/jobs/${firstId}`, `GET /v1/jobs/${secondId}`]);
+      await vi.advanceTimersByTimeAsync(1);
+      await Promise.all([first, second]);
+      expect(calls.slice(2).sort()).toEqual([`DELETE /v1/jobs/${firstId}`, `DELETE /v1/jobs/${secondId}`]);
+    } finally {
+      jitter.mockRestore();
+      vi.useRealTimers();
     }
   });
 

@@ -65,7 +65,9 @@ matches them; in Python and Go they derive from the base error.
 Job waits and cancellation retry HTTP 429 within the operation's deadline, even with general
 retries disabled. The clients wait at least as long as `Retry-After` specifies and add a small
 random delay so many callers do not retry at the same instant. If the delay extends past the
-deadline, the operation times out before retrying.
+deadline, the operation times out before retrying. Concurrent waits on the same client share
+the polling cooldown across batch checks and job metadata reads. Cancellation has its own cooldown,
+so throttled polling does not delay a cancellation.
 
 The wait timeout includes status checks and reads of terminal job records. It defaults to five
 minutes. In Go an earlier context deadline takes precedence. In TypeScript you can stop the wait
