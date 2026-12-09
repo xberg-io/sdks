@@ -7,15 +7,17 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
 )
 
 const (
-	batchJobStatusPath    = jobsPath + "/status"
-	maxBatchJobStatusIDs  = 100
-	legacyJobReadInterval = 200 * time.Millisecond
+	batchJobStatusPath     = jobsPath + "/status"
+	maxBatchJobStatusIDs   = 100
+	maxTerminalDetailReads = 8
+	legacyJobReadInterval  = 200 * time.Millisecond
 )
 
 type batchJobStatusRequest struct {
@@ -134,28 +136,60 @@ func (w *jobWaiter) poll(ctx context.Context, ids []string) ([]string, error) {
 		return nil, err
 	}
 	pending := make([]string, 0, len(ids))
+	terminal := make([]string, 0, len(ids))
+	missing := ""
 	for index, id := range ids {
 		status := statuses[index]
 		if status == "" {
-			return nil, &NotFoundError{XbergError{
-				Status:  http.StatusNotFound,
-				Code:    "job_not_found",
-				Message: "Job not found: " + id,
-			}}
+			missing = id
+			break
 		}
-		if !IsTerminalStatus(status) {
+		if IsTerminalStatus(status) {
+			terminal = append(terminal, id)
+		} else {
 			pending = append(pending, id)
-			continue
-		}
-		job, err := w.client.getExtractionJob(ctx, id, true)
-		if err != nil {
-			return nil, err
-		}
-		if err := w.collectTerminal(id, job); err != nil {
-			return nil, err
 		}
 	}
+	if err := w.collectBatchTerminal(ctx, terminal); err != nil {
+		return nil, err
+	}
+	if missing != "" {
+		return nil, &NotFoundError{XbergError{
+			Status:  http.StatusNotFound,
+			Code:    "job_not_found",
+			Message: "Job not found: " + missing,
+		}}
+	}
 	return pending, nil
+}
+
+func (w *jobWaiter) collectBatchTerminal(ctx context.Context, ids []string) error {
+	type detail struct {
+		job *ExtractionJobResponse
+		err error
+	}
+	for batch := range slices.Chunk(ids, maxTerminalDetailReads) {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		details := make([]detail, len(batch))
+		var reads sync.WaitGroup
+		for index, id := range batch {
+			reads.Go(func() {
+				details[index].job, details[index].err = w.client.getExtractionJob(ctx, id, true)
+			})
+		}
+		reads.Wait()
+		for index, result := range details {
+			if result.err != nil {
+				return result.err
+			}
+			if err := w.collectTerminal(batch[index], result.job); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 func (w *jobWaiter) pollBatch(ctx context.Context, ids []string) ([]JobStatus, error) {

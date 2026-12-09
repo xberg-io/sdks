@@ -436,9 +436,9 @@ func parseRetryAfter(header http.Header) time.Duration {
 	if value == "" {
 		return 0
 	}
-	seconds, err := strconv.ParseUint(value, 10, 64)
-	if err == nil || errors.Is(err, strconv.ErrRange) {
-		if seconds > uint64(math.MaxInt64/int64(time.Second)) {
+	if strings.IndexFunc(value, func(r rune) bool { return r < '0' || r > '9' }) == -1 {
+		seconds, err := strconv.ParseUint(value, 10, 64)
+		if err != nil || seconds > uint64(math.MaxInt64/int64(time.Second)) {
 			return math.MaxInt64
 		}
 		return time.Duration(seconds) * time.Second

@@ -217,8 +217,8 @@ func (c *Client) authorize(_ context.Context, req *http.Request) error {
 //
 // Concurrent callers racing an unset [WithTarget] share a single in-flight
 // probe via singleflight rather than serializing behind a mutex held across
-// the HTTP round trip. A probe is cached only once it observes a recognized
-// tier: a failed request, or a /healthz response with a missing or
+// the HTTP round trip. Each caller can stop waiting independently of the
+// bounded probe. A probe is cached only once it observes a recognized tier: a failed request, or a /healthz response with a missing or
 // unrecognized tier, returns an error and leaves the client retryable instead
 // of caching an unusable result for its lifetime.
 func (c *Client) resolveTier(ctx context.Context) (string, error) {
@@ -228,20 +228,29 @@ func (c *Client) resolveTier(ctx context.Context) (string, error) {
 	if tier, ok := c.cachedTier(); ok {
 		return tier, nil
 	}
-	result, err, _ := c.tierGroup.Do("tier", func() (any, error) {
-		// Re-check: another goroutine may have completed a probe between our
-		// cachedTier miss above and acquiring the singleflight slot.
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	probe := c.tierGroup.DoChan("tier", func() (any, error) {
 		if tier, ok := c.cachedTier(); ok {
 			return tier, nil
 		}
-		return c.probeTier(ctx)
+		probeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), defaultHTTPClientTimeout)
+		defer cancel()
+		return c.probeTier(probeCtx)
 	})
-	if err != nil {
-		return "", err
+	var result singleflight.Result
+	select {
+	case <-ctx.Done():
+		return "", ctx.Err()
+	case result = <-probe:
 	}
-	tier, ok := result.(string)
+	if result.Err != nil {
+		return "", result.Err
+	}
+	tier, ok := result.Val.(string)
 	if !ok {
-		return "", fmt.Errorf("xberg: tier probe returned unexpected type %T", result)
+		return "", fmt.Errorf("xberg: tier probe returned unexpected type %T", result.Val)
 	}
 	return tier, nil
 }

@@ -421,7 +421,7 @@ func (c *Client) ProRevokeInvitation(ctx context.Context, projectID, invitationI
 		return err
 	}
 	path := projectPath(projectID, "/invitations/"+escapePathSegment(invitationID))
-	spec := requestSpec{method: methodDelete, path: path, noConnectionRetry: true}
+	spec := requestSpec{method: methodDelete, path: path, noConnectionRetry: true, retryRequiresOptIn: true}
 	return c.callSessionJSON(ctx, sessionToken, spec, nil, nil)
 }
 

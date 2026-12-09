@@ -17,10 +17,11 @@ type proProjectKey struct{}
 
 // WithProProject selects a Pro project for extraction/job operations,
 // usage/audit, upload preparation and shared RAG collection/document,
-// retrieval, migration, job-status, saved-preset, preset-suggestion, auto-tune,
-// tuning-profile, room-membership, publication and project-invitation operations. Extraction and /v1/jobs selection require Pro. Enterprise ignores
-// shared saved-preset/auto-tune/profile/usage/audit/upload/RAG selection. Unrelated routes, including the embedding
-// preset catalog, ignore it. Context deadlines and cancellation are preserved. ~keep
+// retrieval, migration, job-status, saved-preset, auto-tune, tuning-profile,
+// room-membership, publication and project-invitation operations. Preset suggestions
+// also accept this selector on Enterprise. Extraction and /v1/jobs selection require
+// Pro. Enterprise ignores selection on other shared routes. Context deadlines and
+// cancellation are preserved. ~keep
 func WithProProject(ctx context.Context, projectID string) context.Context {
 	return context.WithValue(ctx, proProjectKey{}, projectID)
 }
@@ -211,8 +212,10 @@ func (c *Client) applyProProject(ctx context.Context, spec requestSpec) (request
 	if err != nil {
 		return spec, fmt.Errorf("xberg: parsing job request path: %w", err)
 	}
+	if ownsSuggestionProjectHeader(spec.method, u.EscapedPath()) {
+		return applyProjectHeader(spec, projectID)
+	}
 	if ownsRoomProjectHeader(spec.method, u.EscapedPath()) ||
-		ownsSuggestionProjectHeader(spec.method, u.EscapedPath()) ||
 		ownsInvitationProjectHeader(spec.method, u.EscapedPath()) ||
 		(spec.method == methodGet && (u.EscapedPath() == "/v1/usage" || u.EscapedPath() == "/v1/audit")) ||
 		(spec.method == methodPost && (u.EscapedPath() == presignUploadPath || u.EscapedPath() == confirmUploadPath)) ||
@@ -253,6 +256,10 @@ func (c *Client) applyProHeaderProject(ctx context.Context, spec requestSpec, pr
 	if tier != string(TargetPro) {
 		return spec, nil
 	}
+	return applyProjectHeader(spec, projectID)
+}
+
+func applyProjectHeader(spec requestSpec, projectID string) (requestSpec, error) {
 	if strings.TrimSpace(projectID) == "" {
 		return spec, fmt.Errorf("xberg: Pro project ID must not be blank")
 	}

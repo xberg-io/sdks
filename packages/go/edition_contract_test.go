@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 
 	"github.com/google/uuid"
 
@@ -120,6 +121,11 @@ func checkEditionRoute(t *testing.T, target xberg.Target, route editionRoute) {
 		if route.name == "job page inventory" {
 			want.uri += "?project_id=" + project
 		} else {
+			want.project = project
+		}
+	} else if route.name != "job page inventory" {
+		ctx = xberg.WithProProject(ctx, project)
+		if strings.HasPrefix(route.uri, "/v1/preset-suggestions") {
 			want.project = project
 		}
 	}
@@ -525,5 +531,35 @@ func TestEditionProInvitationCanRetryARejectedRateLimitedRequest(t *testing.T) {
 		xberg.WithHTTPClient(&http.Client{Transport: transport}), xberg.WithRetries(1))
 	if err := acceptProInvitation(context.Background(), client); err != nil || attempts != 2 {
 		t.Fatalf("accept invitation = %v, attempts = %d, want success on the second attempt", err, attempts)
+	}
+}
+
+func TestProRevokeInvitationGatewayRetryRequiresOptIn(t *testing.T) {
+	for _, status := range []int{http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout, http.StatusTooManyRequests} {
+		for _, optIn := range []bool{false, true} {
+			synctest.Test(t, func(t *testing.T) {
+				calls := 0
+				transport := editionTransport(func(r *http.Request) (*http.Response, error) {
+					calls++
+					if calls == 1 {
+						return waitResponse(r, status, `{"error":"try later"}`), nil
+					}
+					return waitResponse(r, http.StatusNoContent, ""), nil
+				})
+				client := mustClient(t, xberg.WithTarget(xberg.TargetPro), xberg.WithBaseURL("https://fixture.test"),
+					xberg.WithHTTPClient(&http.Client{Transport: transport}), xberg.WithRetries(1), xberg.WithRetryNonIdempotent(optIn))
+				err := client.ProRevokeInvitation(context.Background(), testRoomID, testRoomID, "issuer-fixture")
+				if optIn || status == http.StatusTooManyRequests {
+					if calls != 2 || err != nil {
+						t.Errorf("HTTP %d, opt-in %t: %d calls, err=%v; want two calls and success", status, optIn, calls, err)
+					}
+				} else {
+					var base *xberg.XbergError
+					if calls != 1 || !errors.As(err, &base) || base.Status != status {
+						t.Errorf("HTTP %d, opt-in %t: %d calls, err=%v; want one call and original status", status, optIn, calls, err)
+					}
+				}
+			})
+		}
 	}
 }

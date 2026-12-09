@@ -2,10 +2,14 @@ package xberg_test
 
 import (
 	"context"
+	"errors"
+	"io"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	xberg "github.com/xberg-io/sdks/packages/go"
@@ -167,4 +171,52 @@ func newStatusServer(status int, body string, header http.Header) *httptest.Serv
 		w.WriteHeader(status)
 		_, _ = w.Write([]byte(body))
 	}))
+}
+
+func TestRetryAfterAcceptsDecimalSecondsAndDatesOnly(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		for _, tc := range []struct {
+			value string
+			want  time.Duration
+		}{
+			{" 3 ", 3 * time.Second},
+			{"184467440737095516160", math.MaxInt64},
+			{"184467440737095516160x", 0},
+			{time.Now().UTC().Add(4 * time.Second).Format(http.TimeFormat), 4 * time.Second},
+		} {
+			client := waitClient(t, func(r *http.Request) (*http.Response, error) {
+				response := waitResponse(r, http.StatusTooManyRequests, `{"error":"slow down"}`)
+				response.Header.Set("Retry-After", tc.value)
+				return response, nil
+			})
+			_, err := client.GetJob(context.Background(), jobUUID)
+			var rate *xberg.RateLimitError
+			if !errors.As(err, &rate) || rate.RetryAfter != tc.want {
+				t.Errorf("Retry-After %q: got %v, want %v", tc.value, err, tc.want)
+			}
+		}
+	})
+}
+
+type truncatedErrorBody struct{}
+
+func (truncatedErrorBody) Read(_ []byte) (int, error) { return 0, io.ErrUnexpectedEOF }
+
+func truncatedRateLimitResponse(r *http.Request) *http.Response {
+	response := waitResponse(r, http.StatusTooManyRequests, "")
+	response.Body = io.NopCloser(io.MultiReader(strings.NewReader(`{"error":`), truncatedErrorBody{}))
+	response.Header.Set("Retry-After", "1")
+	return response
+}
+
+func TestTruncatedRateLimitResponsePreservesStatusDelayAndReadError(t *testing.T) {
+	client := waitClient(t, func(r *http.Request) (*http.Response, error) {
+		return truncatedRateLimitResponse(r), nil
+	})
+	_, err := client.GetJob(context.Background(), jobUUID)
+	var rate *xberg.RateLimitError
+	if !errors.As(err, &rate) || rate.Status != http.StatusTooManyRequests || rate.RetryAfter != time.Second ||
+		!errors.Is(err, io.ErrUnexpectedEOF) {
+		t.Fatalf("expected rate limit with a one-second hint and the read error, got %v", err)
+	}
 }

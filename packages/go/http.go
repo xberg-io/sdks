@@ -60,6 +60,8 @@ type requestSpec struct {
 	isolateSession bool
 	// noConnectionRetry preserves an ambiguous write outcome when the response was lost.
 	noConnectionRetry bool
+	// retryRequiresOptIn prevents a one-time mutation from inheriting the default gateway retries for its method.
+	retryRequiresOptIn bool
 }
 
 // doJSON executes spec, decodes a 2xx JSON response into out, and maps
@@ -301,7 +303,12 @@ func (c *Client) doOnceWithCancel(
 	defer cancel()
 	body, readErr := io.ReadAll(resp.Body)
 	if readErr != nil {
-		return nil, 0, fmt.Errorf("xberg: reading error response body: %w", readErr)
+		readErr = fmt.Errorf("xberg: reading error response body: %w", readErr)
+		if resp.StatusCode == http.StatusTooManyRequests {
+			rateLimit := classifyHTTPError(resp.StatusCode, nil, resp.Header)
+			return nil, parseRetryAfter(resp.Header), errors.Join(rateLimit, readErr)
+		}
+		return nil, 0, readErr
 	}
 	return nil, parseRetryAfter(resp.Header), classifyHTTPError(resp.StatusCode, body, resp.Header)
 }
@@ -348,7 +355,7 @@ func (c *Client) shouldRetry(spec requestSpec, err error) bool {
 		return !spec.noConnectionRetry && (spec.method != methodPost || !isExtractionSubmission(spec.path) || spec.idempotencyKey != "")
 	}
 	return spec.retrySafe || spec.idempotencyKey != "" || c.cfg.retryNonIdempotent ||
-		(spec.ifMatch == "" && isIdempotentMethod(spec.method))
+		(!spec.retryRequiresOptIn && spec.ifMatch == "" && isIdempotentMethod(spec.method))
 }
 
 // isIdempotentMethod reports whether repeating method is safe by HTTP

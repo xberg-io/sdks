@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -348,6 +349,7 @@ func TestWaitForJobsReturnsEarlierResultsAndTerminalFailureDetail(t *testing.T) 
 		return waitResponse(r, http.StatusOK, body), nil
 	})
 	results, err := client.WaitForJobs(context.Background(), []string{extractJobA, extractJobA, extractJobB}, nil)
+	slices.Sort(detailReads)
 	if err == nil || !strings.Contains(err.Error(), "fixture failed") || !slices.Equal(detailReads, []string{extractJobA, extractJobB}) {
 		t.Fatalf("detail reads=%v err=%v", detailReads, err)
 	}
@@ -420,4 +422,146 @@ func TestCancelJobRetriesRateLimitsWithinOperationDeadline(t *testing.T) {
 			})
 		})
 	}
+}
+
+func TestBatchWaitRetriesTruncated429UsingItsRetryAfter(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var polls []time.Time
+		client := waitClient(t, func(r *http.Request) (*http.Response, error) {
+			if r.URL.Path != jobStatusPath {
+				return waitResponse(r, http.StatusOK, jobBody(jobUUID, "done.txt", "completed")), nil
+			}
+			polls = append(polls, time.Now())
+			if len(polls) == 1 {
+				return truncatedRateLimitResponse(r), nil
+			}
+			return waitResponse(r, http.StatusOK, fmt.Sprintf(`{"jobs":[{"id":%q,"status":"completed"}]}`, jobUUID)), nil
+		})
+		_, err := client.WaitForJobs(context.Background(), []string{jobUUID}, &xberg.WaitOptions{Timeout: 3 * time.Second})
+		if err != nil || len(polls) != 2 || polls[1].Sub(polls[0]) < time.Second {
+			t.Fatalf("polls=%v err=%v, want two polls at least one second apart", polls, err)
+		}
+	})
+}
+
+func TestProjectScopedWaitDeadlineIsIndependentOfSharedTierProbe(t *testing.T) {
+	for _, shortStartsProbe := range []bool{false, true} {
+		t.Run(fmt.Sprintf("short_starts_probe=%t", shortStartsProbe), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				entered := make(chan struct{})
+				release := make(chan struct{})
+				var probes atomic.Int32
+				transport := jobPollTransport(func(r *http.Request) (*http.Response, error) {
+					switch r.URL.Path {
+					case "/healthz":
+						if probes.Add(1) == 1 {
+							close(entered)
+						}
+						select {
+						case <-release:
+							return waitResponse(r, http.StatusOK, `{"tier":"pro"}`), nil
+						case <-r.Context().Done():
+							return nil, r.Context().Err()
+						}
+					case jobStatusPath:
+						return waitResponse(r, http.StatusOK, fmt.Sprintf(`{"jobs":[{"id":%q,"status":"completed"}]}`, jobUUID)), nil
+					default:
+						return waitResponse(r, http.StatusOK, jobBody(jobUUID, "done.txt", "completed")), nil
+					}
+				})
+				client := mustClient(t, xberg.WithBaseURL("https://example.test"), xberg.WithHTTPClient(&http.Client{Transport: transport}))
+				ctx := xberg.WithProProject(context.Background(), scopeProjectID)
+				short := make(chan error, 1)
+				long := make(chan error, 1)
+				startShort := func() {
+					go func() {
+						_, err := client.WaitForJobs(ctx, []string{jobUUID}, &xberg.WaitOptions{Timeout: time.Second})
+						short <- err
+					}()
+				}
+				startLong := func() {
+					go func() {
+						_, err := client.WaitForJob(ctx, jobUUID, &xberg.WaitOptions{Timeout: 4 * time.Second})
+						long <- err
+					}()
+				}
+				if shortStartsProbe {
+					startShort()
+					<-entered
+					startLong()
+				} else {
+					startLong()
+					<-entered
+					startShort()
+				}
+				synctest.Wait()
+				time.Sleep(time.Second)
+				synctest.Wait()
+				select {
+				case err := <-short:
+					var timeout *xberg.TimeoutError
+					if !errors.As(err, &timeout) || timeout.Elapsed != time.Second {
+						t.Errorf("short wait: %v, want one-second timeout", err)
+					}
+				default:
+					t.Error("short wait remained blocked on shared tier probe past its deadline")
+				}
+				close(release)
+				if err := <-long; err != nil || probes.Load() != 1 {
+					t.Fatalf("long wait: %v, probe count %d, want one successful shared probe", err, probes.Load())
+				}
+			})
+		})
+	}
+}
+
+func TestBatchWaitReadsTerminalDetailsConcurrentlyWithinSharedDeadline(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const limit = 1200 * time.Millisecond
+		deadline := time.Now().Add(limit)
+		ids := make([]string, 13)
+		rows := make([]string, len(ids))
+		for index := range ids {
+			ids[index] = fmt.Sprintf("550e8400-e29b-41d4-a716-%012d", index)
+			rows[index] = fmt.Sprintf(`{"id":%q,"status":"completed"}`, ids[index])
+		}
+		var inFlight, maxInFlight atomic.Int32
+		transport := jobPollTransport(func(r *http.Request) (*http.Response, error) {
+			if r.URL.Path == jobStatusPath {
+				return waitResponse(r, http.StatusOK, `{"jobs":[`+strings.Join(rows, ",")+`]}`), nil
+			}
+			if actual, ok := r.Context().Deadline(); !ok || !actual.Equal(deadline) {
+				t.Errorf("terminal detail request deadline %v, want %v", actual, deadline)
+			}
+			active := inFlight.Add(1)
+			defer inFlight.Add(-1)
+			for peak := maxInFlight.Load(); active > peak; peak = maxInFlight.Load() {
+				if maxInFlight.CompareAndSwap(peak, active) {
+					break
+				}
+			}
+			id := strings.TrimPrefix(r.URL.Path, "/v1/jobs/")
+			latency := 100 * time.Millisecond
+			if id == ids[0] {
+				latency *= 2
+			}
+			select {
+			case <-time.After(latency):
+				return waitResponse(r, http.StatusOK, jobBody(id, "done.txt", "completed")), nil
+			case <-r.Context().Done():
+				return nil, r.Context().Err()
+			}
+		})
+		client := mustClient(t, xberg.WithBaseURL("https://example.test"), xberg.WithHTTPClient(&http.Client{Transport: transport}))
+		input := append(slices.Clone(ids), ids[0])
+		results, err := client.WaitForJobs(context.Background(), input, &xberg.WaitOptions{Timeout: limit})
+		if err != nil || len(results) != len(input) || maxInFlight.Load() < 2 || maxInFlight.Load() > 8 {
+			t.Fatalf("max concurrency %d, results %d, err=%v", maxInFlight.Load(), len(results), err)
+		}
+		for i, result := range results {
+			if result == nil || result.Id.String() != input[i] {
+				t.Fatalf("result %d: %v, want %s", i, result, input[i])
+			}
+		}
+	})
 }
