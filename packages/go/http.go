@@ -57,10 +57,13 @@ type requestSpec struct {
 	anonymous      bool
 	bearerOverride string
 	redactionMode  string
+	responseHeader *http.Header
 	// isolateSession keeps signed routes on the configured origin without using ambient cookies.
 	isolateSession bool
 	// noConnectionRetry preserves an ambiguous write outcome when the response was lost.
 	noConnectionRetry bool
+	// retryRequiresOptIn prevents a one-time mutation from inheriting gateway retries for its method.
+	retryRequiresOptIn bool
 }
 
 // doJSON executes spec, decodes a 2xx JSON response into out, and maps
@@ -306,6 +309,9 @@ func (c *Client) doOnceWithCancel(
 		return nil, 0, &ConnectionError{Method: spec.method, URL: url, Cause: err}
 	}
 	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
+		if spec.responseHeader != nil {
+			*spec.responseHeader = resp.Header.Clone()
+		}
 		return &cancellingReadCloser{rc: resp.Body, cancel: cancel}, 0, nil
 	}
 	defer closeQuietly(resp.Body)
@@ -368,7 +374,7 @@ func (c *Client) shouldRetry(spec requestSpec, err error) bool {
 		return !spec.noConnectionRetry && (spec.method != methodPost || !isExtractionSubmission(spec.path) || spec.idempotencyKey != "")
 	}
 	return spec.retrySafe || spec.idempotencyKey != "" || c.cfg.retryNonIdempotent ||
-		(spec.ifMatch == "" && isIdempotentMethod(spec.method))
+		(!spec.retryRequiresOptIn && spec.ifMatch == "" && isIdempotentMethod(spec.method))
 }
 
 // isIdempotentMethod reports whether repeating method is safe by HTTP

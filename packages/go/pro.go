@@ -401,3 +401,40 @@ func (c *Client) SetRagConfig(ctx context.Context, projectID string, body SetRag
 	}
 	return &out, nil
 }
+
+// ProInviteUser creates a project invitation using a verified Pro OIDC session.
+func (c *Client) ProInviteUser(ctx context.Context, projectID string, body CreateInvitationRequest, sessionToken string) (*CreateInvitationResponse, error) {
+	if err := c.requireTier(ctx, TargetPro, "ProInviteUser"); err != nil {
+		return nil, err
+	}
+	var out CreateInvitationResponse
+	spec := requestSpec{method: methodPost, path: projectPath(projectID, "/invitations"), noConnectionRetry: true}
+	if err := c.callSessionJSON(ctx, sessionToken, spec, body, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ProRevokeInvitation revokes a pending invitation using a verified Pro OIDC session.
+func (c *Client) ProRevokeInvitation(ctx context.Context, projectID, invitationID, sessionToken string) error {
+	if err := c.requireTier(ctx, TargetPro, "ProRevokeInvitation"); err != nil {
+		return err
+	}
+	path := projectPath(projectID, "/invitations/"+escapePathSegment(invitationID))
+	spec := requestSpec{method: methodDelete, path: path, noConnectionRetry: true, retryRequiresOptIn: true}
+	return c.callSessionJSON(ctx, sessionToken, spec, nil, nil)
+}
+
+// ProAcceptInvitation consumes a project invitation as the verified invitee.
+// Without [WithProProject], the invitation token determines the project.
+func (c *Client) ProAcceptInvitation(ctx context.Context, body AcceptInvitationRequest, sessionToken string) (*MemberResponse, error) {
+	if err := c.requireTier(ctx, TargetPro, "ProAcceptInvitation"); err != nil {
+		return nil, err
+	}
+	var out MemberResponse
+	spec := requestSpec{method: methodPost, path: "/v1/invitations/accept", noConnectionRetry: true}
+	if err := c.callSessionJSON(ctx, sessionToken, spec, body, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}

@@ -17,10 +17,11 @@ type proProjectKey struct{}
 
 // WithProProject selects a Pro project for extraction/job operations,
 // usage/audit, upload preparation and shared RAG collection/document,
-// retrieval, migration, job-status, saved-preset, auto-tune and tuning-profile
-// operations. Extraction and /v1/jobs selection require Pro. Enterprise ignores
-// shared saved-preset/auto-tune/profile/usage/audit/upload/RAG selection. Unrelated routes, including the embedding
-// preset catalog, ignore it. Context deadlines and cancellation are preserved. ~keep
+// retrieval, migration, job-status, saved-preset, auto-tune, tuning-profile,
+// room-membership, publication and project-invitation operations. Preset suggestions
+// also accept this selector on Enterprise. Extraction and /v1/jobs selection require
+// Pro. Enterprise ignores selection on other shared routes. Context deadlines and
+// cancellation are preserved. ~keep
 func WithProProject(ctx context.Context, projectID string) context.Context {
 	return context.WithValue(ctx, proProjectKey{}, projectID)
 }
@@ -62,7 +63,8 @@ func ownsCrawlOrEnrichProjectScope(method string, parts []string) bool {
 	}
 	if parts[1] == "enrich" {
 		return (method == methodPost && len(parts) == 2) ||
-			(method == methodGet && len(parts) == 3 && parts[2] != "" && parts[2] != "redact")
+			(method == methodGet && len(parts) == 3 && parts[2] != "" &&
+				parts[2] != "redact" && parts[2] != "classification-capabilities")
 	}
 	return method == methodGet && len(parts) == 4 && parts[1] == "crawl-jobs" &&
 		parts[2] != "" && parts[3] == "events"
@@ -151,6 +153,57 @@ func ownsAutoTuneHeaderProjectScope(method, path string) bool {
 		(method == methodPost && (parts[3] == "stop" || parts[3] == "promote")))
 }
 
+func ownsSuggestionProjectHeader(method, path string) bool {
+	if path == presetSuggestionsPath {
+		return method == methodGet || method == methodPost
+	}
+	parts := strings.Split(strings.TrimPrefix(path, "/"), "/")
+	return method == methodGet && len(parts) == 4 && parts[0] == "v1" &&
+		parts[1] == "preset-suggestions" && parts[2] == "saved-presets" && parts[3] != ""
+}
+
+func ownsInvitationProjectHeader(method, path string) bool {
+	if path == "/v1/invitations/accept" {
+		return method == methodPost
+	}
+	parts := strings.Split(strings.TrimPrefix(path, "/"), "/")
+	if len(parts) < 4 || parts[0] != "v1" || parts[1] != "projects" || parts[2] == "" || parts[3] != "invitations" {
+		return false
+	}
+	return (len(parts) == 4 && method == methodPost) ||
+		(len(parts) == 5 && parts[4] != "" && method == methodDelete)
+}
+
+func ownsRoomProjectHeader(method, path string) bool {
+	const (
+		members     = "members"
+		publication = "publication"
+	)
+	parts := strings.Split(strings.TrimPrefix(path, "/"), "/")
+	if len(parts) < 4 || parts[0] != "v1" || parts[1] != "rooms" || parts[2] == "" {
+		return false
+	}
+	switch len(parts) {
+	case 4:
+		switch method {
+		case methodGet:
+			return parts[3] == "eligible-members" || parts[3] == members || parts[3] == publication
+		case methodPost:
+			return parts[3] == "leave" || parts[3] == "ownership" || parts[3] == members
+		case methodPut:
+			return parts[3] == publication
+		}
+	case 5:
+		switch parts[3] {
+		case members:
+			return parts[4] != "" && (method == methodDelete || method == methodPatch)
+		case publication:
+			return parts[4] == "approval" && method == methodPost
+		}
+	}
+	return false
+}
+
 func (c *Client) applyProProject(ctx context.Context, spec requestSpec) (requestSpec, error) {
 	projectID, selected := ctx.Value(proProjectKey{}).(string)
 	if !selected || spec.skipProProject {
@@ -160,7 +213,12 @@ func (c *Client) applyProProject(ctx context.Context, spec requestSpec) (request
 	if err != nil {
 		return spec, fmt.Errorf("xberg: parsing job request path: %w", err)
 	}
-	if (spec.method == methodGet && (u.EscapedPath() == "/v1/usage" || u.EscapedPath() == "/v1/audit")) ||
+	if ownsSuggestionProjectHeader(spec.method, u.EscapedPath()) {
+		return applyProjectHeader(spec, projectID)
+	}
+	if ownsRoomProjectHeader(spec.method, u.EscapedPath()) ||
+		ownsInvitationProjectHeader(spec.method, u.EscapedPath()) ||
+		(spec.method == methodGet && (u.EscapedPath() == "/v1/usage" || u.EscapedPath() == "/v1/audit")) ||
 		(spec.method == methodPost && (u.EscapedPath() == presignUploadPath || u.EscapedPath() == confirmUploadPath)) ||
 		ownsRagHeaderProjectScope(spec.method, u.EscapedPath()) ||
 		ownsSavedPresetHeaderProjectScope(spec.method, u.EscapedPath()) ||
@@ -199,6 +257,10 @@ func (c *Client) applyProHeaderProject(ctx context.Context, spec requestSpec, pr
 	if tier != string(TargetPro) {
 		return spec, nil
 	}
+	return applyProjectHeader(spec, projectID)
+}
+
+func applyProjectHeader(spec requestSpec, projectID string) (requestSpec, error) {
 	if strings.TrimSpace(projectID) == "" {
 		return spec, fmt.Errorf("xberg: Pro project ID must not be blank")
 	}
