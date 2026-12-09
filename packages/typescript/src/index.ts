@@ -103,6 +103,7 @@ export {
   type RedactTextRequest,
   type RedactTextResponse,
   type TextRedactionCapabilities,
+  type ClassificationCapabilities,
   type ExtractResponse,
   type ExtractionConfig,
   type ExtractionEventSummary,

@@ -136,6 +136,7 @@ import type {
   RedactTextRequest,
   RedactTextResponse,
   TextRedactionCapabilities,
+  ClassificationCapabilities,
   ExtractResponse,
   ExtractionOptions,
   FileExtractionConfig,
@@ -247,6 +248,7 @@ const AUTO_TUNE_PATH = "/v1/auto-tune";
 const TUNING_PROFILES_PATH = "/v1/tuning-profiles";
 const ENRICH_PATH = "/v1/enrich";
 const TEXT_REDACTION_PATH = "/v1/enrich/redact";
+const CLASSIFICATION_CAPABILITIES_PATH = "/v1/enrich/classification-capabilities";
 const EXTRACTIONS_PATH = "/v1/extractions";
 const DOCUMENTS_PATH = "/v1/documents";
 const JOBS_PATH = "/v1/jobs";
@@ -1736,22 +1738,32 @@ export class XbergClient {
     });
   }
 
-  /** Check redaction capability with an explicit signed Enterprise session. */
-  public async getTextRedactionCapabilities(
+  /** List Pro classification providers for an authorized project using a signed human session. */
+  public async getClassificationCapabilities(
     sessionToken: string,
     projectId?: string,
-  ): Promise<TextRedactionCapabilities> {
-    this.checkTier(this.target ?? this.probedTier, "enterprise", "getTextRedactionCapabilities");
-    return this.requestJson("GET", TEXT_REDACTION_PATH, {
-      headers: this.textRedactionHeaders(projectId),
+  ): Promise<ClassificationCapabilities> {
+    this.checkTier(this.target ?? this.probedTier, "pro", "getClassificationCapabilities");
+    return this.requestJson("GET", CLASSIFICATION_CAPABILITIES_PATH, {
+      headers: this.explicitProjectHeaders(projectId),
       bearerToken: requiredSessionToken(sessionToken),
     });
   }
 
-  /** Redact text synchronously using a write API key or a signed Enterprise session. */
+  /** Check text redaction capability with an explicit signed human session. */
+  public async getTextRedactionCapabilities(
+    sessionToken: string,
+    projectId?: string,
+  ): Promise<TextRedactionCapabilities> {
+    return this.requestJson("GET", TEXT_REDACTION_PATH, {
+      headers: this.explicitProjectHeaders(projectId),
+      bearerToken: requiredSessionToken(sessionToken),
+    });
+  }
+
+  /** Redact text synchronously using a write API key or a signed human session. */
   public async redactText(body: RedactTextRequest, options: TextRedactionOptions = {}): Promise<RedactTextResponse> {
-    this.checkTier(this.target ?? this.probedTier, "enterprise", "redactText");
-    const headers = this.textRedactionHeaders(options.projectId);
+    const headers = this.explicitProjectHeaders(options.projectId);
     const token = options.sessionToken;
     if (token !== undefined) {
       const modeHeader = "X-Xberg-Redaction-Mode";
@@ -1767,7 +1779,7 @@ export class XbergClient {
     });
   }
 
-  private textRedactionHeaders(projectId?: string): Record<string, string> {
+  private explicitProjectHeaders(projectId?: string): Record<string, string> {
     if (projectId === undefined) return {};
     if (projectId.trim().length === 0) {
       throw new ValidationError("projectId must not be blank", { status: 0, body: null });

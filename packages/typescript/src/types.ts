@@ -87,6 +87,7 @@ export type EnrichTextRequest = components["schemas"]["EnrichTextRequest"];
 export type RedactTextRequest = components["schemas"]["RedactTextRequest"];
 export type RedactTextResponse = components["schemas"]["RedactTextResponse"];
 export type TextRedactionCapabilities = components["schemas"]["TextRedactionCapabilities"];
+export type ClassificationCapabilities = proComponents["schemas"]["ClassificationCapabilities"];
 export type EnrichRequestOptions = components["schemas"]["EnrichRequestOptions"];
 export type EnrichJobSubmitted = components["schemas"]["EnrichJobSubmitted"];
 export type EnrichJobStatus = components["schemas"]["EnrichJobStatus"];

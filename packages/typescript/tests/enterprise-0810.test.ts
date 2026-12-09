@@ -27,8 +27,8 @@ function clientWithFetch(
   });
 }
 
-describe("Enterprise 0.8.10 routes", () => {
-  it("uses the supplied signed bearer and exact project for redaction capabilities", async () => {
+describe("Product 0.8.10 routes", () => {
+  it.each(["enterprise", "pro"] as const)("reads redaction capabilities on %s", async (tier) => {
     const fetchImpl = vi.fn(async (input, init) => {
       expect(String(input)).toBe(dataOrigin + "/v1/enrich/redact");
       expect(init.method).toBe("GET");
@@ -41,12 +41,22 @@ describe("Enterprise 0.8.10 routes", () => {
       expect(init.redirect).toBe("manual");
       return Response.json({ available: true });
     });
-    const capability = await clientWithFetch(fetchImpl).getTextRedactionCapabilities("fixture-session", projectId);
+    const capability = await clientWithFetch(fetchImpl, tier).getTextRedactionCapabilities(
+      "fixture-session",
+      projectId,
+    );
     expect(capability).toEqual({ available: true });
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
-  it.each([undefined, "fixture-session"])("serializes redaction input for session %s", async (sessionToken) => {
+  const redactionModes = [
+    { tier: "enterprise", sessionToken: undefined },
+    { tier: "enterprise", sessionToken: "fixture-session" },
+    { tier: "pro", sessionToken: undefined },
+    { tier: "pro", sessionToken: "fixture-session" },
+  ] as const;
+
+  it.each(redactionModes)("serializes $tier redaction for session $sessionToken", async ({ tier, sessionToken }) => {
     const input = { text: "Synthetic text", categories: ["email" as const], strategy: "mask" as const };
     const fetchImpl = vi.fn(async (url, init) => {
       expect(String(url)).toBe(dataOrigin + "/v1/enrich/redact");
@@ -62,7 +72,7 @@ describe("Enterprise 0.8.10 routes", () => {
       return Response.json({ text: "Synthetic text", counts: { total: 0 } });
     });
     const defaultHeaders = sessionToken === undefined ? {} : { "x-xberg-redaction-mode": "inherited-mode" };
-    const result = await clientWithFetch(fetchImpl, "enterprise", defaultHeaders).redactText(input, {
+    const result = await clientWithFetch(fetchImpl, tier, defaultHeaders).redactText(input, {
       projectId,
       ...(sessionToken === undefined ? {} : { sessionToken }),
     });
@@ -103,12 +113,35 @@ describe("Enterprise 0.8.10 routes", () => {
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
-  it("refuses a blank session and explicitly unsupported Pro tier before any request", async () => {
+  it("uses a signed Pro session for classification capability", async () => {
+    const fetchImpl = vi.fn(async (url, init) => {
+      expect(String(url)).toBe(dataOrigin + "/v1/enrich/classification-capabilities");
+      expect(init.method).toBe("GET");
+      const headers = new Headers(init.headers);
+      expect(headers.get("Authorization")).toBe("Bearer fixture-session");
+      expect(headers.get("X-Project-ID")).toBe(projectId);
+      expect(headers.has("Cookie")).toBe(false);
+      expect(headers.has("X-API-Key")).toBe(false);
+      expect(init.credentials).toBe("omit");
+      expect(init.redirect).toBe("manual");
+      return Response.json({ providers: ["ollama"] });
+    });
+    const pro = clientWithFetch(fetchImpl, "pro");
+    await expect(pro.getClassificationCapabilities("fixture-session", projectId)).resolves.toEqual({
+      providers: ["ollama"],
+    });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it("refuses blank sessions and Enterprise classification capability before any request", async () => {
     const fetchImpl = vi.fn();
     const enterprise = clientWithFetch(fetchImpl);
     const pro = clientWithFetch(fetchImpl, "pro");
     await expect(enterprise.getTextRedactionCapabilities(" ")).rejects.toBeInstanceOf(ValidationError);
-    await expect(pro.redactText({ text: "synthetic" })).rejects.toThrow("requires the 'enterprise' tier");
+    await expect(pro.getClassificationCapabilities(" ")).rejects.toBeInstanceOf(ValidationError);
+    await expect(enterprise.getClassificationCapabilities("fixture-session")).rejects.toThrow(
+      "requires the 'pro' tier",
+    );
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 });
