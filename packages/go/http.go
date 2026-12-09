@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
+	"math/rand/v2"
 	"net/http"
 	"net/url"
 	"strings"
@@ -19,6 +21,7 @@ const (
 	maxRetryBackoff     = 30 * time.Second
 	initialRetryBackoff = 250 * time.Millisecond
 	retryBackoffFactor  = 2
+	maxRetryJitter      = 100 * time.Millisecond
 )
 
 // HTTP method constants. Extracted to satisfy goconst and keep the typed
@@ -42,13 +45,22 @@ type requestSpec struct {
 	bodyContentType string
 	accept          string
 	projectID       string
+	skipProProject  bool
 	rewindBody      func() (io.Reader, error)
+	retrySafe       bool
+	cooldown        *requestCooldown
 	// ifMatch, when set, is sent verbatim as the If-Match header.
 	ifMatch string
 	// idempotencyKey, when set, is sent verbatim as the Idempotency-Key header.
 	idempotencyKey string
 	// anonymous sends no credential header and no cookie for routes that take no credential.
-	anonymous bool
+	anonymous      bool
+	bearerOverride string
+	redactionMode  string
+	// isolateSession keeps signed routes on the configured origin without using ambient cookies.
+	isolateSession bool
+	// noConnectionRetry preserves an ambiguous write outcome when the response was lost.
+	noConnectionRetry bool
 }
 
 // doJSON executes spec, decodes a 2xx JSON response into out, and maps
@@ -132,6 +144,20 @@ func (c *Client) callJSON(ctx context.Context, method, path string, body, out an
 	return c.doJSON(ctx, spec, out)
 }
 
+// callSessionJSON sends the supplied human bearer for this call only.
+func (c *Client) callSessionJSON(ctx context.Context, sessionToken string, spec requestSpec, body, out any) error {
+	if strings.TrimSpace(sessionToken) == "" {
+		return fmt.Errorf("xberg: session token must not be blank")
+	}
+	spec.bearerOverride = sessionToken
+	spec.isolateSession = true
+	spec, err := withJSONBody(spec, body)
+	if err != nil {
+		return err
+	}
+	return c.doJSON(ctx, spec, out)
+}
+
 // withJSONBody attaches body to spec as a buffered, rewindable JSON payload. A
 // nil body leaves spec unchanged.
 func withJSONBody(spec requestSpec, body any) (requestSpec, error) {
@@ -156,45 +182,74 @@ func (c *Client) do(ctx context.Context, spec requestSpec) (io.ReadCloser, error
 	if scopeErr != nil {
 		return nil, scopeErr
 	}
-	attempt := 0
-	for {
-		body, err := c.doOnce(ctx, spec)
+	if _, hasDeadline := ctx.Deadline(); !hasDeadline {
+		spec.cooldown = nil
+	}
+	genericRetries := 0
+	for attempt := 0; ; attempt++ {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		body, suggested, err := c.doOnce(ctx, spec, attempt)
 		if err == nil {
 			return body, nil
 		}
-		if attempt >= c.cfg.retries || !c.shouldRetry(spec, err) || ctx.Err() != nil {
+		if !c.shouldRetry(spec, err) || ctx.Err() != nil {
 			return nil, err
 		}
-		delay := nextBackoff(attempt, retryAfter(err))
-		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		case <-time.After(delay):
-		}
-		if spec.body != nil {
-			if spec.rewindBody == nil {
+		var rateLimit *RateLimitError
+		sharedRateLimit := spec.cooldown != nil && errors.As(err, &rateLimit)
+		if !sharedRateLimit {
+			if genericRetries >= c.cfg.retries {
 				return nil, err
 			}
+			genericRetries++
+		}
+		if spec.body != nil && spec.rewindBody == nil {
+			return nil, err
+		}
+		if !sharedRateLimit {
+			if err := waitDelay(ctx, nextBackoff(attempt, suggested)); err != nil {
+				return nil, err
+			}
+		}
+		if spec.body != nil {
 			rewound, rewindErr := spec.rewindBody()
 			if rewindErr != nil {
 				return nil, fmt.Errorf("xberg: rewinding body for retry: %w", rewindErr)
 			}
 			spec.body = rewound
 		}
-		attempt++
 	}
+}
+
+func waitDelay(ctx context.Context, delay time.Duration) error {
+	if delay > 0 {
+		timer := time.NewTimer(delay)
+		defer timer.Stop()
+		select {
+		case <-ctx.Done():
+		case <-timer.C:
+		}
+	}
+	return ctx.Err()
 }
 
 // doOnce performs a single HTTP round-trip without retries. When a per-call
 // timeout is configured, the cancel function is attached to the response body
 // (2xx) or invoked immediately on failure — we cannot defer it here because
 // 2xx body reads happen after this call returns.
-func (c *Client) doOnce(ctx context.Context, spec requestSpec) (io.ReadCloser, error) {
+func (c *Client) doOnce(ctx context.Context, spec requestSpec, attempt int) (io.ReadCloser, time.Duration, error) {
+	if spec.cooldown != nil {
+		if err := spec.cooldown.wait(ctx); err != nil {
+			return nil, 0, err
+		}
+	}
 	cancel := func() {}
 	if c.cfg.timeout > 0 {
 		ctx, cancel = context.WithTimeout(ctx, c.cfg.timeout)
 	}
-	return c.doOnceWithCancel(ctx, spec, cancel)
+	return c.doOnceWithCancel(ctx, spec, attempt, cancel)
 }
 
 // doOnceWithCancel executes the round-trip; cancel is called once the caller
@@ -202,13 +257,14 @@ func (c *Client) doOnce(ctx context.Context, spec requestSpec) (io.ReadCloser, e
 func (c *Client) doOnceWithCancel(
 	ctx context.Context,
 	spec requestSpec,
+	attempt int,
 	cancel context.CancelFunc,
-) (io.ReadCloser, error) {
+) (io.ReadCloser, time.Duration, error) {
 	url := c.urlFor(spec.path)
 	req, err := http.NewRequestWithContext(ctx, spec.method, url, spec.body)
 	if err != nil {
 		cancel()
-		return nil, fmt.Errorf("xberg: building request: %w", err)
+		return nil, 0, fmt.Errorf("xberg: building request: %w", err)
 	}
 	if spec.bodyContentType != "" {
 		req.Header.Set("Content-Type", spec.bodyContentType)
@@ -221,6 +277,9 @@ func (c *Client) doOnceWithCancel(
 	if spec.projectID != "" {
 		req.Header.Set("X-Project-ID", spec.projectID)
 	}
+	if spec.redactionMode != "" {
+		req.Header.Set("X-Xberg-Redaction-Mode", spec.redactionMode)
+	}
 	if spec.ifMatch != "" {
 		req.Header.Set("If-Match", spec.ifMatch)
 	}
@@ -229,27 +288,49 @@ func (c *Client) doOnceWithCancel(
 	}
 	if err := c.authorize(ctx, req); err != nil {
 		cancel()
-		return nil, err
+		return nil, 0, err
+	}
+	if spec.bearerOverride != "" {
+		req.Header.Set("Authorization", "Bearer "+spec.bearerOverride)
 	}
 	httpClient := c.cfg.httpClient
+	if spec.isolateSession {
+		httpClient = isolatedSessionHTTPClient(httpClient)
+	}
 	if spec.anonymous {
 		httpClient = anonymousHTTPClient(httpClient, req)
 	}
 	resp, err := httpClient.Do(req)
 	if err != nil {
 		cancel()
-		return nil, &ConnectionError{Method: spec.method, URL: url, Cause: err}
+		return nil, 0, &ConnectionError{Method: spec.method, URL: url, Cause: err}
 	}
 	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
-		return &cancellingReadCloser{rc: resp.Body, cancel: cancel}, nil
+		return &cancellingReadCloser{rc: resp.Body, cancel: cancel}, 0, nil
 	}
 	defer closeQuietly(resp.Body)
 	defer cancel()
+	// ~keep Share the server hint before reading an error body that may stall or truncate.
+	if spec.cooldown != nil && resp.StatusCode == http.StatusTooManyRequests {
+		spec.cooldown.extend(nextBackoff(attempt, parseRetryAfter(resp.Header)))
+	}
 	body, readErr := io.ReadAll(resp.Body)
 	if readErr != nil {
-		return nil, fmt.Errorf("xberg: reading error response body: %w", readErr)
+		readErr = fmt.Errorf("xberg: reading error response body: %w", readErr)
+		if resp.StatusCode == http.StatusTooManyRequests {
+			rateLimit := classifyHTTPError(resp.StatusCode, nil, resp.Header)
+			return nil, parseRetryAfter(resp.Header), errors.Join(rateLimit, readErr)
+		}
+		return nil, 0, readErr
 	}
-	return nil, classifyHTTPError(resp.StatusCode, body, resp.Header)
+	return nil, parseRetryAfter(resp.Header), classifyHTTPError(resp.StatusCode, body, resp.Header)
+}
+
+func isolatedSessionHTTPClient(httpClient *http.Client) *http.Client {
+	isolated := *httpClient
+	isolated.Jar = nil
+	isolated.CheckRedirect = func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }
+	return &isolated
 }
 
 // anonymousHTTPClient strips every credential header from req and returns a
@@ -273,14 +354,7 @@ func (c *Client) urlFor(path string) string {
 	return base + path
 }
 
-// shouldRetry applies the method-aware retry policy on top of [IsRetryable].
-// A 429 means the request was rejected before any work started, and a
-// [ConnectionError] produced no response, so both retry for every method.
-// A 502/503/504 retries only an idempotent method without If-Match unless the
-// caller opted in with [WithRetryNonIdempotent]: the server may already have
-// acted on a POST or PATCH it then failed to answer, and a resend can
-// duplicate a job. A write carrying If-Match that did apply moved the version,
-// so its replay can only fail with 412.
+// shouldRetry applies method and operation safety checks after classifying the error.
 func (c *Client) shouldRetry(spec requestSpec, err error) bool {
 	if !IsRetryable(err) {
 		return false
@@ -291,9 +365,10 @@ func (c *Client) shouldRetry(spec requestSpec, err error) bool {
 	}
 	var conn *ConnectionError
 	if errors.As(err, &conn) {
-		return true
+		return !spec.noConnectionRetry && (spec.method != methodPost || !isExtractionSubmission(spec.path) || spec.idempotencyKey != "")
 	}
-	return c.cfg.retryNonIdempotent || (spec.ifMatch == "" && isIdempotentMethod(spec.method))
+	return spec.retrySafe || spec.idempotencyKey != "" || c.cfg.retryNonIdempotent ||
+		(spec.ifMatch == "" && isIdempotentMethod(spec.method))
 }
 
 // isIdempotentMethod reports whether repeating method is safe by HTTP
@@ -307,32 +382,16 @@ func isIdempotentMethod(method string) bool {
 	}
 }
 
-// retryAfter returns the server-suggested backoff for 429 responses or zero.
-func retryAfter(err error) time.Duration {
-	var rate *RateLimitError
-	if errors.As(err, &rate) {
-		return rate.RetryAfter
-	}
-	return 0
-}
-
-// nextBackoff computes the backoff for the given attempt, honoring an
-// optional server-suggested Retry-After value. Attempt is zero-based.
+// nextBackoff caps only the client's own backoff. A positive server delay
+// remains a minimum even when it exceeds that cap.
 func nextBackoff(attempt int, suggested time.Duration) time.Duration {
-	if suggested > 0 {
-		if suggested > maxRetryBackoff {
-			return maxRetryBackoff
-		}
-		return suggested
-	}
 	delay := initialRetryBackoff
-	for i := 0; i < attempt; i++ {
-		delay *= retryBackoffFactor
-		if delay >= maxRetryBackoff {
-			return maxRetryBackoff
-		}
+	for i := 0; i < attempt && delay < maxRetryBackoff; i++ {
+		delay = min(delay*retryBackoffFactor, maxRetryBackoff)
 	}
-	return delay
+	delay = max(delay, suggested)
+	jitter := rand.N(maxRetryJitter) //nolint:gosec // Use non-cryptographic jitter for retry timing.
+	return delay + min(jitter, math.MaxInt64-delay)
 }
 
 // closeQuietly closes c, swallowing the error. We intentionally drop the

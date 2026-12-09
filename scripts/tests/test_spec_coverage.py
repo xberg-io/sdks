@@ -167,3 +167,57 @@ def test_should_reject_specs_with_no_operations(tmp_path: Path, tier: str) -> No
     assert result.returncode == 1
     expected_tier = "enterprise" if tier == "api" else tier
     assert f"{expected_tier}: spec declares no operations" in result.stderr
+
+
+@pytest.mark.parametrize(("implemented_tier", "missing_tier"), [("enterprise", "pro"), ("pro", "enterprise")])
+def test_one_editions_room_route_cannot_cover_the_other(
+    tmp_path: Path, implemented_tier: str, missing_tier: str
+) -> None:
+    source = (ROOT / "packages/python/src/xberg_io_sdk/client.py").read_text()
+    start = source.index("    def list_rooms(")
+    end = source.index("\n    def ", start + 1)
+    original = source[start:end]
+    guarded, count = re.subn(
+        r"(        payload = self\._request_json\()",
+        f'        self._require_tier("{implemented_tier}", "list_rooms")\n' + r"\1",
+        original,
+        count=1,
+    )
+    assert count == 1
+    result = run_gate(tmp_path, source[:start] + guarded + source[end:])
+    assert result.returncode == 1, result.stdout + result.stderr
+    gaps = [line for line in result.stderr.splitlines() if ": GET /v1/rooms " in line]
+    assert gaps == [f"  {missing_tier}: GET /v1/rooms is in the spec, in no client, and not excluded"]
+
+
+@pytest.mark.parametrize(
+    ("target", "replacement", "expected"),
+    [
+        (
+            '"/v1/jobs/status"',
+            '"/v1/missing-job-status"',
+            ["enterprise: POST /v1/jobs/status"],
+        ),
+        (
+            'f"{_ENRICH_PATH}/redact"',
+            'f"{_ENRICH_PATH}/missing-redaction"',
+            ["enterprise: GET /v1/enrich/redact", "enterprise: POST /v1/enrich/redact"],
+        ),
+        (
+            '"/auth/session/project"',
+            '"/auth/session/missing-project"',
+            ["backend: POST /auth/session/project"],
+        ),
+    ],
+)
+def test_gate_detects_missing_enterprise_0810_routes(
+    tmp_path: Path, target: str, replacement: str, expected: list[str]
+) -> None:
+    source = (ROOT / "packages/python/src/xberg_io_sdk/client.py").read_text()
+    assert target in source
+    result = run_gate(tmp_path, source.replace(target, replacement))
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert result.stderr.splitlines() == [
+        "spec coverage gaps:",
+        *[f"  {route} is in the spec, in no client, and not excluded" for route in expected],
+    ]

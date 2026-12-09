@@ -17,7 +17,9 @@ The control-plane origin defaults to the data-plane origin.
 | Inline extraction webhooks | Yes | Yes | Supplied on the extraction request. |
 | Projects, API keys, integrations, project RAG configuration | Yes | Yes | Existing Pro methods use `base_url`; Enterprise uses dedicated backend methods. |
 | Members, invitations, managed webhook subscriptions, analytics | No | Yes | Dedicated Enterprise backend methods use `control_plane_base_url`. |
-| Enrichment, upload staging, page images | Yes | Yes | Data-plane methods use `base_url`. |
+| Enrichment, upload staging, page images and page inventory | Yes | Yes | Data-plane methods use `base_url`. |
+| Standalone text redaction | No | Yes | Requires an admitted Standard deployment using the legacy data plane. |
+| Session project rebinding | No | Yes | Use the original human session with the control-plane origin. |
 | Register a document with default extraction settings | Yes | No | Pro data-plane method uses `base_url`. |
 | Document version history, diff and extraction telemetry | No | Yes | Enterprise data-plane methods use `base_url`. |
 | Preset suggestions | No | Yes | Requires a deployment with suggestions enabled. |
@@ -31,8 +33,8 @@ The control-plane origin defaults to the data-plane origin.
 | API plane | Product release | Operations | Reached by SDK | Deliberate exclusions |
 | --- | --- | ---: | ---: | ---: |
 | Pro | 0.8.7 | 92 | 88 | 4 |
-| Enterprise data plane | 0.8.8 | 100 | 99 | 1 |
-| Enterprise control plane | 0.8.8 | 93 | 73 | 20 |
+| Enterprise data plane | 0.8.10 | 103 | 102 | 1 |
+| Enterprise control plane | 0.8.10 | 94 | 74 | 20 |
 
 The totals are for normalized vendor specs. They exclude three retired billing operations from the
 Enterprise control plane while retaining the existing response types. Remaining deliberate

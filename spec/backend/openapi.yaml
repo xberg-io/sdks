@@ -521,6 +521,95 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/TimeoutErrorResponse'
+  /auth/session/project:
+    post:
+      tags:
+        - auth
+      summary: Switch the default project for an authenticated human session.
+      description: |-
+        Issues a replacement bearer token after verifying current project membership and preserves the
+        original session's identity, authentication method, and expiry.
+      operationId: rebind_session_project
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RebindProjectRequest'
+        required: true
+      responses:
+        "200":
+          description: Replacement human session for the selected project
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RebindProjectResponse'
+        "400":
+          description: 'The request is malformed: a path parameter, a query parameter or the body did not parse'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "401":
+          description: An original human session is required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "404":
+          description: Project is not a current membership
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "408":
+          description: The request body stopped arriving before the upload completed (`details.limit` is `body_idle`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+        "413":
+          description: The request body is larger than this deployment accepts
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "415":
+          description: 'The request body was not sent with Content-Type: application/json'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "429":
+          description: Rate limit exceeded for this caller. The body is the shared error envelope with code `rate_limited`; `Retry-After` and the `x-ratelimit-*` headers carry the wait.
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+              description: Seconds until this request may be retried.
+            x-ratelimit-after:
+              schema:
+                type: integer
+              description: Seconds until the rate-limit bucket admits another request.
+            x-ratelimit-limit:
+              schema:
+                type: integer
+              description: Maximum requests allowed in the current rate-limit burst.
+            x-ratelimit-remaining:
+              schema:
+                type: integer
+              description: Requests remaining in the current rate-limit burst.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "504":
+          description: The server did not produce a response in time (`details.limit` is `handler`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+      security:
+        - bearer_auth: []
   /healthz:
     get:
       tags:
@@ -2038,6 +2127,12 @@ paths:
       responses:
         "200":
           description: Invitation accepted, membership created
+          headers:
+            X-Project-ID:
+              schema:
+                type: string
+                format: uuid
+              description: The project whose invitation was accepted
           content:
             application/json:
               schema:
@@ -7804,8 +7899,8 @@ paths:
         3. Per-IP rate limit keyed from the resolved client IP.
         4. Optional OIDC token verification (`PublicSandboxAuthMode::Oidc`) — when
            configured, also unlocks the per-UID rate limit layer.
-        5. Per-page cap enforced server-side via
-           `extraction_config.security_limits.max_pages`.
+        5. Per-page work bound enforced server-side via
+           `options.extraction_config.security_limits.max_content_size`.
 
         The handler proxies to the authenticated REST API service using a single
         long-lived `SANDBOX_PUBLIC_API_KEY`, which is created once at deployment
@@ -14620,6 +14715,27 @@ components:
           type: string
           description: Overall readiness status
           example: ready
+    RebindProjectRequest:
+      type: object
+      description: Project to bind as the default for this human session.
+      required:
+        - project_id
+      properties:
+        project_id:
+          type: string
+          format: uuid
+    RebindProjectResponse:
+      type: object
+      description: Replacement session with the same original lifetime.
+      required:
+        - token
+        - expires_at
+      properties:
+        expires_at:
+          type: integer
+          minimum: 0
+        token:
+          type: string
     RedactionFinding:
       type: object
       description: 'One redaction event: which span was rewritten, why, and with what.'

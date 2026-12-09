@@ -80,13 +80,13 @@ func WithTimeout(d time.Duration) Option {
 	return func(c *clientConfig) { c.timeout = d }
 }
 
-// WithRetries sets the maximum number of automatic retry attempts. Default: 0
-// (no retries). A transport failure and a 429 (honoring Retry-After) are
-// retried for every method; a 502, 503 or 504 only for GET, HEAD, OPTIONS, PUT
-// and DELETE that carry no If-Match. POST, PATCH and If-Match writes are not
-// retried on those statuses unless [WithRetryNonIdempotent] is also given. A
-// replayed DELETE whose first attempt applied returns [NotFoundError]. A 408 is
-// never retried.
+// WithRetries sets the maximum number of automatic retry attempts. Default: 0.
+// [Client.WaitForJob], [Client.WaitForJobs] and [Client.CancelJob] handle 429
+// responses within their operation deadlines independently of this setting.
+// Retries honor Retry-After as a minimum. Batch status reads, keyed extraction,
+// and idempotent methods without If-Match may retry 502, 503 and 504. Other
+// writes need [WithRetryNonIdempotent] to retry those statuses. A transport
+// failure can retry except on an unkeyed extraction submission. A 408 is terminal.
 func WithRetries(n int) Option {
 	return func(c *clientConfig) { c.retries = n }
 }
@@ -116,6 +116,8 @@ type clientConfig struct {
 	target                 Target
 }
 
+const defaultHTTPClientTimeout = 30 * time.Second
+
 // Client is the dual-target client for Xberg Enterprise and Xberg Pro. One
 // Client speaks to either product: the shared surface (extraction, jobs, audit,
 // curated presets, RAG) is written once, and tier-specific methods are
@@ -128,6 +130,9 @@ type Client struct {
 	tierProbed bool
 	probedTier string
 	tierGroup  singleflight.Group
+
+	jobPollCooldown   requestCooldown
+	jobCancelCooldown requestCooldown
 }
 
 // New constructs a Client. Both products are self-hosted, so callers must pass
@@ -136,7 +141,7 @@ func New(opts ...Option) (*Client, error) {
 	cfg := clientConfig{
 		userAgent: userAgent,
 		httpClient: &http.Client{
-			Timeout: 30 * time.Second,
+			Timeout: defaultHTTPClientTimeout,
 		},
 	}
 	for _, opt := range opts {
@@ -215,10 +220,9 @@ func (c *Client) authorize(_ context.Context, req *http.Request) error {
 //
 // Concurrent callers racing an unset [WithTarget] share a single in-flight
 // probe via singleflight rather than serializing behind a mutex held across
-// the HTTP round trip. A probe is cached only once it observes a recognized
-// tier: a failed request, or a /healthz response with a missing or
-// unrecognized tier, returns an error and leaves the client retryable instead
-// of caching an unusable result for its lifetime.
+// the HTTP round trip. Each caller can stop waiting independently of the
+// bounded probe. Only a recognized tier is cached. A failed request or an
+// invalid /healthz response leaves tier discovery available for the next call.
 func (c *Client) resolveTier(ctx context.Context) (string, error) {
 	if c.cfg.target != "" {
 		return string(c.cfg.target), nil
@@ -226,20 +230,29 @@ func (c *Client) resolveTier(ctx context.Context) (string, error) {
 	if tier, ok := c.cachedTier(); ok {
 		return tier, nil
 	}
-	result, err, _ := c.tierGroup.Do("tier", func() (any, error) {
-		// Re-check: another goroutine may have completed a probe between our
-		// cachedTier miss above and acquiring the singleflight slot.
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	probe := c.tierGroup.DoChan("tier", func() (any, error) {
 		if tier, ok := c.cachedTier(); ok {
 			return tier, nil
 		}
-		return c.probeTier(ctx)
+		probeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), defaultHTTPClientTimeout)
+		defer cancel()
+		return c.probeTier(probeCtx)
 	})
-	if err != nil {
-		return "", err
+	var result singleflight.Result
+	select {
+	case <-ctx.Done():
+		return "", ctx.Err()
+	case result = <-probe:
 	}
-	tier, ok := result.(string)
+	if result.Err != nil {
+		return "", result.Err
+	}
+	tier, ok := result.Val.(string)
 	if !ok {
-		return "", fmt.Errorf("xberg: tier probe returned unexpected type %T", result)
+		return "", fmt.Errorf("xberg: tier probe returned unexpected type %T", result.Val)
 	}
 	return tier, nil
 }
@@ -298,6 +311,18 @@ func (c *Client) requireTier(ctx context.Context, required Target, method string
 			actual = "unknown"
 		}
 		return &TierError{Method: method, Required: string(required), Actual: actual}
+	}
+	return nil
+}
+
+// requireKnownTier rejects a known mismatch without a discovery request.
+func (c *Client) requireKnownTier(required Target, operation string) error {
+	tier := string(c.cfg.target)
+	if tier == "" {
+		tier, _ = c.cachedTier()
+	}
+	if tier != "" && tier != string(required) {
+		return &TierError{Method: operation, Required: string(required), Actual: tier}
 	}
 	return nil
 }

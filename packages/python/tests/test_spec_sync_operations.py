@@ -43,19 +43,23 @@ async def test_list_rag_documents_uses_cursor_and_pro_project_header(
     assert request.headers.get("X-Project-ID") == (PROJECT if target == "pro" else None)
 
 
+@pytest.mark.parametrize("target", ["enterprise", "pro"])
 @pytest.mark.parametrize("asynchronous", [False, True])
 @respx.mock
-async def test_job_page_inventory_preserves_sparse_pages(base_url: str, asynchronous: bool) -> None:
+async def test_job_page_inventory_preserves_sparse_pages(base_url: str, target: Target, asynchronous: bool) -> None:
     route = respx.get(f"{base_url}/v1/jobs/job%2Fid/pages").respond(200, json={"pages": [1, 4]})
+    project_id = PROJECT
+    headers = {"x-project-id": "33333333-3333-4333-8333-333333333333"}
     if asynchronous:
-        async with AsyncXbergClient(base_url=base_url, target="pro") as client:
-            inventory = await client.get_job_page_inventory("job/id", project_id=PROJECT)
+        async with AsyncXbergClient(base_url=base_url, target=target, headers=headers) as client:
+            inventory = await client.get_job_page_inventory("job/id", project_id=project_id)
     else:
-        with XbergClient(base_url=base_url, target="pro") as sync_client:
-            inventory = sync_client.get_job_page_inventory("job/id", project_id=PROJECT)
+        with XbergClient(base_url=base_url, target=target, headers=headers) as sync_client:
+            inventory = sync_client.get_job_page_inventory("job/id", project_id=project_id)
 
     assert inventory.pages == [1, 4]
     assert route.call_count == 1
+    assert "X-Project-ID" not in route.calls.last.request.headers
     assert route.calls.last.request.url.params == httpx.QueryParams({"project_id": PROJECT})
 
 

@@ -186,6 +186,12 @@ jobs:
         run: mise run python:test:cov
       - name: Build wheel + sdist
         run: mise run python:build
+      - name: Verify clean installs of both distributions
+        env:
+          SDK_PYTHON_DIST_DIR: dist
+        run: >-
+          uv run --no-sync -m pytest
+          scripts/tests/test_python_package.py::test_python_build_ships_importable_schema_sets_from_a_fresh_checkout
       - uses: actions/upload-artifact@v7
         with:
           name: python-dist

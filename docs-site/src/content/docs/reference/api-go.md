@@ -30,9 +30,11 @@ Poll, read, page through and cancel extraction jobs.
 | `GetJob` | GetJob fetches a tagged extraction or crawl job record by ID |
 | `GetJobResult` | GetJobResult fetches a job's stored extraction result via GET /v1/jobs/{id}/result |
 | `GetJobPage` | GetJobPage downloads one page raster persisted during a structured extraction (GET /v1/jobs/{jobID}/pages/{pageNumber}) |
+| `GetJobPageInventory` | GetJobPageInventory lists the page rasters stored for an extraction job (GET /v1/jobs/{jobID}/pages) |
+| `GetJobPageInventoryForProject` | GetJobPageInventoryForProject reads a job's page inventory in an explicit project on either tier |
 | `CancelJob` | CancelJob cancels a running job (DELETE /v1/jobs/{id}) |
 | `WaitForJob` | WaitForJob polls GET /v1/jobs/{id} until the job reaches a terminal status or the configured timeout elapses |
-| `WaitForJobs` | WaitForJobs concurrently waits for a slice of job IDs and returns their results in submission order |
+| `WaitForJobs` | WaitForJobs polls batches of unique job IDs and returns full extraction metadata in input order, including for repeated IDs |
 | `Audit` | Audit fetches audit-log entries via GET /v1/audit |
 
 ## Crawl
@@ -187,12 +189,14 @@ Read, replace or clear the extraction defaults used by Enterprise projects.
 
 ## Enrich
 
-Asynchronous enrichment on both tiers. Available capabilities depend on the deployment configuration.
+Asynchronous enrichment on both tiers and standalone text redaction on supported Enterprise deployments.
 
 | Method | Description |
 | --- | --- |
 | `SubmitEnrich` | SubmitEnrich submits text for asynchronous enrichment (POST /v1/enrich) and returns the queued job's ID |
 | `GetEnrichStatus` | GetEnrichStatus polls an enrichment job (GET /v1/enrich/{jobID}) |
+| `GetTextRedactionCapabilities` | GetTextRedactionCapabilities checks whether an Enterprise project accepts standalone text redaction |
+| `RedactText` | RedactText synchronously redacts plain text using local patterns and optional literal terms on a supported Enterprise deployment |
 
 ## Uploads and usage
 
@@ -241,6 +245,7 @@ All backend operations use the configured control-plane origin and credential.
 | `GetUserProfile` | GetUserProfile calls GET /auth/profile on the Enterprise control plane |
 | `UpdateUserProfile` | UpdateUserProfile calls PATCH /auth/profile on the Enterprise control plane |
 | `BackendLogin` | BackendLogin calls POST /auth/login on the Enterprise control plane. |
+| `RebindSessionProject` | RebindSessionProject selects the default project for an Enterprise human session using its original bearer |
 | `Healthz` | Healthz calls GET /healthz on the Enterprise control plane. |
 | `Readyz` | Readyz calls GET /readyz on the Enterprise control plane. |
 | `AcceptInvitation` | AcceptInvitation calls POST /v1/invitations/accept on the Enterprise control plane. |
@@ -347,7 +352,6 @@ Read back what the client was configured with. Go only; the other two expose the
 | `BackendCreateRoleBoundAPIKey` | BackendCreateRoleBoundAPIKey issues an Enterprise API key restricted to a custom project role. |
 | `BindIntegrationRagTarget` | BindIntegrationRagTarget permanently binds an integration to an existing collection in the same project (PUT /v1/projects/{project_id}/integrations/{iid}/sync/rag-target) |
 | `GetIntegrationSync` | GetIntegrationSync reads durable synchronization state |
-| `GetJobPageInventory` | GetJobPageInventory lists the page rasters stored for an extraction job (GET /v1/jobs/{jobID}/pages) |
 | `GetLicenseInfo` | GetLicenseInfo reports the instance's license state (GET /v1/license): licensee, license ID, plan, expiry, grace window and days remaining |
 | `GetSamlConnectionTestStatus` | GetSamlConnectionTestStatus checks the status of an Enterprise SAML provider test. |
 | `GetSubscriptionDelivery` | GetSubscriptionDelivery fetches one delivery attempt with its bounded request and response previews (GET /v1/webhooks/{webhookID}/deliveries/{deliveryID}) |

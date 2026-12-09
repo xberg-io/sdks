@@ -34,6 +34,8 @@ GROUPS: list[tuple[str, str, list[str]]] = [
             "get_job",
             "get_job_result",
             "get_job_page",
+            "get_job_page_inventory",
+            "get_job_page_inventory_for_project",
             "cancel_job",
             "wait_for_job",
             "wait_for_jobs",
@@ -148,8 +150,8 @@ GROUPS: list[tuple[str, str, list[str]]] = [
     ),
     (
         "Enrich",
-        "Asynchronous enrichment on both tiers. Available capabilities depend on the deployment configuration.",
-        ["submit_enrich", "get_enrich_status"],
+        "Asynchronous enrichment on both tiers and standalone text redaction on supported Enterprise deployments.",
+        ["submit_enrich", "get_enrich_status", "get_text_redaction_capabilities", "redact_text"],
     ),
     (
         "Uploads and usage",
@@ -194,6 +196,7 @@ GROUPS: list[tuple[str, str, list[str]]] = [
             "get_user_profile",
             "update_user_profile",
             "backend_login",
+            "rebind_session_project",
             "healthz",
             "readyz",
             "accept_invitation",
@@ -368,7 +371,15 @@ LANGS = {
 LANGUAGE_LOCAL = {
     "python": {"close", "aclose"},
     "typescript": set(),
-    "go": {"BaseURL", "ControlPlaneBaseURL", "HTTPClient", "Target", "PresignUploadTyped", "ConfirmUploadTyped"},
+    "go": {
+        "BaseURL",
+        "ControlPlaneBaseURL",
+        "HTTPClient",
+        "Target",
+        "PresignUploadTyped",
+        "ConfirmUploadTyped",
+        "GetJobPageInventoryForProject",
+    },
 }
 
 

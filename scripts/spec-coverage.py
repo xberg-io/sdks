@@ -77,7 +77,7 @@ DELIBERATE_EXCLUSIONS = {
 TRACKED_GAPS: dict[tuple[str, str, str], str] = {}
 
 # Requests the client builds through a helper rather than a literal, so the
-# regex below cannot see them. Keep this list short: every entry is a place the
+# AST scan below cannot see them. Keep this list short: every entry is a place the
 # check trusts a human instead of the source.
 HELPER_BUILT = {
     ("GET", "/v1/saved_presets"),
@@ -107,29 +107,70 @@ def request_path(node: ast.expr, constants: dict[str, str]) -> str | None:
     return None
 
 
-def client_requests(*, control_plane: bool = False) -> set[tuple[str, str]]:
-    """Requests issued by the sync reference client, isolated by destination plane."""
+def tier_guard(method: ast.FunctionDef) -> str | None:
+    """Find a direct method guard. Guards inside options branches do not limit the whole route."""
+    for statement in method.body:
+        if not isinstance(statement, ast.Expr) or not isinstance(statement.value, ast.Call):
+            continue
+        call = statement.value
+        if not isinstance(call.func, ast.Attribute):
+            continue
+        if call.func.attr == "_require_known_pro_tier":
+            return "pro"
+        if call.func.attr == "_require_enterprise_redaction":
+            return "enterprise"
+        if (
+            call.func.attr == "_require_tier"
+            and call.args
+            and isinstance(call.args[0], ast.Constant)
+            and call.args[0].value in ("pro", "enterprise")
+        ):
+            return str(call.args[0].value)
+    return None
+
+
+def client_requests(tier: str) -> set[tuple[str, str]]:
+    """Requests issued by the sync reference client for one edition or the control plane."""
     tree = ast.parse(CLIENT.read_text(encoding="utf-8"))
-    constants = {
-        target.id: node.value.value
-        for node in tree.body
-        if isinstance(node, ast.Assign) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str)
-        for target in node.targets
-        if isinstance(target, ast.Name)
-    }
+    constants: dict[str, str] = {}
+    for node in tree.body:
+        if isinstance(node, ast.Assign):
+            path = request_path(node.value, constants)
+            if path is not None:
+                constants.update({target.id: path for target in node.targets if isinstance(target, ast.Name)})
     client = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == "XbergClient")
+    control_plane = tier == "backend"
     prefix = "_request_control_" if control_plane else "_request_"
     names = {prefix + suffix for suffix in ("json", "bytes", "none", "stream", "redirect")}
+    if not control_plane:
+        names.add("_request")
     found: set[tuple[str, str]] = set()
-    for node in ast.walk(client):
+    for method in client.body:
+        if not isinstance(method, ast.FunctionDef):
+            continue
+        if not control_plane and tier_guard(method) not in (None, tier):
+            continue
+        found.update(method_requests(method, names, constants))
+    return found if control_plane else found | HELPER_BUILT
+
+
+def method_requests(method: ast.FunctionDef, names: set[str], constants: dict[str, str]) -> set[tuple[str, str]]:
+    """Collect statically recognizable HTTP calls made by a client method."""
+    operations = set()
+    for node in ast.walk(method):
         if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute) or node.func.attr not in names:
+            continue
+        if node.func.attr == "_request" and any(keyword.arg == "control_plane" for keyword in node.keywords):
             continue
         if len(node.args) < 2 or not isinstance(node.args[0], ast.Constant):
             continue
+        verb = node.args[0].value
+        if not isinstance(verb, str) or verb.lower() not in VERBS:
+            continue
         path = request_path(node.args[1], constants)
-        if path is not None and node.args[0].value.lower() in VERBS:
-            found.add((node.args[0].value, erase_parameters(path)))
-    return found if control_plane else found | HELPER_BUILT
+        if path is not None:
+            operations.add((verb, erase_parameters(path)))
+    return operations
 
 
 def spec_operations(path: Path) -> set[tuple[str, str]]:
@@ -161,10 +202,8 @@ def tracked_gap_failures(
 
 def main() -> int:
     """Print per-tier coverage and fail on any operation that is neither covered nor excluded."""
-    data_plane = client_requests()
-    control_plane = client_requests(control_plane=True)
     operations_by_tier = {tier: spec_operations(path) for tier, path in SPECS.items()}
-    coverage_by_tier = {tier: control_plane if tier == "backend" else data_plane for tier in SPECS}
+    coverage_by_tier = {tier: client_requests(tier) for tier in SPECS}
     failures = tracked_gap_failures(operations_by_tier, coverage_by_tier)
 
     for tier, operations in operations_by_tier.items():

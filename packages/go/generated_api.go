@@ -2109,13 +2109,13 @@ func (e PiiCategory1) Valid() bool {
 
 // Defines values for PiiCategory2.
 const (
-	Ssn PiiCategory2 = "ssn"
+	PiiCategory2Ssn PiiCategory2 = "ssn"
 )
 
 // Valid indicates whether the value is a known member of the PiiCategory2 enum.
 func (e PiiCategory2) Valid() bool {
 	switch e {
-	case Ssn:
+	case PiiCategory2Ssn:
 		return true
 	default:
 		return false
@@ -2124,13 +2124,13 @@ func (e PiiCategory2) Valid() bool {
 
 // Defines values for PiiCategory3.
 const (
-	CreditCard PiiCategory3 = "credit_card"
+	PiiCategory3CreditCard PiiCategory3 = "credit_card"
 )
 
 // Valid indicates whether the value is a known member of the PiiCategory3 enum.
 func (e PiiCategory3) Valid() bool {
 	switch e {
-	case CreditCard:
+	case PiiCategory3CreditCard:
 		return true
 	default:
 		return false
@@ -2139,13 +2139,13 @@ func (e PiiCategory3) Valid() bool {
 
 // Defines values for PiiCategory4.
 const (
-	PostalCode PiiCategory4 = "postal_code"
+	PiiCategory4PostalCode PiiCategory4 = "postal_code"
 )
 
 // Valid indicates whether the value is a known member of the PiiCategory4 enum.
 func (e PiiCategory4) Valid() bool {
 	switch e {
-	case PostalCode:
+	case PiiCategory4PostalCode:
 		return true
 	default:
 		return false
@@ -2154,13 +2154,13 @@ func (e PiiCategory4) Valid() bool {
 
 // Defines values for PiiCategory5.
 const (
-	IpAddress PiiCategory5 = "ip_address"
+	PiiCategory5IpAddress PiiCategory5 = "ip_address"
 )
 
 // Valid indicates whether the value is a known member of the PiiCategory5 enum.
 func (e PiiCategory5) Valid() bool {
 	switch e {
-	case IpAddress:
+	case PiiCategory5IpAddress:
 		return true
 	default:
 		return false
@@ -2169,13 +2169,13 @@ func (e PiiCategory5) Valid() bool {
 
 // Defines values for PiiCategory6.
 const (
-	Iban PiiCategory6 = "iban"
+	PiiCategory6Iban PiiCategory6 = "iban"
 )
 
 // Valid indicates whether the value is a known member of the PiiCategory6 enum.
 func (e PiiCategory6) Valid() bool {
 	switch e {
-	case Iban:
+	case PiiCategory6Iban:
 		return true
 	default:
 		return false
@@ -2184,13 +2184,13 @@ func (e PiiCategory6) Valid() bool {
 
 // Defines values for PiiCategory7.
 const (
-	SwiftBic PiiCategory7 = "swift_bic"
+	PiiCategory7SwiftBic PiiCategory7 = "swift_bic"
 )
 
 // Valid indicates whether the value is a known member of the PiiCategory7 enum.
 func (e PiiCategory7) Valid() bool {
 	switch e {
-	case SwiftBic:
+	case PiiCategory7SwiftBic:
 		return true
 	default:
 		return false
@@ -2259,13 +2259,13 @@ func (e PiiCategory11) Valid() bool {
 
 // Defines values for PiiCategory13.
 const (
-	NationalId PiiCategory13 = "national_id"
+	PiiCategory13NationalId PiiCategory13 = "national_id"
 )
 
 // Valid indicates whether the value is a known member of the PiiCategory13 enum.
 func (e PiiCategory13) Valid() bool {
 	switch e {
-	case NationalId:
+	case PiiCategory13NationalId:
 		return true
 	default:
 		return false
@@ -2274,13 +2274,13 @@ func (e PiiCategory13) Valid() bool {
 
 // Defines values for PiiCategory14.
 const (
-	TaxId PiiCategory14 = "tax_id"
+	PiiCategory14TaxId PiiCategory14 = "tax_id"
 )
 
 // Valid indicates whether the value is a known member of the PiiCategory14 enum.
 func (e PiiCategory14) Valid() bool {
 	switch e {
-	case TaxId:
+	case PiiCategory14TaxId:
 		return true
 	default:
 		return false
@@ -2289,13 +2289,13 @@ func (e PiiCategory14) Valid() bool {
 
 // Defines values for PiiCategory15.
 const (
-	SocialSecurityId PiiCategory15 = "social_security_id"
+	PiiCategory15SocialSecurityId PiiCategory15 = "social_security_id"
 )
 
 // Valid indicates whether the value is a known member of the PiiCategory15 enum.
 func (e PiiCategory15) Valid() bool {
 	switch e {
-	case SocialSecurityId:
+	case PiiCategory15SocialSecurityId:
 		return true
 	default:
 		return false
@@ -2304,13 +2304,13 @@ func (e PiiCategory15) Valid() bool {
 
 // Defines values for PiiCategory16.
 const (
-	HealthInsuranceId PiiCategory16 = "health_insurance_id"
+	PiiCategory16HealthInsuranceId PiiCategory16 = "health_insurance_id"
 )
 
 // Valid indicates whether the value is a known member of the PiiCategory16 enum.
 func (e PiiCategory16) Valid() bool {
 	switch e {
-	case HealthInsuranceId:
+	case PiiCategory16HealthInsuranceId:
 		return true
 	default:
 		return false
@@ -2319,13 +2319,13 @@ func (e PiiCategory16) Valid() bool {
 
 // Defines values for PiiCategory17.
 const (
-	IdentityDocument PiiCategory17 = "identity_document"
+	PiiCategory17IdentityDocument PiiCategory17 = "identity_document"
 )
 
 // Valid indicates whether the value is a known member of the PiiCategory17 enum.
 func (e PiiCategory17) Valid() bool {
 	switch e {
-	case IdentityDocument:
+	case PiiCategory17IdentityDocument:
 		return true
 	default:
 		return false
@@ -2334,13 +2334,13 @@ func (e PiiCategory17) Valid() bool {
 
 // Defines values for PiiCategory18.
 const (
-	PassportNumber PiiCategory18 = "passport_number"
+	PiiCategory18PassportNumber PiiCategory18 = "passport_number"
 )
 
 // Valid indicates whether the value is a known member of the PiiCategory18 enum.
 func (e PiiCategory18) Valid() bool {
 	switch e {
-	case PassportNumber:
+	case PiiCategory18PassportNumber:
 		return true
 	default:
 		return false
@@ -2596,6 +2596,60 @@ func (e RagJobState) Valid() bool {
 	case RagJobStatePending:
 		return true
 	case RagJobStateRunning:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RedactionCategory.
+const (
+	RedactionCategoryCreditCard        RedactionCategory = "credit_card"
+	RedactionCategoryEmail             RedactionCategory = "email"
+	RedactionCategoryHealthInsuranceId RedactionCategory = "health_insurance_id"
+	RedactionCategoryIban              RedactionCategory = "iban"
+	RedactionCategoryIdentityDocument  RedactionCategory = "identity_document"
+	RedactionCategoryIpAddress         RedactionCategory = "ip_address"
+	RedactionCategoryNationalId        RedactionCategory = "national_id"
+	RedactionCategoryPassportNumber    RedactionCategory = "passport_number"
+	RedactionCategoryPhone             RedactionCategory = "phone"
+	RedactionCategoryPostalCode        RedactionCategory = "postal_code"
+	RedactionCategorySocialSecurityId  RedactionCategory = "social_security_id"
+	RedactionCategorySsn               RedactionCategory = "ssn"
+	RedactionCategorySwiftBic          RedactionCategory = "swift_bic"
+	RedactionCategoryTaxId             RedactionCategory = "tax_id"
+)
+
+// Valid indicates whether the value is a known member of the RedactionCategory enum.
+func (e RedactionCategory) Valid() bool {
+	switch e {
+	case RedactionCategoryCreditCard:
+		return true
+	case RedactionCategoryEmail:
+		return true
+	case RedactionCategoryHealthInsuranceId:
+		return true
+	case RedactionCategoryIban:
+		return true
+	case RedactionCategoryIdentityDocument:
+		return true
+	case RedactionCategoryIpAddress:
+		return true
+	case RedactionCategoryNationalId:
+		return true
+	case RedactionCategoryPassportNumber:
+		return true
+	case RedactionCategoryPhone:
+		return true
+	case RedactionCategoryPostalCode:
+		return true
+	case RedactionCategorySocialSecurityId:
+		return true
+	case RedactionCategorySsn:
+		return true
+	case RedactionCategorySwiftBic:
+		return true
+	case RedactionCategoryTaxId:
 		return true
 	default:
 		return false
@@ -3097,6 +3151,24 @@ func (e TextMetadataFormatType) Valid() bool {
 	}
 }
 
+// Defines values for TextRedactionStrategy.
+const (
+	TextRedactionStrategyDrop TextRedactionStrategy = "drop"
+	TextRedactionStrategyMask TextRedactionStrategy = "mask"
+)
+
+// Valid indicates whether the value is a known member of the TextRedactionStrategy enum.
+func (e TextRedactionStrategy) Valid() bool {
+	switch e {
+	case TextRedactionStrategyDrop:
+		return true
+	case TextRedactionStrategyMask:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for TimeoutErrorCode.
 const (
 	GatewayTimeout TimeoutErrorCode = "gateway_timeout"
@@ -3416,6 +3488,7 @@ const (
 	DbIntegrationsDelete      ListAuditEntriesParamsAction = "db.integrations.delete"
 	DbIntegrationsInsert      ListAuditEntriesParamsAction = "db.integrations.insert"
 	DbOauthConnectionsUpdate  ListAuditEntriesParamsAction = "db.oauth_connections.update"
+	EnrichRedact              ListAuditEntriesParamsAction = "enrich.redact"
 	EnrichSubmit              ListAuditEntriesParamsAction = "enrich.submit"
 	IntegrationCreate         ListAuditEntriesParamsAction = "integration.create"
 	IntegrationDelete         ListAuditEntriesParamsAction = "integration.delete"
@@ -3526,6 +3599,8 @@ func (e ListAuditEntriesParamsAction) Valid() bool {
 	case DbIntegrationsInsert:
 		return true
 	case DbOauthConnectionsUpdate:
+		return true
+	case EnrichRedact:
 		return true
 	case EnrichSubmit:
 		return true
@@ -4091,6 +4166,28 @@ type AutoTuneWebhookEventType string
 
 // AutoTuneWebhookStatus defines model for AutoTuneWebhookStatus.
 type AutoTuneWebhookStatus string
+
+// BatchJobStatusEntry One requested extraction job's current lifecycle state.
+type BatchJobStatusEntry struct {
+	// Id Requested extraction job UUID.
+	Id     openapi_types.UUID `json:"id"`
+	Status *JobStatus         `json:"status"`
+}
+
+// BatchJobStatusRequest Project-scoped lookup for extraction job states.
+type BatchJobStatusRequest struct {
+	// JobIds Extraction job UUIDs in the desired response order.
+	JobIds []openapi_types.UUID `json:"job_ids"`
+
+	// ProjectId Project to read. Defaults to the authenticated project.
+	ProjectId *openapi_types.UUID `json:"project_id,omitempty"`
+}
+
+// BatchJobStatusResponse Statuses in first-occurrence request order, with duplicate IDs omitted.
+type BatchJobStatusResponse struct {
+	// Jobs One entry for each distinct requested UUID, including unavailable ones.
+	Jobs []BatchJobStatusEntry `json:"jobs"`
+}
 
 // BibtexMetadata BibTeX bibliography metadata.
 type BibtexMetadata struct {
@@ -9068,7 +9165,9 @@ type OcrConfidence struct {
 
 	// Recognition Recognition confidence: how confident about the text content.
 	//
-	// Range: 0.0 to 1.0.
+	// Range: 0.0 to 1.0. When the element's `backend_metadata` has
+	// `recognition_confidence_unavailable: true`, the backend measured no confidence and
+	// this 0.0 is a placeholder, not a low score.
 	Recognition float64 `json:"recognition"`
 }
 
@@ -9144,6 +9243,12 @@ type OcrConfig struct {
 // from both Tesseract and PaddleOCR backends.
 type OcrElement struct {
 	// BackendMetadata Backend-specific metadata that doesn't fit the unified schema.
+	//
+	// `recognition_confidence_unavailable: true` marks an element whose backend reported no
+	// recognition confidence, such as VLM OCR text: `confidence.recognition` is then a 0.0
+	// placeholder, which confidence aggregates and `min_confidence` filtering ignore. Xberg sets
+	// it on elements it builds from OCR text without a confidence; a backend that returns
+	// `ocr_elements` directly sets it to mark a confidence it did not measure.
 	BackendMetadata *map[string]interface{} `json:"backend_metadata,omitempty"`
 
 	// Confidence Confidence scores for detection and recognition.
@@ -10539,6 +10644,36 @@ type ReadinessResponse struct {
 	Status string `json:"status"`
 }
 
+// RedactTextRequest defines model for RedactTextRequest.
+type RedactTextRequest struct {
+	// Categories An empty list selects the engine's default local patterns. Select national identifier categories explicitly.
+	Categories *[]RedactionCategory `json:"categories,omitempty"`
+
+	// LiteralTerms Up to 32 literal terms, each between 1 and 256 UTF-8 bytes. The sum of worst-case matches
+	// across distinct terms must stay at or below 32,768 before overlaps are resolved.
+	LiteralTerms *[]RedactionLiteral    `json:"literal_terms,omitempty"`
+	Strategy     *TextRedactionStrategy `json:"strategy,omitempty"`
+
+	// Text Plain text, with a maximum decoded size of 128 KiB.
+	Text string `json:"text"`
+}
+
+// RedactTextResponse defines model for RedactTextResponse.
+type RedactTextResponse struct {
+	Counts RedactionCounts `json:"counts"`
+	Text   string          `json:"text"`
+}
+
+// RedactionCategory defines model for RedactionCategory.
+type RedactionCategory string
+
+// RedactionCounts defines model for RedactionCounts.
+type RedactionCounts struct {
+	// ByCategory Counts by fixed category identifier. All caller-supplied literals use `custom`.
+	ByCategory map[string]int32 `json:"by_category"`
+	Total      int32            `json:"total"`
+}
+
 // RedactionFinding One redaction event: which span was rewritten, why, and with what.
 type RedactionFinding struct {
 	// Category PII category that fired this redaction.
@@ -10563,6 +10698,12 @@ type RedactionFinding struct {
 
 	// Strategy Strategy applied to this finding (mask, hash, token-replace, drop).
 	Strategy RedactionStrategy `json:"strategy"`
+}
+
+// RedactionLiteral defines model for RedactionLiteral.
+type RedactionLiteral struct {
+	CaseSensitive *bool  `json:"case_sensitive,omitempty"`
+	Value         string `json:"value"`
 }
 
 // RedactionReport Audit report describing what the redaction processor found and how it replaced it.
@@ -11183,6 +11324,16 @@ type SecurityLimits struct {
 	// MaxFilesInArchive Maximum number of files in archive (10,000)
 	MaxFilesInArchive *int `json:"max_files_in_archive,omitempty"`
 
+	// MaxHtmlElements Maximum approximate count of markup tags in HTML input (1,000,000).
+	//
+	// A linear pre-scan counts every `<` followed by a letter, `!`, `?` or `/` (tag-shaped text
+	// in scripts too) before any parse. HTML documents over it fail with a security error. EPUB
+	// spine members are charged to one total as each is read, navigation and empty ones
+	// included, and fail the same way. An EML or MSG HTML body over it is never parsed: its text
+	// comes from tag stripping (with a warning) or the plain-text body. PST bodies use the
+	// default. Conversion memory grows with the element count (about 0.9 KB each).
+	MaxHtmlElements *int `json:"max_html_elements,omitempty"`
+
 	// MaxIterations Maximum iterations per operation.
 	//
 	// For external redaction findings, this may lower but cannot raise the
@@ -11621,6 +11772,14 @@ type TextMetadata struct {
 
 // TextMetadataFormatType defines model for TextMetadata.FormatType.
 type TextMetadataFormatType string
+
+// TextRedactionCapabilities defines model for TextRedactionCapabilities.
+type TextRedactionCapabilities struct {
+	Available bool `json:"available"`
+}
+
+// TextRedactionStrategy defines model for TextRedactionStrategy.
+type TextRedactionStrategy string
 
 // TimeoutErrorBody Error body of a request-timeout response.
 type TimeoutErrorBody struct {
@@ -12302,6 +12461,21 @@ type ListVersionsParams struct {
 	Offset *int32 `form:"offset,omitempty" json:"offset,omitempty"`
 }
 
+// GetTextRedactionCapabilitiesParams defines parameters for GetTextRedactionCapabilities.
+type GetTextRedactionCapabilitiesParams struct {
+	// XProjectID Authorized active project
+	XProjectID *openapi_types.UUID `json:"X-Project-ID,omitempty"`
+}
+
+// RedactTextParams defines parameters for RedactText.
+type RedactTextParams struct {
+	// XProjectID Authorized active project
+	XProjectID *openapi_types.UUID `json:"X-Project-ID,omitempty"`
+
+	// XXbergRedactionMode Set to signed-session to require a signed human session
+	XXbergRedactionMode *string `json:"X-Xberg-Redaction-Mode,omitempty"`
+}
+
 // ExtractParams defines parameters for Extract.
 type ExtractParams struct {
 	// XProjectID Selected project; sessions require current membership, API keys remain scoped to their own project
@@ -12544,11 +12718,17 @@ type PromoteAutoTuneProfileJSONRequestBody = PromoteProfileRequest
 // SubmitEnrichJSONRequestBody defines body for SubmitEnrich for application/json ContentType.
 type SubmitEnrichJSONRequestBody = EnrichTextRequest
 
+// RedactTextJSONRequestBody defines body for RedactText for application/json ContentType.
+type RedactTextJSONRequestBody = RedactTextRequest
+
 // ExtractJSONRequestBody defines body for Extract for application/json ContentType.
 type ExtractJSONRequestBody = ExtractRequest
 
 // ExtractMultipartRequestBody defines body for Extract for multipart/form-data ContentType.
 type ExtractMultipartRequestBody = ExtractMultipartForm
+
+// BatchJobStatusJSONRequestBody defines body for BatchJobStatus for application/json ContentType.
+type BatchJobStatusJSONRequestBody = BatchJobStatusRequest
 
 // SuggestPresetJSONRequestBody defines body for SuggestPreset for application/json ContentType.
 type SuggestPresetJSONRequestBody = PresetSuggestionRequest

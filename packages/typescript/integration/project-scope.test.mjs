@@ -8,16 +8,17 @@ const PROJECT = "11111111-1111-4111-8111-111111111111";
 const JOB = "22222222-2222-4222-8222-222222222222";
 const job = { id: JOB, job_type: "extraction", filename: "invoice.txt", status: "completed" };
 
-async function fixture(tier, scoped, operation) {
+async function fixture(tier, scoped, operation, { batchSupported = true } = {}) {
   const calls = [];
-  const server = createServer((request, response) => {
+  const server = createServer(async (request, response) => {
     const url = new URL(request.url, "http://fixture.local");
-    calls.push({
+    const call = {
       method: request.method,
       path: url.pathname,
       query: url.search,
       projectHeader: request.headers["x-project-id"],
-    });
+    };
+    calls.push(call);
     response.setHeader("Content-Type", "application/json");
     if (url.pathname === "/healthz") {
       response.end(JSON.stringify({ tier }));
@@ -31,6 +32,36 @@ async function fixture(tier, scoped, operation) {
       }
       response.statusCode = 202;
       response.end(JSON.stringify({ job_ids: [JOB] }));
+      return;
+    }
+    if (request.method === "POST" && url.pathname === "/v1/jobs/status") {
+      if (!batchSupported) {
+        response.statusCode = 404;
+        response.end(JSON.stringify({ error: { code: "not_found", message: "Not Found" } }));
+        return;
+      }
+      const chunks = [];
+      for await (const chunk of request) chunks.push(chunk);
+      try {
+        call.body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+      } catch {
+        response.statusCode = 400;
+        response.end(JSON.stringify({ error: { code: "invalid_json" } }));
+        return;
+      }
+      if (scoped && call.body?.project_id !== PROJECT) {
+        response.statusCode = 404;
+        response.end(JSON.stringify({ error: { code: "job_not_found" } }));
+        return;
+      }
+      if (!Array.isArray(call.body?.job_ids)) {
+        response.statusCode = 400;
+        response.end(JSON.stringify({ error: { code: "invalid_job_ids" } }));
+        return;
+      }
+      response.end(
+        JSON.stringify({ jobs: call.body.job_ids.map((id) => ({ id, status: id === JOB ? job.status : null })) }),
+      );
       return;
     }
     if (scoped && url.searchParams.get("project_id") !== PROJECT) {
@@ -81,14 +112,39 @@ test("scoped Pro extraction, reads, pagination, cancellation and polling stay in
       ).id,
       JOB,
     );
-    assert.equal(calls.length, 8);
+    assert.equal(calls.length, 9);
+    const batch = calls.filter((call) => call.path === "/v1/jobs/status");
+    assert.equal(batch.length, 1);
+    assert.deepEqual(batch[0].body, { job_ids: [JOB], project_id: PROJECT });
     for (const call of calls) {
       if (call.path === "/v1/extract") {
         assert.equal(call.projectHeader, PROJECT);
         assert.equal(call.query, "");
+      } else if (call.path === "/v1/jobs/status") {
+        assert.equal(call.method, "POST");
+        assert.equal(call.query, "");
       } else assert.equal(new URLSearchParams(call.query).get("project_id"), PROJECT);
     }
   });
+});
+
+test("scoped Pro batch wait falls back when an older server lacks batch status", async () => {
+  await fixture(
+    "pro",
+    true,
+    async (baseUrl, calls) => {
+      const client = new XbergClient({ baseUrl, target: "pro", retries: 0 });
+      assert.equal((await client.waitForJobs([JOB], { projectId: PROJECT }))[0].id, JOB);
+      assert.deepEqual(
+        calls.map(({ method, path, query }) => ({ method, path, query })),
+        [
+          { method: "POST", path: "/v1/jobs/status", query: "" },
+          { method: "GET", path: "/v1/jobs/" + JOB, query: "?project_id=" + PROJECT },
+        ],
+      );
+    },
+    { batchSupported: false },
+  );
 });
 
 test("unscoped Pro and Enterprise retain their original request URLs without discovery", async () => {

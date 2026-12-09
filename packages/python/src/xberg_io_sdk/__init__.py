@@ -19,11 +19,20 @@ from xberg_io_sdk._generated_api.models.preset_suggestion_request import PresetS
 from xberg_io_sdk._generated_api.models.project_extraction_config_response import ProjectExtractionConfigResponse
 from xberg_io_sdk._generated_api.models.ranked_availability import RankedAvailability
 from xberg_io_sdk._generated_api.models.ranked_request import RankedRequest
+from xberg_io_sdk._generated_api.models.redact_text_request import RedactTextRequest
+from xberg_io_sdk._generated_api.models.redact_text_response import RedactTextResponse
 from xberg_io_sdk._generated_api.models.retrieve_response import RetrieveResponse
 from xberg_io_sdk._generated_api.models.room_accept_invitation_request import RoomAcceptInvitationRequest
 from xberg_io_sdk._generated_api.models.room_link_response import RoomLinkResponse
 from xberg_io_sdk._generated_api.models.saved_suggestion_baseline_response import SavedSuggestionBaselineResponse
 from xberg_io_sdk._generated_api.models.suggestion_models_response import SuggestionModelsResponse
+from xberg_io_sdk._generated_api.models.text_redaction_capabilities import TextRedactionCapabilities
+from xberg_io_sdk._generated_backend.models.rebind_project_request import (
+    RebindProjectRequest as BackendRebindProjectRequest,
+)
+from xberg_io_sdk._generated_backend.models.rebind_project_response import (
+    RebindProjectResponse as BackendRebindProjectResponse,
+)
 from xberg_io_sdk._generated_pro.models.document_submission import DocumentSubmission
 from xberg_io_sdk._generated_pro.models.health_response import HealthResponse as ProHealthResponse
 from xberg_io_sdk._generated_pro.models.pro_integration_list_response import ProIntegrationListResponse
@@ -66,6 +75,8 @@ __all__ = [
     "AcceptedInvitationResponse",
     "AsyncXbergClient",
     "AuthError",
+    "BackendRebindProjectRequest",
+    "BackendRebindProjectResponse",
     "CreateRoomLinkRequest",
     "DataRoomsDisabledError",
     "DocumentSubmission",
@@ -98,6 +109,8 @@ __all__ = [
     "RankedAvailability",
     "RankedRequest",
     "RateLimitError",
+    "RedactTextRequest",
+    "RedactTextResponse",
     "RegisteredDocumentRequest",
     "RequestTimeoutError",
     "ResultExpiredError",
@@ -107,6 +120,7 @@ __all__ = [
     "SavedSuggestionBaselineResponse",
     "ServerError",
     "SuggestionModelsResponse",
+    "TextRedactionCapabilities",
     "TimeoutError",
     "ValidationError",
     "WebhookSignatureError",
@@ -117,4 +131,4 @@ __all__ = [
     "verify_webhook_signature_or_raise",
 ]
 
-__version__ = "0.13.0"
+__version__ = "0.14.0"

@@ -62,7 +62,7 @@ func ownsCrawlOrEnrichProjectScope(method string, parts []string) bool {
 	}
 	if parts[1] == "enrich" {
 		return (method == methodPost && len(parts) == 2) ||
-			(method == methodGet && len(parts) == 3 && parts[2] != "")
+			(method == methodGet && len(parts) == 3 && parts[2] != "" && parts[2] != "redact")
 	}
 	return method == methodGet && len(parts) == 4 && parts[1] == "crawl-jobs" &&
 		parts[2] != "" && parts[3] == "events"
@@ -153,7 +153,7 @@ func ownsAutoTuneHeaderProjectScope(method, path string) bool {
 
 func (c *Client) applyProProject(ctx context.Context, spec requestSpec) (requestSpec, error) {
 	projectID, selected := ctx.Value(proProjectKey{}).(string)
-	if !selected {
+	if !selected || spec.skipProProject {
 		return spec, nil
 	}
 	u, err := url.Parse(spec.path)
@@ -170,10 +170,7 @@ func (c *Client) applyProProject(ctx context.Context, spec requestSpec) (request
 	if !ownsJobProjectScope(spec.method, u.EscapedPath()) {
 		return spec, nil
 	}
-	if strings.TrimSpace(projectID) == "" {
-		return spec, fmt.Errorf("xberg: Pro project ID must not be blank")
-	}
-	if err := c.requireTier(ctx, TargetPro, "job project selection"); err != nil {
+	if err := c.validateJobProject(ctx, projectID); err != nil {
 		return spec, err
 	}
 	if isExtractionSubmission(u.Path) {
@@ -185,6 +182,13 @@ func (c *Client) applyProProject(ctx context.Context, spec requestSpec) (request
 		spec.path = u.String()
 	}
 	return spec, nil
+}
+
+func (c *Client) validateJobProject(ctx context.Context, projectID string) error {
+	if strings.TrimSpace(projectID) == "" {
+		return fmt.Errorf("xberg: Pro project ID must not be blank")
+	}
+	return c.requireTier(ctx, TargetPro, "job project selection")
 }
 
 func (c *Client) applyProHeaderProject(ctx context.Context, spec requestSpec, projectID string) (requestSpec, error) {

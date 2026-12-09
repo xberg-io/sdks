@@ -1,9 +1,6 @@
 package xberg
 
-import (
-	"context"
-	"net/http"
-)
+import "context"
 
 type controlPlaneAuth string
 
@@ -13,19 +10,12 @@ const (
 )
 
 func (c *Client) controlPlaneClient(ctx context.Context, operation string, auth controlPlaneAuth) (*Client, error) {
-	tier := string(c.cfg.target)
-	if tier == "" {
-		tier, _ = c.cachedTier()
-	}
-	if tier != "" && tier != string(TargetEnterprise) {
-		return nil, &TierError{Method: operation, Required: string(TargetEnterprise), Actual: tier}
+	if err := c.requireKnownTier(TargetEnterprise, operation); err != nil {
+		return nil, err
 	}
 	// ~keep Copy configuration only: a Client contains live mutexes and cannot be shallow-copied.
 	config := c.cfg
-	httpClient := *config.httpClient
-	httpClient.Jar = nil
-	httpClient.CheckRedirect = func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }
-	config.httpClient = &httpClient
+	config.httpClient = isolatedSessionHTTPClient(config.httpClient)
 	config.baseURL = config.controlPlaneBaseURL
 	if config.controlPlaneToken != nil {
 		config.apiKey = *config.controlPlaneToken

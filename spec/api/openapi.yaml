@@ -445,6 +445,7 @@ paths:
               - job.submit
               - crawl.submit
               - enrich.submit
+              - enrich.redact
               - auto_tune.start
               - auto_tune.stop
               - auto_tune.delete
@@ -2227,6 +2228,217 @@ paths:
                 $ref: '#/components/schemas/TimeoutErrorResponse'
       security:
         - bearer_auth: []
+  /v1/enrich/redact:
+    get:
+      tags:
+        - enrich
+      summary: Check access to standalone text redaction with a signed project session
+      operationId: get_text_redaction_capabilities
+      parameters:
+        - name: X-Project-ID
+          in: header
+          description: Authorized active project
+          required: false
+          schema:
+            type:
+              - string
+              - "null"
+            format: uuid
+      responses:
+        "200":
+          description: The selected project can submit redaction
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TextRedactionCapabilities'
+        "400":
+          description: Invalid or conflicting project selector
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "403":
+          description: A signed session with extraction permission is required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "404":
+          description: Project is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "429":
+          description: Rate limit exceeded for this caller. The body is the shared error envelope with code `rate_limited`; `Retry-After` and the `x-ratelimit-*` headers carry the wait.
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+              description: Seconds until this request may be retried.
+            x-ratelimit-after:
+              schema:
+                type: integer
+              description: Seconds until the rate-limit bucket admits another request.
+            x-ratelimit-limit:
+              schema:
+                type: integer
+              description: Maximum requests allowed in the current rate-limit burst.
+            x-ratelimit-remaining:
+              schema:
+                type: integer
+              description: Requests remaining in the current rate-limit burst.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "503":
+          description: The deployment or authorization lookup is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "504":
+          description: The server did not produce a response in time (`details.limit` is `handler`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+      security:
+        - bearer_auth: []
+    post:
+      tags:
+        - enrich
+      summary: Redact plain text synchronously using local patterns and optional literal terms
+      description: Available on admitted Standard deployments using the legacy data plane. Replicated protected profiles refuse this operation. This operation creates no job and stores only an audit event with replacement counts. It processes only the supplied string. Inspect the result before sharing it.
+      operationId: redact_text
+      parameters:
+        - name: X-Project-ID
+          in: header
+          description: Authorized active project
+          required: false
+          schema:
+            type:
+              - string
+              - "null"
+            format: uuid
+        - name: X-Xberg-Redaction-Mode
+          in: header
+          description: Set to signed-session to require a signed human session
+          required: false
+          schema:
+            type:
+              - string
+              - "null"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RedactTextRequest'
+        required: true
+      responses:
+        "200":
+          description: Redacted text and counts
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+              description: private, no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RedactTextResponse'
+        "400":
+          description: Invalid request or unsupported input
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "403":
+          description: Extraction permission is required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "404":
+          description: Project is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "408":
+          description: The request body stopped arriving before the upload completed (`details.limit` is `body_idle`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+        "413":
+          description: The encoded request is too large
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "415":
+          description: 'The request body was not sent with Content-Type: application/json'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "429":
+          description: Rate limit exceeded for this caller. The body is the shared error envelope with code `rate_limited`; `Retry-After` and the `x-ratelimit-*` headers carry the wait.
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+              description: Seconds until this request may be retried.
+            x-ratelimit-after:
+              schema:
+                type: integer
+              description: Seconds until the rate-limit bucket admits another request.
+            x-ratelimit-limit:
+              schema:
+                type: integer
+              description: Maximum requests allowed in the current rate-limit burst.
+            x-ratelimit-remaining:
+              schema:
+                type: integer
+              description: Requests remaining in the current rate-limit burst.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "500":
+          description: Redaction processing failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "503":
+          description: The project, redaction service, or audit service is temporarily unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "504":
+          description: The server did not produce a response in time (`details.limit` is `handler`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+      security:
+        - bearer_auth: []
   /v1/enrich/{job_id}:
     get:
       tags:
@@ -2713,6 +2925,110 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         "503":
           description: Session authentication is temporarily unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "504":
+          description: The server did not produce a response in time (`details.limit` is `handler`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+      security:
+        - bearer_auth: []
+  /v1/jobs/status:
+    post:
+      tags:
+        - jobs
+      summary: Read extraction job statuses in one project. First occurrences determine response order.
+      operationId: batch_job_status
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BatchJobStatusRequest'
+        required: true
+      responses:
+        "200":
+          description: Requested job statuses. Missing and unreadable jobs have a null status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BatchJobStatusResponse'
+        "400":
+          description: Invalid job IDs, project, or request body
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "403":
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "404":
+          description: The current session has no membership in the requested project
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "408":
+          description: The request body stopped arriving before the upload completed (`details.limit` is `body_idle`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+        "413":
+          description: Request body exceeds the status batch byte limit
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "415":
+          description: Request body must be JSON
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "429":
+          description: Rate limit exceeded for this caller. The body is the shared error envelope with code `rate_limited`; `Retry-After` and the `x-ratelimit-*` headers carry the wait.
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+              description: Seconds until this request may be retried.
+            x-ratelimit-after:
+              schema:
+                type: integer
+              description: Seconds until the rate-limit bucket admits another request.
+            x-ratelimit-limit:
+              schema:
+                type: integer
+              description: Maximum requests allowed in the current rate-limit burst.
+            x-ratelimit-remaining:
+              schema:
+                type: integer
+              description: Requests remaining in the current rate-limit burst.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "500":
+          description: Persistence error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "503":
+          description: Service unavailable
           content:
             application/json:
               schema:
@@ -5182,9 +5498,7 @@ paths:
           description: When supplied, availability is false unless it matches the current collection at the named path
           required: false
           schema:
-            type:
-              - string
-              - "null"
+            type: string
             format: uuid
       responses:
         "200":
@@ -5408,18 +5722,14 @@ paths:
           description: Required for a human session. For an API key, must name its project when supplied
           required: false
           schema:
-            type:
-              - string
-              - "null"
+            type: string
             format: uuid
         - name: X-Collection-ID
           in: header
           description: When supplied, must match the current collection at the named path
           required: false
           schema:
-            type:
-              - string
-              - "null"
+            type: string
             format: uuid
       requestBody:
         content:
@@ -11233,6 +11543,54 @@ components:
       enum:
         - completed
         - failed
+    BatchJobStatusEntry:
+      type: object
+      description: One requested extraction job's current lifecycle state.
+      required:
+        - id
+        - status
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Requested extraction job UUID.
+        status:
+          oneOf:
+            - $ref: '#/components/schemas/JobStatus'
+              description: Null for a missing or unreadable extraction job. Only the result endpoint can grant result access.
+            - type: "null"
+    BatchJobStatusRequest:
+      type: object
+      description: Project-scoped lookup for extraction job states.
+      required:
+        - job_ids
+      properties:
+        job_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+          description: Extraction job UUIDs in the desired response order.
+          maxItems: 100
+          minItems: 1
+        project_id:
+          type:
+            - string
+            - "null"
+          format: uuid
+          description: Project to read. Defaults to the authenticated project.
+      additionalProperties: false
+    BatchJobStatusResponse:
+      type: object
+      description: Statuses in first-occurrence request order, with duplicate IDs omitted.
+      required:
+        - jobs
+      properties:
+        jobs:
+          type: array
+          items:
+            $ref: '#/components/schemas/BatchJobStatusEntry'
+          description: One entry for each distinct requested UUID, including unavailable ones.
     BibtexMetadata:
       type: object
       description: BibTeX bibliography metadata.
@@ -19074,7 +19432,9 @@ components:
           description: |-
             Recognition confidence: how confident about the text content.
 
-            Range: 0.0 to 1.0.
+            Range: 0.0 to 1.0. When the element's `backend_metadata` has
+            `recognition_confidence_unavailable: true`, the backend measured no confidence and
+            this 0.0 is a placeholder, not a low score.
     OcrConfig:
       type: object
       description: OCR backend and language configuration.
@@ -19174,7 +19534,14 @@ components:
       properties:
         backend_metadata:
           type: object
-          description: Backend-specific metadata that doesn't fit the unified schema.
+          description: |-
+            Backend-specific metadata that doesn't fit the unified schema.
+
+            `recognition_confidence_unavailable: true` marks an element whose backend reported no
+            recognition confidence, such as VLM OCR text: `confidence.recognition` is then a 0.0
+            placeholder, which confidence aggregates and `min_confidence` filtering ignore. Xberg sets
+            it on elements it builds from OCR text without a confidence; a backend that returns
+            `ocr_elements` directly sets it to mark a confidence it did not measure.
           additionalProperties: {}
           propertyNames:
             type: string
@@ -21475,6 +21842,77 @@ components:
           type: string
           description: Overall readiness status
           example: ready
+    RedactTextRequest:
+      type: object
+      required:
+        - text
+      properties:
+        categories:
+          type: array
+          items:
+            $ref: '#/components/schemas/RedactionCategory'
+          description: An empty list selects the engine's default local patterns. Select national identifier categories explicitly.
+          maxItems: 8
+        literal_terms:
+          type: array
+          items:
+            $ref: '#/components/schemas/RedactionLiteral'
+          description: |-
+            Up to 32 literal terms, each between 1 and 256 UTF-8 bytes. The sum of worst-case matches
+            across distinct terms must stay at or below 32,768 before overlaps are resolved.
+          maxItems: 32
+        strategy:
+          $ref: '#/components/schemas/TextRedactionStrategy'
+        text:
+          type: string
+          description: Plain text, with a maximum decoded size of 128 KiB.
+      additionalProperties: false
+    RedactTextResponse:
+      type: object
+      required:
+        - text
+        - counts
+      properties:
+        counts:
+          $ref: '#/components/schemas/RedactionCounts'
+        text:
+          type: string
+    RedactionCategory:
+      type: string
+      enum:
+        - email
+        - phone
+        - ssn
+        - credit_card
+        - postal_code
+        - ip_address
+        - iban
+        - swift_bic
+        - national_id
+        - tax_id
+        - social_security_id
+        - health_insurance_id
+        - identity_document
+        - passport_number
+    RedactionCounts:
+      type: object
+      required:
+        - total
+        - by_category
+      properties:
+        by_category:
+          type: object
+          description: Counts by fixed category identifier. All caller-supplied literals use `custom`.
+          additionalProperties:
+            type: integer
+            format: int32
+            minimum: 0
+          propertyNames:
+            type: string
+        total:
+          type: integer
+          format: int32
+          minimum: 0
     RedactionFinding:
       type: object
       description: 'One redaction event: which span was rewritten, why, and with what.'
@@ -21518,6 +21956,16 @@ components:
         strategy:
           $ref: '#/components/schemas/RedactionStrategy'
           description: Strategy applied to this finding (mask, hash, token-replace, drop).
+    RedactionLiteral:
+      type: object
+      required:
+        - value
+      properties:
+        case_sensitive:
+          type: boolean
+        value:
+          type: string
+      additionalProperties: false
     RedactionReport:
       type: object
       description: |-
@@ -22556,6 +23004,19 @@ components:
           description: Maximum number of files in archive (10,000)
           default: 10000
           minimum: 0
+        max_html_elements:
+          type: integer
+          description: |-
+            Maximum approximate count of markup tags in HTML input (1,000,000).
+
+            A linear pre-scan counts every `<` followed by a letter, `!`, `?` or `/` (tag-shaped text
+            in scripts too) before any parse. HTML documents over it fail with a security error. EPUB
+            spine members are charged to one total as each is read, navigation and empty ones
+            included, and fail the same way. An EML or MSG HTML body over it is never parsed: its text
+            comes from tag stripping (with a warning) or the plain-text body. PST bodies use the
+            default. Conversion memory grows with the element count (about 0.9 KB each).
+          default: 1000000
+          minimum: 0
         max_iterations:
           type: integer
           description: |-
@@ -23218,6 +23679,18 @@ components:
           format: int32
           description: Number of words
           minimum: 0
+    TextRedactionCapabilities:
+      type: object
+      required:
+        - available
+      properties:
+        available:
+          type: boolean
+    TextRedactionStrategy:
+      type: string
+      enum:
+        - mask
+        - drop
     TimeoutErrorBody:
       type: object
       description: Error body of a request-timeout response.

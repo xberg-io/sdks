@@ -935,11 +935,12 @@ wheels = [
 
 [[package]]
 name = "xberg-io-sdk"
-version = "0.13.0"
+version = "0.14.0"
 source = { editable = "packages/python" }
 dependencies = [
     { name = "attrs" },
     { name = "httpx" },
+    { name = "httpx2" },
     { name = "python-dateutil" },
     { name = "typing-extensions" },
 ]
@@ -948,6 +949,7 @@ dependencies = [
 requires-dist = [
     { name = "attrs", specifier = ">=26.1.0" },
     { name = "httpx", specifier = ">=0.28.1" },
+    { name = "httpx2", specifier = ">=2.16.2" },
     { name = "python-dateutil", specifier = ">=2.9.0.post0" },
     { name = "typing-extensions", specifier = ">=4.16.0" },
 ]
