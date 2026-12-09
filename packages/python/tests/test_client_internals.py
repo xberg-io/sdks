@@ -290,12 +290,21 @@ async def test_audit_async_forwards_action_limit_offset(base_url: str, api_key: 
     assert dict(route.calls.last.request.url.params) == {"action": "job.created"}
 
 
-# -- wait_for_jobs (sequential sync path) -----------------------------------------
+# -- wait_for_jobs (paced fallback for older servers) -----------------------------------------
 
 
 @respx.mock
-def test_wait_for_jobs_sync_runs_sequentially(base_url: str, api_key: str) -> None:
+def test_wait_for_jobs_sync_paces_fallback_on_canonical_method_error(
+    base_url: str, api_key: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from xberg_io_sdk import client as client_module
+
+    sleeps: list[float] = []
+    monkeypatch.setattr(client_module.time, "sleep", sleeps.append)
     job_ids = ["aaaaaaaa-0000-0000-0000-aaaaaaaaaaaa", "bbbbbbbb-0000-0000-0000-bbbbbbbbbbbb"]
+    status = respx.post(f"{base_url}/v1/jobs/status").mock(
+        return_value=httpx.Response(405, json={"error": {"code": "method_not_allowed"}})
+    )
     for jid in job_ids:
         respx.get(f"{base_url}/v1/jobs/{jid}").mock(
             return_value=httpx.Response(200, json=make_job_payload(job_id=jid, status="completed")),
@@ -306,3 +315,5 @@ def test_wait_for_jobs_sync_runs_sequentially(base_url: str, api_key: str) -> No
 
     assert [str(j.id) for j in jobs] == job_ids
     assert all(j.status == "completed" for j in jobs)
+    assert status.call_count == 1
+    assert sleeps == [pytest.approx(0.2)]

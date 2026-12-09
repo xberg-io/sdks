@@ -1,5 +1,5 @@
 import { HttpResponse, http } from "msw";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { XbergClient } from "../src/client.js";
 import { NotFoundError, TimeoutError } from "../src/errors.js";
 import type { Job, JobResult } from "../src/types.js";
@@ -78,6 +78,23 @@ describe("cancelJob", () => {
     expect(result).toBeUndefined();
     expect(receivedMethod).toBe("DELETE");
     expect(receivedPath).toBe("/v1/jobs/job-1");
+  });
+
+  it("retries a throttled delete after the server delay", async () => {
+    let calls = 0;
+    const delays: number[] = [];
+    server.use(
+      http.delete(url("/v1/jobs/job-1"), () => {
+        calls += 1;
+        return calls === 1
+          ? HttpResponse.json({}, { status: 429, headers: { "Retry-After": "1" } })
+          : new HttpResponse(null, { status: 204 });
+      }),
+    );
+    await makeClient(delays).cancelJob("job-1");
+    expect(calls).toBe(2);
+    expect(delays).toHaveLength(1);
+    expect(delays[0]).toBeGreaterThanOrEqual(1_000);
   });
 
   it("URL-encodes the job ID path segment", async () => {
@@ -275,18 +292,154 @@ describe("waitForJob", () => {
     expect(recorded).toEqual([10, 10, 10]);
   });
 
-  it("waitForJobs resolves all jobs in parallel", async () => {
-    const completedFor = new Set<string>();
+  it("deduplicates jobs, polls only pending IDs, and preserves result order", async () => {
+    const first = "aaaaaaaa-1111-1111-1111-aaaaaaaaaaaa";
+    const second = "bbbbbbbb-2222-2222-2222-bbbbbbbbbbbb";
+    const batches: string[][] = [];
+    const detailIds: string[] = [];
     server.use(
+      http.post(url("/v1/jobs/status"), async ({ request }) => {
+        const { job_ids: ids } = (await request.json()) as { job_ids: string[] };
+        batches.push(ids);
+        return HttpResponse.json({
+          jobs: ids.map((id) => ({
+            id,
+            status: id === second && batches.length === 1 ? "processing" : "completed",
+          })),
+        });
+      }),
       http.get(url("/v1/jobs/:id"), ({ params }) => {
         const id = String(params["id"]);
-        completedFor.add(id);
-        return HttpResponse.json(makeJob({ id, status: "completed" }), { status: 200 });
+        detailIds.push(id);
+        return HttpResponse.json(makeJob({ id, status: "completed" }));
       }),
     );
-    const client = makeClient();
-    const results = await client.waitForJobs(["a", "b", "c"]);
-    expect(results.map((r) => r.id).sort()).toEqual(["a", "b", "c"]);
-    expect([...completedFor].sort()).toEqual(["a", "b", "c"]);
+
+    const results = await makeClient().waitForJobs([first, second, first]);
+
+    expect(results.map((result) => result.id)).toEqual([first, second, first]);
+    expect(batches).toEqual([[first, second], [second]]);
+    expect(detailIds).toEqual([first, second]);
+  });
+
+  it.each([40_000, 100_000])("respects a 65-second Retry-After with a %i ms deadline", async (timeoutMs) => {
+    const id = "aaaaaaaa-1111-1111-1111-aaaaaaaaaaaa";
+    let now = 0;
+    let requests = 0;
+    const delays: number[] = [];
+    const clock = vi.spyOn(Date, "now").mockImplementation(() => now);
+    const jitter = vi.spyOn(Math, "random").mockReturnValue(0.1);
+    try {
+      server.use(
+        http.post(url("/v1/jobs/status"), () => {
+          requests += 1;
+          return requests === 1
+            ? HttpResponse.json({}, { status: 429, headers: { "Retry-After": "65" } })
+            : HttpResponse.json({ jobs: [{ id, status: "completed" }] });
+        }),
+        http.get(url(`/v1/jobs/${id}`), () => HttpResponse.json(makeJob({ id, status: "completed" }))),
+      );
+      const client = new XbergClient({
+        apiKey: "k",
+        baseUrl: TEST_BASE_URL,
+        sleep: async (delay) => {
+          delays.push(delay);
+          now += delay;
+        },
+      });
+      if (timeoutMs < 65_000) {
+        await expect(client.waitForJobs([id], { timeoutMs })).rejects.toBeInstanceOf(TimeoutError);
+      } else {
+        expect((await client.waitForJobs([id], { timeoutMs }))[0]?.id).toBe(id);
+      }
+      expect(delays).toEqual([Math.min(timeoutMs, 65_010)]);
+      expect(requests).toBe(timeoutMs < 65_000 ? 1 : 2);
+    } finally {
+      jitter.mockRestore();
+      clock.mockRestore();
+    }
+  });
+
+  it("uses paced single reads only on the canonical method refusal", async () => {
+    const ids = ["aaaaaaaa-1111-1111-1111-aaaaaaaaaaaa", "bbbbbbbb-2222-2222-2222-bbbbbbbbbbbb"];
+    const sleeps: number[] = [];
+    const calls: string[] = [];
+    server.use(
+      http.post(url("/v1/jobs/status"), () => {
+        calls.push("batch");
+        return HttpResponse.json({ error: { code: "method_not_allowed" } }, { status: 405 });
+      }),
+      http.get(url("/v1/jobs/:id"), ({ params }) => {
+        const id = String(params["id"]);
+        calls.push(id);
+        return HttpResponse.json(makeJob({ id, status: "completed" }));
+      }),
+    );
+    expect((await makeClient(sleeps).waitForJobs(ids)).map((job) => job.id)).toEqual(ids);
+    expect(calls).toEqual(["batch", ...ids]);
+    expect(sleeps).toEqual([200]);
+  });
+
+  it("surfaces authentication failure without probing individual jobs", async () => {
+    server.use(
+      http.post(url("/v1/jobs/status"), () => HttpResponse.json({ error: { code: "unauthorized" } }, { status: 401 })),
+    );
+    await expect(makeClient().waitForJobs(["aaaaaaaa-1111-1111-1111-aaaaaaaaaaaa"])).rejects.toMatchObject({
+      status: 401,
+      code: "unauthorized",
+    });
+  });
+
+  it("chunks an active set into 100 IDs and treats a null entry as not found", async () => {
+    const ids = Array.from(
+      { length: 101 },
+      (_, index) => `aaaaaaaa-1111-1111-1111-${index.toString().padStart(12, "0")}`,
+    );
+    const batches: string[][] = [];
+    server.use(
+      http.post(url("/v1/jobs/status"), async ({ request }) => {
+        const { job_ids: batch } = (await request.json()) as { job_ids: string[] };
+        batches.push(batch);
+        return HttpResponse.json({
+          jobs: batch.map((id) => ({ id, status: batches.length === 1 ? "processing" : null })),
+        });
+      }),
+    );
+    await expect(makeClient().waitForJobs(ids)).rejects.toMatchObject({
+      constructor: NotFoundError,
+      code: "job_not_found",
+    });
+    expect(batches).toEqual([ids.slice(0, 100), ids.slice(100)]);
+  });
+
+  it("does not start another request after cancellation during a retry cooldown", async () => {
+    const controller = new AbortController();
+    const reason = new Error("cancel wait");
+    let requests = 0;
+    server.use(
+      http.post(url("/v1/jobs/status"), () => {
+        requests += 1;
+        return HttpResponse.json({}, { status: 429, headers: { "Retry-After": "65" } });
+      }),
+    );
+    const client = new XbergClient({
+      baseUrl: TEST_BASE_URL,
+      sleep: async () => {
+        controller.abort(reason);
+      },
+    });
+    await expect(
+      client.waitForJobs(["aaaaaaaa-1111-1111-1111-aaaaaaaaaaaa"], {
+        signal: controller.signal,
+      }),
+    ).rejects.toBe(reason);
+    expect(requests).toBe(1);
+  });
+
+  it("does not replay a direct extraction after the response is lost", async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockRejectedValue(new Error("response lost after send"));
+    const client = new XbergClient({ baseUrl: TEST_BASE_URL, retries: 2, fetch: fetchImpl });
+    await expect(client.extract({ file: new Uint8Array([1]) })).rejects.toThrow("Network error");
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 });

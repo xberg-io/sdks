@@ -17,9 +17,14 @@ describe("Pro job project selection", () => {
   it("keeps reads, results, cancellation and polling in the explicitly selected project", async () => {
     const calls: string[] = [];
     server.use(
-      http.all(`${TEST_BASE_URL}/v1/jobs*`, ({ request }) => {
+      http.all(`${TEST_BASE_URL}/v1/jobs*`, async ({ request }) => {
         const url = new URL(request.url);
         calls.push(`${request.method} ${url.pathname}`);
+        if (url.pathname === "/v1/jobs/status") {
+          expect(await request.json()).toEqual({ job_ids: [jobId], project_id: projectId });
+          expect(url.search).toBe("");
+          return HttpResponse.json({ jobs: [{ id: jobId, status: "completed" }] });
+        }
         if (url.searchParams.get("project_id") !== projectId) {
           return HttpResponse.json({ error: { code: "job_not_found" } }, { status: 404 });
         }
@@ -37,7 +42,7 @@ describe("Pro job project selection", () => {
     await client.cancelJob(jobId, scope);
     expect((await client.waitForJob(jobId, scope)).id).toBe(jobId);
     expect((await client.waitForJobs([jobId], scope))[0]?.id).toBe(jobId);
-    expect(calls).toHaveLength(6);
+    expect(calls).toHaveLength(7);
   });
 
   it("applies one project selection to both submission and extractAndWait polling", async () => {
@@ -54,7 +59,11 @@ describe("Pro job project selection", () => {
         return HttpResponse.json(job);
       }),
     );
-    const client = new XbergClient({ baseUrl: TEST_BASE_URL, target: "pro", headers: { "x-project-id": "other" } });
+    const client = new XbergClient({
+      baseUrl: TEST_BASE_URL,
+      target: "pro",
+      headers: { "x-project-id": "other" },
+    });
     expect((await client.extractAndWait({ ...scope, file: new Uint8Array([1]) })).id).toBe(jobId);
     expect(calls).toEqual(["extract", "poll"]);
   });

@@ -21,8 +21,6 @@
 import createOpenApiClient, { type Client } from "openapi-fetch";
 import type { paths } from "./_generated/api.js";
 import {
-  DEFAULT_BACKOFF_FACTOR,
-  DEFAULT_RETRY_BACKOFF_CAP_MS,
   EventStreamDecoder,
   encodePathSegment,
   buildQueryString,
@@ -35,7 +33,7 @@ import {
   toBlob,
 } from "./_internal.js";
 import type { BackoffStrategy, FileLike, QueryParams, Target } from "./_internal.js";
-import { TimeoutError, ValidationError, XbergError, raiseForStatus } from "./errors.js";
+import { NotFoundError, TimeoutError, ValidationError, XbergError, raiseForStatus } from "./errors.js";
 import type {
   AuthConfigResponse,
   BackendAcceptInvitationRequest,
@@ -246,6 +244,11 @@ const ENRICH_PATH = "/v1/enrich";
 const EXTRACTIONS_PATH = "/v1/extractions";
 const DOCUMENTS_PATH = "/v1/documents";
 const JOBS_PATH = "/v1/jobs";
+const JOB_STATUS_PATH = `${JOBS_PATH}/status`;
+const MAX_JOB_STATUS_IDS = 100;
+const LEGACY_POLL_SPACING_MS = 200;
+const MAX_JOB_RETRY_JITTER_MS = 100;
+const TERMINAL_STATUSES: ReadonlySet<string> = new Set(TERMINAL_JOB_STATUSES);
 const CRAWL_JOBS_PATH = "/v1/crawl-jobs";
 const WEBHOOKS_PATH = "/v1/webhooks";
 const ROOMS_PATH = "/v1/rooms";
@@ -359,6 +362,8 @@ export interface WaitOptions extends JobScopeParams {
   pollIntervalMs?: number;
   /** `exponential` doubles the interval each cycle (capped). Default exponential. */
   backoff?: BackoffStrategy;
+  /** Cancels the wait and any request it is making. */
+  signal?: AbortSignal;
 }
 
 export interface ExtractAndWaitParams extends ExtractParams, WaitOptions {}
@@ -1257,11 +1262,7 @@ export class XbergClient {
 
   /** Fetch a tagged extraction or crawl job record (`GET /v1/jobs/{id}`). */
   public async getJob(jobId: string, scope: JobScopeParams = {}): Promise<GetJobResponse> {
-    return parseJobResponse(
-      await this.requestJson<unknown>("GET", `${JOBS_PATH}/${encodePathSegment(jobId)}`, {
-        params: await this.jobScope(scope),
-      }),
-    );
+    return this.readJob(jobId, await this.jobScope(scope));
   }
 
   /**
@@ -1292,6 +1293,7 @@ export class XbergClient {
   public async cancelJob(jobId: string, scope: JobScopeParams = {}): Promise<void> {
     await this.requestJson("DELETE", `${JOBS_PATH}/${encodePathSegment(jobId)}`, {
       params: await this.jobScope(scope),
+      wait: { deadline: Date.now() + this.timeoutMs },
     });
   }
 
@@ -1316,37 +1318,50 @@ export class XbergClient {
     const timeoutMs = options.timeoutMs ?? DEFAULT_WAIT_TIMEOUT_MS;
     const initialInterval = options.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS;
     const backoff = options.backoff ?? "exponential";
-    const start = Date.now();
+    const wait = this.jobWait(timeoutMs, options.signal);
+    const params = await this.jobScope(options);
     let interval = initialInterval;
 
     for (;;) {
-      const job = await this.getJob(jobId, options);
-      if (job.job_type !== "extraction") {
-        throw new ValidationError("expected extraction job, received crawl job", { status: 200, body: job });
-      }
-      if (TERMINAL_JOB_STATUSES.includes(job.status)) {
-        if (SUCCESS_JOB_STATUSES.includes(job.status)) {
-          return job;
-        }
-        throw new XbergError(`Job ${jobId} ended with status ${job.status}`, { status: 200, body: job });
-      }
+      const job = extractionJob(await this.readJob(jobId, params, wait));
+      if (TERMINAL_JOB_STATUSES.includes(job.status)) return successfulJob(job);
 
-      const elapsed = Date.now() - start;
-      const remaining = timeoutMs - elapsed;
-      if (remaining <= 0) {
-        throw new TimeoutError(`Timed out waiting for job ${jobId} after ${timeoutMs}ms`, { status: 408, body: job });
-      }
-      const delay = Math.min(interval, remaining);
-      await this.sleep(delay);
-      if (backoff === "exponential") {
-        interval = Math.min(interval * DEFAULT_BACKOFF_FACTOR, DEFAULT_RETRY_BACKOFF_CAP_MS);
-      }
+      await this.sleepForJobWait(wait, interval);
+      if (backoff === "exponential") interval = nextBackoffInterval(interval, backoff);
     }
   }
 
-  /** Wait for many jobs in parallel. */
+  /** Wait for many jobs, checking at most 100 outstanding IDs per status request. */
   public async waitForJobs(jobIds: readonly string[], options: WaitOptions = {}): Promise<Job[]> {
-    return await Promise.all(jobIds.map((id) => this.waitForJob(id, options)));
+    if (jobIds.length === 0) return [];
+    const wait = this.jobWait(options.timeoutMs ?? DEFAULT_WAIT_TIMEOUT_MS, options.signal);
+    const params = await this.jobScope(options);
+    const ids = jobIds.map((id) => canonicalJobId(id));
+    const pending = new Set(ids);
+    const results = new Map<string, Job>();
+    const backoff = options.backoff ?? "exponential";
+    let interval = options.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS;
+    let legacy = false;
+    while (pending.size > 0) {
+      if (!legacy) {
+        try {
+          await this.pollJobBatches(pending, results, options.projectId, params, wait);
+        } catch (error) {
+          if (!(error instanceof UnsupportedJobStatusRoute)) throw error;
+          legacy = true;
+        }
+      }
+      if (legacy) await this.pollLegacyJobs(pending, results, params, wait);
+      if (pending.size > 0) {
+        await this.sleepForJobWait(wait, legacy ? Math.max(interval, LEGACY_POLL_SPACING_MS) : interval);
+        interval = nextBackoffInterval(interval, backoff);
+      }
+    }
+    return ids.map((id) => {
+      const job = results.get(id);
+      if (job === undefined) throw new Error(`Missing wait result for job ${id}`);
+      return job;
+    });
   }
 
   /** Convenience: extract one file and await its result. */
@@ -1365,6 +1380,7 @@ export class XbergClient {
       ...(params.timeoutMs !== undefined ? { timeoutMs: params.timeoutMs } : {}),
       ...(params.pollIntervalMs !== undefined ? { pollIntervalMs: params.pollIntervalMs } : {}),
       ...(params.backoff !== undefined ? { backoff: params.backoff } : {}),
+      ...(params.signal !== undefined ? { signal: params.signal } : {}),
     };
     return this.waitForJob(job.id, waitOptions);
   }
@@ -2528,6 +2544,79 @@ export class XbergClient {
 
   // -- Internals ---------------------------------------------------------
 
+  private jobWait(timeoutMs: number, signal?: AbortSignal): JobWait {
+    return { deadline: Date.now() + timeoutMs, ...(signal === undefined ? {} : { signal }) };
+  }
+
+  private async sleepForJobWait(wait: JobWait, delay: number): Promise<void> {
+    const remaining = remainingJobWait(wait);
+    await sleepWithSignal(this.sleep, Math.min(delay, remaining), wait.signal);
+    remainingJobWait(wait);
+  }
+
+  private async readJob(jobId: string, params: QueryParams, wait?: JobWait): Promise<GetJobResponse> {
+    return parseJobResponse(
+      await this.requestJson<unknown>("GET", `${JOBS_PATH}/${encodePathSegment(jobId)}`, {
+        params,
+        ...(wait === undefined ? {} : { wait }),
+      }),
+    );
+  }
+
+  private async pollJobBatches(
+    pending: Set<string>,
+    results: Map<string, Job>,
+    projectId: string | undefined,
+    params: QueryParams,
+    wait: JobWait,
+  ): Promise<void> {
+    const ids = [...pending];
+    for (let offset = 0; offset < ids.length; offset += MAX_JOB_STATUS_IDS) {
+      const batch = ids.slice(offset, offset + MAX_JOB_STATUS_IDS);
+      let body: unknown;
+      try {
+        body = await this.requestJson("POST", JOB_STATUS_PATH, {
+          json: { job_ids: batch, ...(projectId === undefined ? {} : { project_id: projectId }) },
+          wait,
+        });
+      } catch (error) {
+        if (isUnsupportedJobStatusRoute(error)) throw new UnsupportedJobStatusRoute();
+        throw error;
+      }
+      for (const id of terminalJobIds(batch, body)) {
+        await this.recordTerminalJob(id, pending, results, params, wait);
+      }
+    }
+  }
+
+  private async pollLegacyJobs(
+    pending: Set<string>,
+    results: Map<string, Job>,
+    params: QueryParams,
+    wait: JobWait,
+  ): Promise<void> {
+    let first = true;
+    for (const id of pending) {
+      if (!first) await this.sleepForJobWait(wait, LEGACY_POLL_SPACING_MS);
+      first = false;
+      await this.recordTerminalJob(id, pending, results, params, wait);
+    }
+  }
+
+  private async recordTerminalJob(
+    id: string,
+    pending: Set<string>,
+    results: Map<string, Job>,
+    params: QueryParams,
+    wait: JobWait,
+  ): Promise<void> {
+    const job = extractionJob(await this.readJob(id, params, wait));
+    if (TERMINAL_JOB_STATUSES.includes(job.status)) {
+      results.set(id, successfulJob(job));
+      pending.delete(id);
+    }
+  }
+
   private async jobScope(scope: JobScopeParams): Promise<QueryParams> {
     if (scope.projectId !== undefined) await this.requireTier("pro", "projectId");
     return { project_id: scope.projectId };
@@ -2765,10 +2854,13 @@ export class XbergClient {
       headers["Content-Type"] = "application/json";
       body = JSON.stringify(init.json);
     }
+    const timeoutMs = init.wait === undefined ? this.timeoutMs : Math.min(this.timeoutMs, remainingJobWait(init.wait));
+    const timeoutSignal = AbortSignal.timeout(Math.ceil(timeoutMs));
+    const signal = init.wait?.signal === undefined ? timeoutSignal : AbortSignal.any([timeoutSignal, init.wait.signal]);
     const requestInit: RequestInit = {
       method,
       headers,
-      signal: AbortSignal.timeout(this.timeoutMs),
+      signal,
       ...(init.controlPlane ? ({ credentials: "omit", redirect: "manual" } as const) : {}),
       ...(init.anonymous ? ({ credentials: "omit" } as const) : {}),
     };
@@ -2793,6 +2885,26 @@ export class XbergClient {
     return !conditional && IDEMPOTENT_METHODS.has(method.toUpperCase());
   }
 
+  private shouldRetryResponse(
+    method: string,
+    path: string,
+    status: number,
+    conditional: boolean,
+    attempt: number,
+    wait: JobWait | undefined,
+  ): boolean {
+    if (wait !== undefined && status === 429) return true;
+    const retryMethod = path === JOB_STATUS_PATH ? "GET" : method;
+    return attempt < this.retries && this.shouldRetryStatus(retryMethod, status, conditional);
+  }
+
+  private async sleepBeforeRetry(interval: number, wait: JobWait | undefined, response?: Response): Promise<void> {
+    const retryAfter = response === undefined ? undefined : parseRetryAfterHeader(response.headers.get("retry-after"));
+    const delay = retryAfter === undefined ? interval : retryAfter * 1000;
+    if (wait === undefined) await this.sleep(delay);
+    else await this.sleepForJobWait(wait, delay + Math.random() * MAX_JOB_RETRY_JITTER_MS);
+  }
+
   private async requestWithRetry(method: string, path: string, init: RequestParts = {}): Promise<Response> {
     if (init.controlPlane && (this.target ?? this.probedTier) === "pro") {
       throw new XbergError("Enterprise backend methods are not available on the 'pro' tier", { status: 0, body: null });
@@ -2809,9 +2921,10 @@ export class XbergClient {
       try {
         response = await this.fetchImpl(url, requestInit);
       } catch (cause) {
-        if (attempt < this.retries) {
+        remainingJobWait(init.wait);
+        if (attempt < this.retries && !isUncertainSubmission(method, path)) {
           attempt += 1;
-          await this.sleep(interval);
+          await this.sleepBeforeRetry(interval, init.wait);
           interval = nextBackoffInterval(interval, this.retryBackoff);
           continue;
         }
@@ -2824,15 +2937,15 @@ export class XbergClient {
         throw new XbergError(`Network error contacting ${url}`, { status: 0, body: null, cause });
       }
 
+      remainingJobWait(init.wait);
       if (response.ok || (init.acceptRedirect && response.status === 303)) {
         return response;
       }
 
-      if (this.shouldRetryStatus(method, response.status, conditional) && attempt < this.retries) {
+      if (this.shouldRetryResponse(method, path, response.status, conditional, attempt, init.wait)) {
         attempt += 1;
-        const retryAfter = parseRetryAfterHeader(response.headers.get("retry-after"));
-        const wait = retryAfter !== undefined ? retryAfter * 1000 : interval;
-        await this.sleep(wait);
+        await response.body?.cancel();
+        await this.sleepBeforeRetry(interval, init.wait, response);
         interval = nextBackoffInterval(interval, this.retryBackoff);
         continue;
       }
@@ -2856,6 +2969,112 @@ interface RequestParts {
   json?: unknown;
   headers?: Record<string, string>;
   params?: QueryParams;
+  wait?: JobWait;
+}
+
+interface JobWait {
+  deadline: number;
+  signal?: AbortSignal;
+}
+
+class UnsupportedJobStatusRoute extends Error {}
+
+function isUnsupportedJobStatusRoute(error: unknown): boolean {
+  return (
+    error instanceof XbergError &&
+    ((error.status === 405 && error.code === "method_not_allowed") ||
+      (error.status === 404 && error.code === "not_found" && error.message === "Not Found"))
+  );
+}
+
+function remainingJobWait(wait: JobWait): number;
+function remainingJobWait(wait: JobWait | undefined): number | undefined;
+function remainingJobWait(wait: JobWait | undefined): number | undefined {
+  if (wait === undefined) return undefined;
+  wait.signal?.throwIfAborted();
+  const remaining = wait.deadline - Date.now();
+  if (remaining <= 0)
+    throw new TimeoutError("Timed out waiting for job to reach terminal status", {
+      status: 408,
+      body: null,
+    });
+  return remaining;
+}
+
+async function sleepWithSignal(
+  sleep: (ms: number) => Promise<void>,
+  delay: number,
+  signal?: AbortSignal,
+): Promise<void> {
+  if (signal === undefined) return sleep(delay);
+  signal.throwIfAborted();
+  let onAbort: (() => void) | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      new Promise<never>((_, reject) => {
+        onAbort = () => reject(signal.reason);
+        signal.addEventListener("abort", onAbort, { once: true });
+      }),
+      sleep === defaultSleep
+        ? new Promise<void>((resolve) => {
+            timer = setTimeout(resolve, delay);
+          })
+        : sleep(delay),
+    ]);
+  } finally {
+    clearTimeout(timer);
+    if (onAbort !== undefined) signal.removeEventListener("abort", onAbort);
+  }
+}
+
+function terminalJobIds(ids: readonly string[], body: unknown): string[] {
+  const jobs = (body as { jobs?: unknown } | null)?.jobs;
+  if (!Array.isArray(jobs) || jobs.length !== ids.length) {
+    throw new ValidationError("Unexpected batch job status response", { status: 200, body });
+  }
+  return ids.filter((id, index) => {
+    const row: unknown = jobs[index];
+    if (
+      typeof row !== "object" ||
+      row === null ||
+      !("id" in row) ||
+      row.id !== id ||
+      !("status" in row) ||
+      (typeof row.status !== "string" && row.status !== null)
+    ) {
+      throw new ValidationError("Unexpected batch job status entry", { status: 200, body });
+    }
+    if (row.status === null)
+      throw new NotFoundError(`Job not found: ${id}`, { status: 404, code: "job_not_found", body: null });
+    return TERMINAL_STATUSES.has(row.status);
+  });
+}
+
+function canonicalJobId(id: string): string {
+  const hex = id.replace(/-/g, "");
+  return /^[a-f0-9]{32}$/i.test(hex)
+    ? hex.toLowerCase().replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5")
+    : id;
+}
+
+function extractionJob(job: GetJobResponse): Job {
+  if (job.job_type !== "extraction") {
+    throw new ValidationError("expected extraction job, received crawl job", {
+      status: 200,
+      body: job,
+    });
+  }
+  return job;
+}
+
+function successfulJob(job: Job): Job {
+  if (SUCCESS_JOB_STATUSES.includes(job.status)) return job;
+  throw new XbergError(`Job ${job.id} ended with status ${job.status}`, { status: 200, body: job });
+}
+
+function isUncertainSubmission(method: string, path: string): boolean {
+  return method === "POST" && (path === "/v1/extract" || path === "/v1/extract/registered");
 }
 
 /**

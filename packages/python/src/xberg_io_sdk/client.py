@@ -28,6 +28,7 @@ import asyncio
 import json
 import mimetypes
 import re
+import secrets
 import threading
 import time
 from collections.abc import Mapping
@@ -209,8 +210,8 @@ from xberg_io_sdk._generated_pro.models.pro_integration_list_response import (
     ProIntegrationListResponse as ListIntegrationsResponse,
 )
 from xberg_io_sdk._generated_pro.models.project_response import ProjectResponse
+from xberg_io_sdk.errors import NotFoundError, ValidationError, XbergError, parse_retry_after, raise_for_status
 from xberg_io_sdk.errors import TimeoutError as ClientTimeoutError
-from xberg_io_sdk.errors import ValidationError, XbergError, parse_retry_after, raise_for_status
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Iterable, Iterator, Sequence
@@ -332,6 +333,10 @@ _TUNING_PROFILES_PATH = "/v1/tuning-profiles"
 _ENRICH_PATH = "/v1/enrich"
 _EXTRACTIONS_PATH = "/v1/extractions"
 # ~keep Both extraction submissions take the Pro project selector as `X-Project-ID`, not a query parameter.
+_BATCH_JOB_STATUS_PATH = "/v1/jobs/status"
+_MAX_JOB_STATUS_IDS = 100
+_LEGACY_POLL_SPACING = 0.2
+_MAX_JOB_RETRY_JITTER_MS = 100
 _EXTRACT_PATHS = frozenset({"/v1/extract", "/v1/extract/keyed", "/v1/extract/registered"})
 _ROOMS_PATH = "/v1/rooms"
 _PUBLIC_ROOMS_PATH = "/public/rooms"
@@ -865,6 +870,92 @@ def _next_interval(current: float, backoff: BackoffStrategy) -> float:
     return min(current * _BACKOFF_FACTOR, _MAX_BACKOFF_INTERVAL)
 
 
+def _canonical_job_id(job_id: str) -> str:
+    try:
+        return str(UUID(job_id))
+    except ValueError:
+        return job_id
+
+
+def _unsupported_job_status_route(error: XbergError) -> bool:
+    return (error.status == 405 and error.code == "method_not_allowed") or (
+        error.status == 404 and error.code == "not_found" and error.message == "Not Found"
+    )
+
+
+def _terminal_job_ids(ids: list[str], payload: Any) -> list[str]:
+    rows = payload.get("jobs") if isinstance(payload, dict) else None
+    if not isinstance(rows, list) or len(rows) != len(ids):
+        raise ValidationError("unexpected batch job status response", status_code=200, payload=payload)
+
+    terminal = []
+    for job_id, row in zip(ids, rows, strict=True):
+        if not isinstance(row, dict) or row.get("id") != job_id or "status" not in row:
+            raise ValidationError("unexpected batch job status entry", status_code=200, payload=payload)
+        status = row["status"]
+        if status is None:
+            raise NotFoundError(f"Job not found: {job_id}", status_code=404, code="job_not_found")
+        if not isinstance(status, str):
+            raise ValidationError("unexpected batch job status entry", status_code=200, payload=payload)
+        if status in _TERMINAL_STATUSES:
+            terminal.append(job_id)
+    return terminal
+
+
+def _remaining_job_wait(deadline: float) -> float:
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise ClientTimeoutError("job did not reach a terminal status within the wait timeout", status_code=None)
+    return remaining
+
+
+def _job_wait_delay(delay: float, deadline: float | None) -> float:
+    if deadline is None:
+        return delay
+    return min(delay, _remaining_job_wait(deadline))
+
+
+def _job_retry_delay(response: httpx.Response, interval: float, deadline: float | None) -> float:
+    retry_after = parse_retry_after(response.headers.get("Retry-After"))
+    delay = retry_after if retry_after is not None else interval
+    if deadline is not None:
+        delay += secrets.randbelow(_MAX_JOB_RETRY_JITTER_MS) / 1000
+    return _job_wait_delay(delay, deadline)
+
+
+def _uncertain_submission(method: str, path: str) -> bool:
+    return method == "POST" and path in {"/v1/extract", "/v1/extract/registered"}
+
+
+@dataclass
+class _BulkJobWait:
+    ids: list[str]
+    pending: dict[str, None]
+    deadline: float
+    completed: dict[str, ExtractionJobResponse] = field(default_factory=dict)
+    legacy: bool = False
+
+    @classmethod
+    def start(cls, job_ids: Iterable[str], timeout: float) -> Self:
+        ids = [_canonical_job_id(job_id) for job_id in job_ids]
+        return cls(ids, dict.fromkeys(ids), time.monotonic() + timeout)
+
+    def batches(self) -> Iterable[list[str]]:
+        ids = list(self.pending)
+        for offset in range(0, len(ids), _MAX_JOB_STATUS_IDS):
+            yield ids[offset : offset + _MAX_JOB_STATUS_IDS]
+
+    def record(self, job_id: str, result: GetJobResponse) -> None:
+        job = _extraction_job(result)
+        if job.status in _TERMINAL_STATUSES:
+            _raise_if_failed(job)
+            self.completed[job_id] = job
+            del self.pending[job_id]
+
+    def results(self) -> list[ExtractionJobResponse]:
+        return [self.completed[job_id] for job_id in self.ids]
+
+
 def _resolve_base_url(base_url: str | None, target: Target | None) -> str:
     """Resolve the deployer's base URL; neither self-hosted product has a default."""
     resolved = base_url.rstrip("/") if base_url is not None else ""
@@ -994,6 +1085,21 @@ class _BaseClient:
         if api_key is not None:
             self._headers["Authorization"] = f"Bearer {api_key}"
 
+    def _should_retry_response(
+        self,
+        *,
+        attempt: int,
+        method: str,
+        path: str,
+        status: int,
+        conditional: bool,
+        wait_deadline: float | None,
+    ) -> bool:
+        if wait_deadline is not None and status == 429:
+            return True
+        retry_method = "GET" if path == _BATCH_JOB_STATUS_PATH else method
+        return attempt < self._retries and self._should_retry_status(retry_method, status, conditional=conditional)
+
     def _should_retry_status(self, method: str, status: int, *, conditional: bool = False) -> bool:
         """Whether a response with ``status`` to a ``method`` request is replayed.
 
@@ -1116,6 +1222,7 @@ class XbergClient(_BaseClient):
         token: str | None = None,
         project_id: str | None = None,
         extra_headers: Mapping[str, str] | None = None,
+        wait_deadline: float | None = None,
     ) -> httpx.Response:
         """Issue one HTTP request with the configured retry engine, returning the raw response."""
         attempt = 0
@@ -1138,6 +1245,7 @@ class XbergClient(_BaseClient):
         if files and self._retries > 0:
             _reject_unretryable_files(files)
         while True:
+            timeout = self._timeout if wait_deadline is None else min(self._timeout, _remaining_job_wait(wait_deadline))
             try:
                 request = self._http.build_request(
                     method,
@@ -1148,25 +1256,32 @@ class XbergClient(_BaseClient):
                     content=content,
                     headers=headers,
                     params=params,
+                    timeout=timeout,
                 )
                 if control_plane or public or token is not None:
                     self._replace_credential(request, control_plane=control_plane, public=public, token=token)
                 response = self._http.send(request, follow_redirects=False)
             except httpx.TransportError as exc:
-                if attempt < self._retries:
+                if attempt < self._retries and not _uncertain_submission(method, path):
                     attempt += 1
-                    time.sleep(interval)
+                    time.sleep(_job_wait_delay(interval, wait_deadline))
                     interval = _next_interval(interval, self._retry_backoff)
                     continue
                 raise XbergError(f"network error contacting {path}", status_code=None) from exc
+            if wait_deadline is not None:
+                _remaining_job_wait(wait_deadline)
             if response.is_success:
                 return response
-            if attempt < self._retries and self._should_retry_status(
-                method, response.status_code, conditional=conditional
+            if self._should_retry_response(
+                attempt=attempt,
+                method=method,
+                path=path,
+                status=response.status_code,
+                conditional=conditional,
+                wait_deadline=wait_deadline,
             ):
                 attempt += 1
-                retry_after = parse_retry_after(response.headers.get("Retry-After"))
-                time.sleep(retry_after if retry_after is not None else interval)
+                time.sleep(_job_retry_delay(response, interval, wait_deadline))
                 interval = _next_interval(interval, self._retry_backoff)
                 continue
             return response
@@ -1185,6 +1300,7 @@ class XbergClient(_BaseClient):
         public: bool = False,
         token: str | None = None,
         extra_headers: Mapping[str, str] | None = None,
+        wait_deadline: float | None = None,
     ) -> Any:
         """Issue a request, raise on non-2xx, and decode the JSON body (``None`` for empty bodies)."""
         response = self._request(
@@ -1199,6 +1315,7 @@ class XbergClient(_BaseClient):
             public=public,
             token=token,
             extra_headers=extra_headers,
+            wait_deadline=wait_deadline,
         )
         raise_for_status(response)
         if response.status_code == 204 or not response.content:
@@ -1370,7 +1487,12 @@ class XbergClient(_BaseClient):
 
     def get_job(self, job_id: str, *, project_id: str | None = None) -> GetJobResponse:
         """Fetch a tagged extraction or crawl job record (``GET /v1/jobs/{id}``)."""
-        return _parse_get_job(self._request_json("GET", f"/v1/jobs/{_q(job_id)}", project_id=project_id))
+        return self._read_job(job_id, project_id)
+
+    def _read_job(self, job_id: str, project_id: str | None, wait_deadline: float | None = None) -> GetJobResponse:
+        return _parse_get_job(
+            self._request_json("GET", f"/v1/jobs/{_q(job_id)}", project_id=project_id, wait_deadline=wait_deadline)
+        )
 
     def get_job_result(self, job_id: str, *, project_id: str | None = None) -> JobResult:
         """Fetch a job's stored result envelope (``GET /v1/jobs/{id}/result``).
@@ -1388,7 +1510,9 @@ class XbergClient(_BaseClient):
 
     def cancel_job(self, job_id: str, *, project_id: str | None = None) -> None:
         """Cancel an extraction job (``DELETE /v1/jobs/{id}``, 204 whether pending or already terminal)."""
-        self._request_json("DELETE", f"/v1/jobs/{_q(job_id)}", project_id=project_id)
+        self._request_json(
+            "DELETE", f"/v1/jobs/{_q(job_id)}", project_id=project_id, wait_deadline=time.monotonic() + self._timeout
+        )
 
     def wait_for_job(
         self,
@@ -1407,7 +1531,7 @@ class XbergClient(_BaseClient):
         deadline = time.monotonic() + timeout
         interval = poll_interval
         while True:
-            job = _extraction_job(self.get_job(job_id, project_id=project_id))
+            job = _extraction_job(self._read_job(job_id, project_id, deadline))
             if job.status in _TERMINAL_STATUSES:
                 _raise_if_failed(job)
                 return job
@@ -1429,13 +1553,43 @@ class XbergClient(_BaseClient):
         backoff: BackoffStrategy = "exponential",
         project_id: str | None = None,
     ) -> list[ExtractionJobResponse]:
-        """Wait for multiple jobs sequentially (sync)."""
-        return [
-            self.wait_for_job(
-                job_id, timeout=timeout, poll_interval=poll_interval, backoff=backoff, project_id=project_id
-            )
-            for job_id in job_ids
-        ]
+        """Wait for many jobs, checking at most 100 outstanding IDs per status request."""
+        wait = _BulkJobWait.start(job_ids, timeout)
+        if wait.pending and project_id is not None:
+            if not project_id.strip():
+                raise ValueError("Pro project ID must not be blank")
+            self._require_tier("pro", "job project selection")
+        interval = poll_interval
+        while wait.pending:
+            if not wait.legacy:
+                self._poll_job_batches(wait, project_id)
+            if wait.legacy:
+                for index, job_id in enumerate(list(wait.pending)):
+                    if index:
+                        time.sleep(_job_wait_delay(_LEGACY_POLL_SPACING, wait.deadline))
+                    wait.record(job_id, self._read_job(job_id, project_id, wait.deadline))
+            if wait.pending:
+                delay = max(interval, _LEGACY_POLL_SPACING) if wait.legacy else interval
+                time.sleep(_job_wait_delay(delay, wait.deadline))
+                interval = _next_interval(interval, backoff)
+        return wait.results()
+
+    def _poll_job_batches(self, wait: _BulkJobWait, project_id: str | None) -> None:
+        for batch in wait.batches():
+            body: dict[str, Any] = {"job_ids": batch}
+            if project_id is not None:
+                body["project_id"] = project_id
+            try:
+                payload = self._request_json(
+                    "POST", _BATCH_JOB_STATUS_PATH, json_body=body, wait_deadline=wait.deadline
+                )
+            except XbergError as error:
+                if not _unsupported_job_status_route(error):
+                    raise
+                wait.legacy = True
+                return
+            for job_id in _terminal_job_ids(batch, payload):
+                wait.record(job_id, self._read_job(job_id, project_id, wait.deadline))
 
     def extract_and_wait(
         self,
@@ -3037,6 +3191,7 @@ class AsyncXbergClient(_BaseClient):
         token: str | None = None,
         project_id: str | None = None,
         extra_headers: Mapping[str, str] | None = None,
+        wait_deadline: float | None = None,
     ) -> httpx.Response:
         """Issue one HTTP request with the configured retry engine, returning the raw response."""
         attempt = 0
@@ -3059,6 +3214,7 @@ class AsyncXbergClient(_BaseClient):
         if files and self._retries > 0:
             _reject_unretryable_files(files)
         while True:
+            timeout = self._timeout if wait_deadline is None else min(self._timeout, _remaining_job_wait(wait_deadline))
             try:
                 request = self._http.build_request(
                     method,
@@ -3069,28 +3225,44 @@ class AsyncXbergClient(_BaseClient):
                     content=content,
                     headers=headers,
                     params=params,
+                    timeout=timeout,
                 )
                 if control_plane or public or token is not None:
                     self._replace_credential(request, control_plane=control_plane, public=public, token=token)
-                response = await self._http.send(request, follow_redirects=False)
+                response = await self._send_job_request(request, wait_deadline)
             except httpx.TransportError as exc:
-                if attempt < self._retries:
+                if attempt < self._retries and not _uncertain_submission(method, path):
                     attempt += 1
-                    await asyncio.sleep(interval)
+                    await asyncio.sleep(_job_wait_delay(interval, wait_deadline))
                     interval = _next_interval(interval, self._retry_backoff)
                     continue
                 raise XbergError(f"network error contacting {path}", status_code=None) from exc
+            if wait_deadline is not None:
+                _remaining_job_wait(wait_deadline)
             if response.is_success:
                 return response
-            if attempt < self._retries and self._should_retry_status(
-                method, response.status_code, conditional=conditional
+            if self._should_retry_response(
+                attempt=attempt,
+                method=method,
+                path=path,
+                status=response.status_code,
+                conditional=conditional,
+                wait_deadline=wait_deadline,
             ):
                 attempt += 1
-                retry_after = parse_retry_after(response.headers.get("Retry-After"))
-                await asyncio.sleep(retry_after if retry_after is not None else interval)
+                await asyncio.sleep(_job_retry_delay(response, interval, wait_deadline))
                 interval = _next_interval(interval, self._retry_backoff)
                 continue
             return response
+
+    async def _send_job_request(self, request: httpx.Request, deadline: float | None) -> httpx.Response:
+        if deadline is None:
+            return await self._http.send(request, follow_redirects=False)
+        try:
+            async with asyncio.timeout(_remaining_job_wait(deadline)):
+                return await self._http.send(request, follow_redirects=False)
+        except TimeoutError:
+            raise ClientTimeoutError("job status request exceeded the wait timeout", status_code=None) from None
 
     async def _request_json(  # noqa: PLR0913 ~keep Mirrors the transport flags `_request` takes.
         self,
@@ -3106,6 +3278,7 @@ class AsyncXbergClient(_BaseClient):
         public: bool = False,
         token: str | None = None,
         extra_headers: Mapping[str, str] | None = None,
+        wait_deadline: float | None = None,
     ) -> Any:
         """Issue a request, raise on non-2xx, and decode the JSON body (``None`` for empty bodies)."""
         response = await self._request(
@@ -3120,6 +3293,7 @@ class AsyncXbergClient(_BaseClient):
             public=public,
             token=token,
             extra_headers=extra_headers,
+            wait_deadline=wait_deadline,
         )
         raise_for_status(response)
         if response.status_code == 204 or not response.content:
@@ -3269,7 +3443,16 @@ class AsyncXbergClient(_BaseClient):
 
     async def get_job(self, job_id: str, *, project_id: str | None = None) -> GetJobResponse:
         """Async equivalent of :meth:`XbergClient.get_job`."""
-        return _parse_get_job(await self._request_json("GET", f"/v1/jobs/{_q(job_id)}", project_id=project_id))
+        return await self._read_job(job_id, project_id)
+
+    async def _read_job(
+        self, job_id: str, project_id: str | None, wait_deadline: float | None = None
+    ) -> GetJobResponse:
+        return _parse_get_job(
+            await self._request_json(
+                "GET", f"/v1/jobs/{_q(job_id)}", project_id=project_id, wait_deadline=wait_deadline
+            )
+        )
 
     async def get_job_result(self, job_id: str, *, project_id: str | None = None) -> JobResult:
         """Async equivalent of :meth:`XbergClient.get_job_result`."""
@@ -3286,7 +3469,9 @@ class AsyncXbergClient(_BaseClient):
 
     async def cancel_job(self, job_id: str, *, project_id: str | None = None) -> None:
         """Async equivalent of :meth:`XbergClient.cancel_job`."""
-        await self._request_json("DELETE", f"/v1/jobs/{_q(job_id)}", project_id=project_id)
+        await self._request_json(
+            "DELETE", f"/v1/jobs/{_q(job_id)}", project_id=project_id, wait_deadline=time.monotonic() + self._timeout
+        )
 
     async def wait_for_job(
         self,
@@ -3301,7 +3486,7 @@ class AsyncXbergClient(_BaseClient):
         deadline = time.monotonic() + timeout
         interval = poll_interval
         while True:
-            job = _extraction_job(await self.get_job(job_id, project_id=project_id))
+            job = _extraction_job(await self._read_job(job_id, project_id, deadline))
             if job.status in _TERMINAL_STATUSES:
                 _raise_if_failed(job)
                 return job
@@ -3323,14 +3508,43 @@ class AsyncXbergClient(_BaseClient):
         backoff: BackoffStrategy = "exponential",
         project_id: str | None = None,
     ) -> list[ExtractionJobResponse]:
-        """Wait for multiple jobs concurrently."""
-        coros = [
-            self.wait_for_job(
-                job_id, timeout=timeout, poll_interval=poll_interval, backoff=backoff, project_id=project_id
-            )
-            for job_id in job_ids
-        ]
-        return list(await asyncio.gather(*coros))
+        """Wait for many jobs, checking at most 100 outstanding IDs per status request."""
+        wait = _BulkJobWait.start(job_ids, timeout)
+        if wait.pending and project_id is not None:
+            if not project_id.strip():
+                raise ValueError("Pro project ID must not be blank")
+            await self._require_tier("pro", "job project selection")
+        interval = poll_interval
+        while wait.pending:
+            if not wait.legacy:
+                await self._poll_job_batches(wait, project_id)
+            if wait.legacy:
+                for index, job_id in enumerate(list(wait.pending)):
+                    if index:
+                        await asyncio.sleep(_job_wait_delay(_LEGACY_POLL_SPACING, wait.deadline))
+                    wait.record(job_id, await self._read_job(job_id, project_id, wait.deadline))
+            if wait.pending:
+                delay = max(interval, _LEGACY_POLL_SPACING) if wait.legacy else interval
+                await asyncio.sleep(_job_wait_delay(delay, wait.deadline))
+                interval = _next_interval(interval, backoff)
+        return wait.results()
+
+    async def _poll_job_batches(self, wait: _BulkJobWait, project_id: str | None) -> None:
+        for batch in wait.batches():
+            body: dict[str, Any] = {"job_ids": batch}
+            if project_id is not None:
+                body["project_id"] = project_id
+            try:
+                payload = await self._request_json(
+                    "POST", _BATCH_JOB_STATUS_PATH, json_body=body, wait_deadline=wait.deadline
+                )
+            except XbergError as error:
+                if not _unsupported_job_status_route(error):
+                    raise
+                wait.legacy = True
+                return
+            for job_id in _terminal_job_ids(batch, payload):
+                wait.record(job_id, await self._read_job(job_id, project_id, wait.deadline))
 
     async def extract_and_wait(
         self,
