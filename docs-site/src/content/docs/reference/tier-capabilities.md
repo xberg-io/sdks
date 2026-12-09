@@ -18,14 +18,27 @@ The control-plane origin defaults to the data-plane origin.
 | Projects, API keys, integrations, project RAG configuration | Yes | Yes | Existing Pro methods use `base_url`; Enterprise uses dedicated backend methods. |
 | Members, invitations, managed webhook subscriptions, analytics | No | Yes | Dedicated Enterprise backend methods use `control_plane_base_url`. |
 | Enrichment, upload staging, page images | Yes | Yes | Data-plane methods use `base_url`. |
-| Document lineage and versions, extraction telemetry | No | Yes | Enterprise data-plane methods use `base_url`. |
-| Data rooms: rooms, items, members, invitations, publication, public room view; project document list | No | Yes | Enterprise data-plane methods use `base_url`. A plan without rooms answers 404 `data_room.disabled` (`DataRoomsDisabledError`). See [Data rooms](/guides/data-rooms/). |
+| Register a document with default extraction settings | Yes | No | Pro data-plane method uses `base_url`. |
+| Document version history, diff and extraction telemetry | No | Yes | Enterprise data-plane methods use `base_url`. |
+| Preset suggestions | No | Yes | Requires a deployment with suggestions enabled. |
+| Ranked full-text retrieval | Yes | Yes | Check the collection's availability before retrieving. |
+| Data rooms: room management, item ordering, read-only member list and project document list | Yes | Yes | The data-plane methods use `base_url`. See [Data rooms](/guides/data-rooms/). |
+| Data rooms: content, member grants, invitations, publication and public view | No | Yes | Enterprise data-plane methods use `base_url`. |
 | Crawl event stream | Yes | Yes | Data-plane stream; supply caller cancellation. |
 
-The vendored specifications carry **84** Enterprise data-plane, **69** Pro, and **91**
-Enterprise control-plane operations. The clients reach every one of them except the handful
-listed as deliberate exclusions in each package README — infrastructure probes and browser
-redirect legs that are not API-client surface.
+## Released OpenAPI baselines
+
+| API plane | Product release | Operations | Reached by SDK | Deliberate exclusions |
+| --- | --- | ---: | ---: | ---: |
+| Pro | 0.8.7 | 92 | 88 | 4 |
+| Enterprise data plane | 0.8.8 | 100 | 99 | 1 |
+| Enterprise control plane | 0.8.8 | 93 | 73 | 20 |
+
+The totals are for normalized vendor specs. They exclude three retired billing operations from the
+Enterprise control plane while retaining the existing response types. Remaining deliberate
+exclusions cover infrastructure probes, browser-only authentication and account flows, and
+SCIM routes used by identity providers. Run `mise run spec:coverage` for the individual exclusions.
+
 See the [method references](/reference/api-python/) and [OpenAPI reference](/reference/openapi/)
 for request and response schemas.
 

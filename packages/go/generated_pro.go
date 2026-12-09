@@ -181,7 +181,7 @@ type BeginOAuthResponse struct {
 	AuthorizeUrl string `json:"authorize_url"`
 }
 
-// BindIntegrationRagTargetRequest Permanently bind one S3 integration to a project collection.
+// BindIntegrationRagTargetRequest Permanently bind a qualified object-store integration to a project collection.
 type BindIntegrationRagTargetRequest struct {
 	// CollectionId Existing same-project collection that uses a managed local embedding preset.
 	CollectionId openapi_types.UUID `json:"collection_id"`
@@ -854,9 +854,20 @@ type ProHealthResponse struct {
 	License LicenseHealth `json:"license"`
 
 	// Rag RAG readiness summary for the health response.
-	Rag    RagHealth `json:"rag"`
-	Status string    `json:"status"`
-	Tier   string    `json:"tier"`
+	Rag RagHealth `json:"rag"`
+
+	// RoomCatalogEnabled Whether signed-in sessions can use the private room catalog on this profile.
+	RoomCatalogEnabled bool `json:"room_catalog_enabled"`
+
+	// SelfHostedStructuredExtractionAvailable Whether this deployment accepts explicit self-hosted structured extraction endpoints.
+	// Project authorization and endpoint policy still apply to every request.
+	SelfHostedStructuredExtractionAvailable bool `json:"self_hosted_structured_extraction_available"`
+
+	// StandaloneTextrankAvailable Whether this Standard singleton deployment accepts standalone TextRank.
+	// Authentication, project authorization and input limits still apply to every request.
+	StandaloneTextrankAvailable bool   `json:"standalone_textrank_available"`
+	Status                      string `json:"status"`
+	Tier                        string `json:"tier"`
 }
 
 // ProIntegrationListResponse Pro integration page and the instance's OAuth connection capability.
@@ -1207,6 +1218,18 @@ type RagHealth struct {
 	Enabled bool `json:"enabled"`
 }
 
+// RegisteredDocumentRequest An inline file to register through the default extraction plan.
+type RegisteredDocumentRequest struct {
+	// Data Standard base64-encoded nonempty file contents.
+	Data []byte `json:"data"`
+
+	// Filename Bare input filename.
+	Filename string `json:"filename"`
+
+	// MimeType Declared input MIME type. Detection can use the bytes and filename.
+	MimeType string `json:"mime_type"`
+}
+
 // SamlInfo SAML login configuration visible before authentication.
 type SamlInfo struct {
 	Enabled  bool   `json:"enabled"`
@@ -1255,6 +1278,12 @@ type ExtractKeyedParams struct {
 	IdempotencyKey string `json:"Idempotency-Key"`
 
 	// XProjectID Optional authorized project for either content type. A JSON body project_id takes precedence.
+	XProjectID *openapi_types.UUID `json:"X-Project-ID,omitempty"`
+}
+
+// RegisterExtractionDocumentParams defines parameters for RegisterExtractionDocument.
+type RegisterExtractionDocumentParams struct {
+	// XProjectID Optional authorized project UUID. Project API keys cannot select another project.
 	XProjectID *openapi_types.UUID `json:"X-Project-ID,omitempty"`
 }
 
@@ -1329,6 +1358,9 @@ type ExtractKeyedJSONRequestBody = ProExtractRequest
 
 // ExtractKeyedMultipartRequestBody defines body for ExtractKeyed for multipart/form-data ContentType.
 type ExtractKeyedMultipartRequestBody = KeyedExtractMultipartForm
+
+// RegisterExtractionDocumentJSONRequestBody defines body for RegisterExtractionDocument for application/json ContentType.
+type RegisterExtractionDocumentJSONRequestBody = RegisteredDocumentRequest
 
 // CreateProjectJSONRequestBody defines body for CreateProject for application/json ContentType.
 type CreateProjectJSONRequestBody = CreateProjectRequest

@@ -49,6 +49,7 @@ interface Operation {
   body?: object;
   status?: number;
   query?: string;
+  project?: string;
   pro?: boolean;
   token?: string;
 }
@@ -108,6 +109,59 @@ const operations: Operation[] = [
     pro: true,
   },
   { method: "delete", path: PROJECT_PATH, invoke: (c) => c.proDeleteProject(PROJECT), pro: true },
+  {
+    method: "post",
+    path: "/v1/extract/registered",
+    invoke: (c) =>
+      c.registerExtractionDocument(
+        { data: "eA==", filename: "sample.pdf", mime_type: "application/pdf" },
+        { projectId: PROJECT },
+      ),
+    body: { data: "eA==", filename: "sample.pdf", mime_type: "application/pdf" },
+    expected: { job_id: ROOM, document_id: LINK, version_sequence: 1 },
+    status: 202,
+    pro: true,
+    project: PROJECT,
+  },
+  {
+    method: "get",
+    path: "/v1/rag/collections/invoices/ranked-full-text-availability",
+    invoke: (c) => c.ragRankedFullTextAvailability("invoices"),
+    expected: { available: true },
+    pro: true,
+  },
+  {
+    method: "post",
+    path: "/v1/rag/collections/invoices/retrieve-ranked-full-text",
+    invoke: (c) => c.ragRetrieveRankedFullText("invoices", { query: "phrase" }),
+    body: { query: "phrase" },
+    expected: {
+      chunks: [],
+      latency_breakdown: { retrieve_ms: 1, total_ms: 2 },
+      mode: "full_text",
+      rerank: { status: "not_requested" },
+    },
+  },
+  {
+    method: "get",
+    path: "/v1/preset-suggestions",
+    invoke: (c) => c.listPresetSuggestionModels(),
+    expected: { models: ["fixture-model"] },
+  },
+  {
+    method: "get",
+    path: `/v1/rooms/${ROOM}/eligible-members`,
+    invoke: (c) => c.listRoomEligibleMembers(ROOM, { limit: 2 }),
+    expected: { members: [], limit: 2, offset: 0, total: 0 },
+    query: "?limit=2",
+  },
+  {
+    method: "get",
+    path: "/v1/documents",
+    invoke: (c) => c.listDocuments(),
+    expected: { documents: [], limit: 50, offset: 0, total: 0 },
+    pro: true,
+  },
 ];
 
 it.each(operations)("sends $method $path with the documented request and response", async (operation) => {
@@ -136,7 +190,7 @@ it.each(operations)("sends $method $path with the documented request and respons
   expect(seen).toEqual([
     {
       body: operation.body,
-      project: operation.path === CONFIG ? PROJECT : null,
+      project: operation.path === CONFIG ? PROJECT : (operation.project ?? null),
       authorization: `Bearer ${operation.token ?? "project-key"}`,
       query: operation.query ?? "",
     },

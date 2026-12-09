@@ -9,10 +9,9 @@ import (
 	"strconv"
 )
 
-// This file holds the Enterprise data-room surface: rooms, their items,
-// members, invitations and publication, and the anonymous routes of a
-// published room. Every method is gated to the Enterprise tier like the rest
-// of enterprise.go. A deployment whose plan does not offer data rooms answers
+// Both tiers support basic room operations and document discovery. Room grants,
+// invitations, publication and content inspection require Enterprise. A
+// deployment whose plan does not offer data rooms answers
 // every room route with 404 `data_room.disabled`, returned as
 // [DataRoomsDisabledError] ([EnterpriseHealth.DataRooms] reports it up front).
 //
@@ -57,12 +56,15 @@ type roomCall struct {
 	version   *int64
 	accept    string
 	anonymous bool
+	shared    bool
 }
 
 // roomSpec checks the tier and builds the request for call.
 func (c *Client) roomSpec(ctx context.Context, operation string, call roomCall) (requestSpec, error) {
-	if err := c.requireTier(ctx, TargetEnterprise, operation); err != nil {
-		return requestSpec{}, err
+	if !call.shared {
+		if err := c.requireTier(ctx, TargetEnterprise, operation); err != nil {
+			return requestSpec{}, err
+		}
 	}
 	spec := requestSpec{method: call.method, path: call.path, accept: call.accept, anonymous: call.anonymous}
 	if call.version != nil {
@@ -113,7 +115,7 @@ func versionRef(version int64) *int64 { return &version }
 // the live rooms ([ListRoomsParamsStateLive], the server default) or the
 // deleted ones still inside their restore window
 // ([ListRoomsParamsStateDeleted]); an empty state, or a non-positive limit or
-// offset, is omitted from the query string. Enterprise only.
+// offset, is omitted from the query string.
 func (c *Client) ListRooms(
 	ctx context.Context,
 	state ListRoomsParamsState,
@@ -123,22 +125,22 @@ func (c *Client) ListRooms(
 	if state != "" {
 		query.Set("state", string(state))
 	}
-	call := roomCall{method: methodGet, path: roomsPath + querySuffix(query)}
+	call := roomCall{shared: true, method: methodGet, path: roomsPath + querySuffix(query)}
 	return roomJSON[ListRoomsResponse](ctx, c, "ListRooms", call)
 }
 
 // CreateRoom creates a room in the project (POST /v1/rooms). A project at its
 // room limit is refused with 409. Not retried on 502/503/504 unless
-// [WithRetryNonIdempotent] is set. Enterprise only.
+// [WithRetryNonIdempotent] is set.
 func (c *Client) CreateRoom(ctx context.Context, body CreateRoomRequest) (*RoomResponse, error) {
-	return roomJSON[RoomResponse](ctx, c, "CreateRoom", roomCall{method: methodPost, path: roomsPath, body: body})
+	return roomJSON[RoomResponse](ctx, c, "CreateRoom", roomCall{shared: true, method: methodPost, path: roomsPath, body: body})
 }
 
 // GetRoom fetches one live room with the caller's rights on it
 // (GET /v1/rooms/{roomID}). Its Version is what [Client.UpdateRoom] sends as
-// If-Match. Enterprise only.
+// If-Match.
 func (c *Client) GetRoom(ctx context.Context, roomID string) (*RoomResponse, error) {
-	return roomJSON[RoomResponse](ctx, c, "GetRoom", roomCall{method: methodGet, path: roomPath(roomID, "")})
+	return roomJSON[RoomResponse](ctx, c, "GetRoom", roomCall{shared: true, method: methodGet, path: roomPath(roomID, "")})
 }
 
 // UpdateRoomRequest updates a room name or description. Nil fields leave their
@@ -167,7 +169,7 @@ func ClearRoomDescription() UpdateRoomOption {
 // returns [PreconditionFailedError]; the answer carries the next version. A
 // nil field keeps its stored value; pass [ClearRoomDescription] to clear the
 // description. Not retried on 502/503/504 unless [WithRetryNonIdempotent] is
-// set. Enterprise only.
+// set.
 func (c *Client) UpdateRoom(
 	ctx context.Context,
 	roomID string,
@@ -183,7 +185,7 @@ func (c *Client) UpdateRoom(
 	if err != nil {
 		return nil, err
 	}
-	call := roomCall{method: methodPatch, path: roomPath(roomID, ""), body: payload, version: versionRef(version)}
+	call := roomCall{shared: true, method: methodPatch, path: roomPath(roomID, ""), body: payload, version: versionRef(version)}
 	return roomJSON[RoomResponse](ctx, c, "UpdateRoom", call)
 }
 
@@ -211,34 +213,33 @@ func updateRoomPayload(body UpdateRoomRequest, cfg updateRoomConfig) (any, error
 
 // DeleteRoom deletes a live room (DELETE /v1/rooms/{roomID}). It stays
 // restorable until its RestorableUntil time; see [Client.RestoreRoom].
-// Enterprise only.
 func (c *Client) DeleteRoom(ctx context.Context, roomID string) error {
-	return c.roomSend(ctx, "DeleteRoom", roomCall{method: methodDelete, path: roomPath(roomID, "")}, nil)
+	return c.roomSend(ctx, "DeleteRoom", roomCall{shared: true, method: methodDelete, path: roomPath(roomID, "")}, nil)
 }
 
 // RestoreRoom restores a deleted room inside its restore window
 // (POST /v1/rooms/{roomID}/restore). A project at its room limit is refused
-// with 409. Enterprise only.
+// with 409.
 func (c *Client) RestoreRoom(ctx context.Context, roomID string) (*RoomResponse, error) {
-	call := roomCall{method: methodPost, path: roomPath(roomID, "/restore")}
+	call := roomCall{shared: true, method: methodPost, path: roomPath(roomID, "/restore")}
 	return roomJSON[RoomResponse](ctx, c, "RestoreRoom", call)
 }
 
 // ListRoomItems lists a room's documents in room order
 // (GET /v1/rooms/{roomID}/items, paginated). The answer's Version is what
 // [Client.ReorderRoomItems] sends as If-Match. A non-positive limit or offset
-// is omitted from the query string. Enterprise only.
+// is omitted from the query string.
 func (c *Client) ListRoomItems(ctx context.Context, roomID string, limit, offset int) (*ListItemsResponse, error) {
-	call := roomCall{method: methodGet, path: roomPath(roomID, "/items") + pageQuery(limit, offset)}
+	call := roomCall{shared: true, method: methodGet, path: roomPath(roomID, "/items") + pageQuery(limit, offset)}
 	return roomJSON[ListItemsResponse](ctx, c, "ListRoomItems", call)
 }
 
 // AddRoomItem adds a project document to the end of a room
 // (POST /v1/rooms/{roomID}/items). The document needs a finished version; one
 // already in the room, or a full room, is refused with 409. It moves the room
-// version without returning it. Enterprise only.
+// version without returning it.
 func (c *Client) AddRoomItem(ctx context.Context, roomID string, body AddItemRequest) (*RoomItemResponse, error) {
-	call := roomCall{method: methodPost, path: roomPath(roomID, "/items"), body: body}
+	call := roomCall{shared: true, method: methodPost, path: roomPath(roomID, "/items"), body: body}
 	return roomJSON[RoomItemResponse](ctx, c, "AddRoomItem", call)
 }
 
@@ -247,23 +248,23 @@ func (c *Client) AddRoomItem(ctx context.Context, roomID string, body AddItemReq
 // DocumentIds must name each item exactly once. A stale version returns
 // [PreconditionFailedError]; the answer carries the next version. Not retried
 // on 502/503/504 unless [WithRetryNonIdempotent] is set: a retry of an attempt
-// that did apply fails with 412. Enterprise only.
+// that did apply fails with 412.
 func (c *Client) ReorderRoomItems(
 	ctx context.Context,
 	roomID string,
 	version int64,
 	body ReorderItemsRequest,
 ) (*ReorderItemsResponse, error) {
-	call := roomCall{method: methodPut, path: roomPath(roomID, "/items/order"), body: body, version: versionRef(version)}
+	call := roomCall{shared: true, method: methodPut, path: roomPath(roomID, "/items/order"), body: body, version: versionRef(version)}
 	return roomJSON[ReorderItemsResponse](ctx, c, "ReorderRoomItems", call)
 }
 
 // RemoveRoomItem removes a document from a room
 // (DELETE /v1/rooms/{roomID}/items/{documentID}); the document stays in the
 // project. It moves the room version without returning it. A retried call
-// whose first attempt applied returns [NotFoundError]. Enterprise only.
+// whose first attempt applied returns [NotFoundError].
 func (c *Client) RemoveRoomItem(ctx context.Context, roomID, documentID string) error {
-	call := roomCall{method: methodDelete, path: roomPath(roomID, "/items/"+escapePathSegment(documentID))}
+	call := roomCall{shared: true, method: methodDelete, path: roomPath(roomID, "/items/"+escapePathSegment(documentID))}
 	return c.roomSend(ctx, "RemoveRoomItem", call, nil)
 }
 
@@ -300,14 +301,25 @@ func (c *Client) GetRoomItemPage(ctx context.Context, roomID, documentID string,
 
 // ListRoomMembers lists the users holding a grant on a room
 // (GET /v1/rooms/{roomID}/members, paginated). A non-positive limit or offset
-// is omitted from the query string. Enterprise only.
+// is omitted from the query string.
 func (c *Client) ListRoomMembers(
 	ctx context.Context,
 	roomID string,
 	limit, offset int,
 ) (*ListRoomMembersResponse, error) {
-	call := roomCall{method: methodGet, path: roomPath(roomID, "/members") + pageQuery(limit, offset)}
+	call := roomCall{shared: true, method: methodGet, path: roomPath(roomID, "/members") + pageQuery(limit, offset)}
 	return roomJSON[ListRoomMembersResponse](ctx, c, "ListRoomMembers", call)
+}
+
+// ListRoomEligibleMembers lists project members who can receive a room grant.
+// Enterprise only.
+func (c *Client) ListRoomEligibleMembers(
+	ctx context.Context,
+	roomID string,
+	limit, offset int,
+) (*ListRoomEligibleMembersResponse, error) {
+	call := roomCall{method: methodGet, path: roomPath(roomID, "/eligible-members") + pageQuery(limit, offset)}
+	return roomJSON[ListRoomEligibleMembersResponse](ctx, c, "ListRoomEligibleMembers", call)
 }
 
 // AddRoomMember gives a project member a grant on a room
@@ -524,9 +536,8 @@ func (c *Client) DownloadPublicRoomItem(ctx context.Context, slug, itemRef strin
 
 // ListDocuments lists the documents of the caller's project
 // (GET /v1/documents, paginated): the IDs [Client.AddRoomItem] takes. A
-// non-positive limit or offset is omitted from the query string. Enterprise
-// only.
+// non-positive limit or offset is omitted from the query string.
 func (c *Client) ListDocuments(ctx context.Context, limit, offset int) (*ListProjectDocumentsResponse, error) {
-	call := roomCall{method: methodGet, path: documentsPath + pageQuery(limit, offset)}
+	call := roomCall{shared: true, method: methodGet, path: documentsPath + pageQuery(limit, offset)}
 	return roomJSON[ListProjectDocumentsResponse](ctx, c, "ListDocuments", call)
 }

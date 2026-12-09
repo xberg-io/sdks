@@ -892,6 +892,21 @@ func (e EnrichJobStatus2Status) Valid() bool {
 	}
 }
 
+// Defines values for EnrichSummarizationOptions0Method.
+const (
+	Textrank EnrichSummarizationOptions0Method = "textrank"
+)
+
+// Valid indicates whether the value is a known member of the EnrichSummarizationOptions0Method enum.
+func (e EnrichSummarizationOptions0Method) Valid() bool {
+	switch e {
+	case Textrank:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for EntityCategory0.
 const (
 	EntityCategory0Person EntityCategory0 = "person"
@@ -1204,6 +1219,24 @@ func (e GroundTruthKind) Valid() bool {
 	case Plaintext:
 		return true
 	case Structured:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for HealthResponseSelfHostedStructuredExtractionProviders.
+const (
+	Ollama HealthResponseSelfHostedStructuredExtractionProviders = "ollama"
+	Vllm   HealthResponseSelfHostedStructuredExtractionProviders = "vllm"
+)
+
+// Valid indicates whether the value is a known member of the HealthResponseSelfHostedStructuredExtractionProviders enum.
+func (e HealthResponseSelfHostedStructuredExtractionProviders) Valid() bool {
+	switch e {
+	case Ollama:
+		return true
+	case Vllm:
 		return true
 	default:
 		return false
@@ -2224,6 +2257,126 @@ func (e PiiCategory11) Valid() bool {
 	}
 }
 
+// Defines values for PiiCategory13.
+const (
+	NationalId PiiCategory13 = "national_id"
+)
+
+// Valid indicates whether the value is a known member of the PiiCategory13 enum.
+func (e PiiCategory13) Valid() bool {
+	switch e {
+	case NationalId:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PiiCategory14.
+const (
+	TaxId PiiCategory14 = "tax_id"
+)
+
+// Valid indicates whether the value is a known member of the PiiCategory14 enum.
+func (e PiiCategory14) Valid() bool {
+	switch e {
+	case TaxId:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PiiCategory15.
+const (
+	SocialSecurityId PiiCategory15 = "social_security_id"
+)
+
+// Valid indicates whether the value is a known member of the PiiCategory15 enum.
+func (e PiiCategory15) Valid() bool {
+	switch e {
+	case SocialSecurityId:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PiiCategory16.
+const (
+	HealthInsuranceId PiiCategory16 = "health_insurance_id"
+)
+
+// Valid indicates whether the value is a known member of the PiiCategory16 enum.
+func (e PiiCategory16) Valid() bool {
+	switch e {
+	case HealthInsuranceId:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PiiCategory17.
+const (
+	IdentityDocument PiiCategory17 = "identity_document"
+)
+
+// Valid indicates whether the value is a known member of the PiiCategory17 enum.
+func (e PiiCategory17) Valid() bool {
+	switch e {
+	case IdentityDocument:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PiiCategory18.
+const (
+	PassportNumber PiiCategory18 = "passport_number"
+)
+
+// Valid indicates whether the value is a known member of the PiiCategory18 enum.
+func (e PiiCategory18) Valid() bool {
+	switch e {
+	case PassportNumber:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PiiCategory19.
+const (
+	DriverLicense PiiCategory19 = "driver_license"
+)
+
+// Valid indicates whether the value is a known member of the PiiCategory19 enum.
+func (e PiiCategory19) Valid() bool {
+	switch e {
+	case DriverLicense:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PiiCategory20.
+const (
+	VatId PiiCategory20 = "vat_id"
+)
+
+// Valid indicates whether the value is a known member of the PiiCategory20 enum.
+func (e PiiCategory20) Valid() bool {
+	switch e {
+	case VatId:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PptxMetadataFormatType.
 const (
 	Pptx PptxMetadataFormatType = "pptx"
@@ -2803,6 +2956,21 @@ func (e RoutingOutcome2Status) Valid() bool {
 	}
 }
 
+// Defines values for SavedSuggestionBaselineKind.
+const (
+	SavedSuggestionBaselineKindSaved SavedSuggestionBaselineKind = "saved"
+)
+
+// Valid indicates whether the value is a known member of the SavedSuggestionBaselineKind enum.
+func (e SavedSuggestionBaselineKind) Valid() bool {
+	switch e {
+	case SavedSuggestionBaselineKindSaved:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SchemaCompliance.
 const (
 	AllInvalid   SchemaCompliance = "all_invalid"
@@ -2839,6 +3007,36 @@ func (e StructuredDataType) Valid() bool {
 	case Microdata:
 		return true
 	case Rdfa:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SuggestionBaseline0Kind.
+const (
+	Builtin SuggestionBaseline0Kind = "builtin"
+)
+
+// Valid indicates whether the value is a known member of the SuggestionBaseline0Kind enum.
+func (e SuggestionBaseline0Kind) Valid() bool {
+	switch e {
+	case Builtin:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SuggestionBaseline1Kind.
+const (
+	SuggestionBaseline1KindSaved SuggestionBaseline1Kind = "saved"
+)
+
+// Valid indicates whether the value is a known member of the SuggestionBaseline1Kind enum.
+func (e SuggestionBaseline1Kind) Valid() bool {
+	switch e {
+	case SuggestionBaseline1KindSaved:
 		return true
 	default:
 		return false
@@ -3001,6 +3199,78 @@ func (e VectorCandidateUnit) Valid() bool {
 	case VectorCandidateUnitChunks:
 		return true
 	case VectorCandidateUnitDocuments:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for VectorLineCap.
+const (
+	VectorLineCapButt   VectorLineCap = "butt"
+	VectorLineCapRound  VectorLineCap = "round"
+	VectorLineCapSquare VectorLineCap = "square"
+)
+
+// Valid indicates whether the value is a known member of the VectorLineCap enum.
+func (e VectorLineCap) Valid() bool {
+	switch e {
+	case VectorLineCapButt:
+		return true
+	case VectorLineCapRound:
+		return true
+	case VectorLineCapSquare:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for VectorLineJoin.
+const (
+	VectorLineJoinBevel VectorLineJoin = "bevel"
+	VectorLineJoinMiter VectorLineJoin = "miter"
+	VectorLineJoinRound VectorLineJoin = "round"
+)
+
+// Valid indicates whether the value is a known member of the VectorLineJoin enum.
+func (e VectorLineJoin) Valid() bool {
+	switch e {
+	case VectorLineJoinBevel:
+		return true
+	case VectorLineJoinMiter:
+		return true
+	case VectorLineJoinRound:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for VectorSegment0Type.
+const (
+	VectorSegment0TypeLine VectorSegment0Type = "line"
+)
+
+// Valid indicates whether the value is a known member of the VectorSegment0Type enum.
+func (e VectorSegment0Type) Valid() bool {
+	switch e {
+	case VectorSegment0TypeLine:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for VectorSegment1Type.
+const (
+	Cubic VectorSegment1Type = "cubic"
+)
+
+// Valid indicates whether the value is a known member of the VectorSegment1Type enum.
+func (e VectorSegment1Type) Valid() bool {
+	switch e {
+	case Cubic:
 		return true
 	default:
 		return false
@@ -3490,6 +3760,16 @@ type AnnotationKind11 struct {
 
 // AnnotationKind11AnnotationType defines model for AnnotationKind.11.AnnotationType.
 type AnnotationKind11AnnotationType string
+
+// AnnotationPoint One point of an annotation's geometry, in PDF page points with y increasing
+// upwards.
+type AnnotationPoint struct {
+	// X Horizontal coordinate in PDF points.
+	X float64 `json:"x"`
+
+	// Y Vertical coordinate in PDF points, increasing upwards.
+	Y float64 `json:"y"`
+}
 
 // ArchiveEntry A single file extracted from an archive.
 //
@@ -5439,7 +5719,8 @@ type DocumentVersionEntry struct {
 	BillablePages int32 `json:"billable_pages"`
 
 	// ContentHash SHA-256 hash of the original uploaded content, encoded as 64 lowercase hexadecimal characters.
-	// Legacy versions without a stored hash return `null`.
+	// Versions without a stored hash return `null`: legacy versions and presigned uploads, whose
+	// bytes the API never reads.
 	ContentHash *string `json:"content_hash"`
 
 	// CreatedAt When the job was created.
@@ -5743,11 +6024,17 @@ type EnrichRequestOptions struct {
 	// Keywords Extract keywords from the text.
 	Keywords *bool `json:"keywords,omitempty"`
 
-	// Labels Candidate labels for classification.
+	// Labels Legacy caller-supplied labels. Enterprise echoes the submitted values.
 	//
 	// Xberg Pro refuses non-empty values with
-	// `rag.label_classification.unsupported` because it ships no classifier.
+	// `rag.label_classification.unsupported`. In Pro, set `classification.labels`
+	// for document classification or provide label and description pairs in
+	// `chunk_classification.definitions` for chunk classification.
 	Labels *[]string `json:"labels,omitempty"`
+
+	// Summarization Model-free summarization. Available by itself on standalone Standard Pro.
+	// Enterprise and replicated Pro refuse this option.
+	Summarization *EnrichSummarizationOptions `json:"summarization,omitempty"`
 }
 
 // EnrichResult Result of enrichment processing.
@@ -5771,9 +6058,31 @@ type EnrichResult struct {
 	// Keywords Extracted keywords.
 	Keywords *[]string `json:"keywords,omitempty"`
 
-	// Labels Labels selected by a classifier, or null when classification was not requested or available.
+	// Labels Legacy caller-supplied labels echoed by Enterprise, or null if absent.
+	// Inferred labels are returned in `classification` and `chunk_classifications`.
 	Labels interface{} `json:"labels,omitempty"`
+
+	// Summary Extractive summary, present when standalone TextRank completed.
+	Summary *string `json:"summary,omitempty"`
 }
+
+// EnrichSummarizationOptions Options for summarizing the submitted text. Provider settings and unknown fields are rejected.
+type EnrichSummarizationOptions struct {
+	union json.RawMessage
+}
+
+// EnrichSummarizationOptions0 Local extractive TextRank over up to 64 KiB and 128 candidate sentences.
+type EnrichSummarizationOptions0 struct {
+	// Language Optional stopword language hint, at most 64 UTF-8 bytes.
+	Language *string `json:"language,omitempty"`
+
+	// MaxWords Maximum whitespace-separated words in the extractive summary, from 1 to 512.
+	MaxWords int32                             `json:"max_words"`
+	Method   EnrichSummarizationOptions0Method `json:"method"`
+}
+
+// EnrichSummarizationOptions0Method defines model for EnrichSummarizationOptions.0.Method.
+type EnrichSummarizationOptions0Method string
 
 // EnrichTextRequest Request to submit text for enrichment.
 type EnrichTextRequest struct {
@@ -6631,6 +6940,12 @@ type ExtractionJobResponse struct {
 type ExtractionMethod string
 
 // ExtractionOptions Extraction options shared across every document in a request.
+//
+// The public extraction configuration does not expose redaction, summarization,
+// model-driven text or chunk classification, or image captioning. Result
+// schemas include optional fields from the underlying engine that do not
+// imply support for configuring those stages. Operators can enable VLM image
+// classification separately on the deployment.
 type ExtractionOptions struct {
 	// Context Free-form context merged into the preset's context template before
 	// the system prompt is sent to the model. Ignored when `preset` and
@@ -7051,12 +7366,22 @@ type HealthResponse struct {
 		Enabled bool `json:"enabled"`
 	} `json:"rag"`
 
+	// SelfHostedStructuredExtractionAvailable Whether this deployment accepts explicit self-hosted structured extraction endpoints.
+	// Project authorization and endpoint policy still apply to every request.
+	SelfHostedStructuredExtractionAvailable bool `json:"self_hosted_structured_extraction_available"`
+
+	// SelfHostedStructuredExtractionProviders Local providers currently enabled for new jobs.
+	SelfHostedStructuredExtractionProviders []HealthResponseSelfHostedStructuredExtractionProviders `json:"self_hosted_structured_extraction_providers"`
+
 	// Status Service status
 	Status string `json:"status"`
 
 	// Tier Deployment tier the frontend uses for runtime feature gating (ADR-0047).
 	Tier string `json:"tier"`
 }
+
+// HealthResponseSelfHostedStructuredExtractionProviders Explicit local model providers supported by the structured extraction API.
+type HealthResponseSelfHostedStructuredExtractionProviders string
 
 // HierarchicalBlock defines model for HierarchicalBlock.
 type HierarchicalBlock struct {
@@ -7987,6 +8312,14 @@ type ListRagDocumentsResponse struct {
 	NextCursor *openapi_types.UUID `json:"next_cursor,omitempty"`
 }
 
+// ListRoomEligibleMembersResponse defines model for ListRoomEligibleMembersResponse.
+type ListRoomEligibleMembersResponse struct {
+	Limit   int64                        `json:"limit"`
+	Members []RoomEligibleMemberResponse `json:"members"`
+	Offset  int64                        `json:"offset"`
+	Total   int64                        `json:"total"`
+}
+
 // ListRoomInvitationsResponse defines model for ListRoomInvitationsResponse.
 type ListRoomInvitationsResponse struct {
 	Invitations []RoomInvitationResponse `json:"invitations"`
@@ -8071,12 +8404,11 @@ type ListWebhookDeliveriesResponse struct {
 
 // LlmConfig LLM provider configuration routed through liter-llm.
 type LlmConfig struct {
-	// ApiKey API key for the provider. Mutually exclusive with `use_managed = true`.
-	// Treated as a secret — never logged. Omit to leave it unset; explicit
-	// `null` is not a distinct value from omission and is rejected.
+	// ApiKey Nonblank caller key for Enterprise provider-default or keyed gateway requests. Omit only for a
+	// qualified explicit self-hosted endpoint. Explicit `null` is rejected.
 	ApiKey string `json:"api_key"`
 
-	// BaseUrl Override the provider base URL.
+	// BaseUrl Override the provider base URL. Required for Enterprise `ollama/<bare-model>` and `vllm/<bare-model>` requests and checked against the operator's `VLM_ENDPOINT_ALLOWLIST`.
 	BaseUrl *string `json:"base_url,omitempty"`
 
 	// MaxRetries Max retry attempts.
@@ -8085,7 +8417,8 @@ type LlmConfig struct {
 	// MaxTokens Maximum tokens to generate.
 	MaxTokens *int64 `json:"max_tokens,omitempty"`
 
-	// Model liter-llm routing identifier, e.g. "openai/gpt-4o-mini".
+	// Model Provider/model identifier, such as `openai/gpt-4o-mini`. Enterprise also supports
+	// `ollama/<bare-model>` and `vllm/<bare-model>` on an explicit operator-allowlisted HTTP(S) endpoint.
 	Model string `json:"model"`
 
 	// Temperature Sampling temperature.
@@ -8156,6 +8489,43 @@ type MarkdownCodeBlock struct {
 type MarkdownLink struct {
 	Text string `json:"text"`
 	Url  string `json:"url"`
+}
+
+// MeasureData A PDF measurement dictionary (PDF `/Measure`, ISO 32000-1 §12.9).
+//
+// Number format arrays are exposed as their flattened numeric entries because
+// the PDF specification allows nested arrays and the meaning of the entries is
+// producer-specific. `scale_ratio` keeps the producer's
+// own scale text, which the drawing-set parser can turn into a number.
+type MeasureData struct {
+	// Angle Flattened numeric entries of the `/T` angle number format array.
+	Angle *[]float64 `json:"angle,omitempty"`
+
+	// Area Flattened numeric entries of the `/A` area number format array.
+	Area *[]float64 `json:"area,omitempty"`
+
+	// Distance Flattened numeric entries of the `/D` distance number format array.
+	Distance *[]float64 `json:"distance,omitempty"`
+
+	// Origin Name of the coordinate origin (PDF `/O`).
+	Origin *string `json:"origin,omitempty"`
+
+	// ScaleRatio The producer's scale-ratio text (PDF `/R`), for example
+	// `"3/8 in = 1 ft"`.
+	ScaleRatio *string `json:"scale_ratio,omitempty"`
+
+	// Slope Flattened numeric entries of the `/S` slope number format array.
+	Slope *[]float64 `json:"slope,omitempty"`
+
+	// Subtype Measure subtype: `RL` for a rectilinear drawing, `GEO` for geospatial
+	// data.
+	Subtype *string `json:"subtype,omitempty"`
+
+	// X Flattened numeric entries of the `/X` number format array.
+	X *[]float64 `json:"x,omitempty"`
+
+	// Y Flattened numeric entries of the `/Y` number format array.
+	Y *[]float64 `json:"y,omitempty"`
 }
 
 // Metadata Extraction result metadata.
@@ -9061,6 +9431,15 @@ type PageContent struct {
 	// Content Text content for this page
 	Content string `json:"content"`
 
+	// Geometry Vector geometry (lines, curves and filled shapes) of this page.
+	//
+	// Set only for PDF pages when `pdf_options.extract_vector_geometry` is on; `None` on
+	// every other page, for every other format, and on a page that drew no path. Coordinates
+	// are in page points with y increasing upwards — the same frame as text bounds in
+	// `ElementMetadata.coordinates` — and content-stream and Form
+	// XObject transforms are already applied. See `PageGeometry`.
+	Geometry *PageGeometry `json:"geometry,omitempty"`
+
 	// Hierarchy Hierarchy information for the page (when hierarchy extraction is enabled)
 	//
 	// Contains text hierarchy levels (H1-H6) extracted from the page content.
@@ -9125,12 +9504,42 @@ type PageContent struct {
 	// Serializes as `Vec<Table>` for JSON compatibility while maintaining
 	// Arc semantics in-memory for zero-copy sharing.
 	Tables *[]Table `json:"tables,omitempty"`
+
+	// Viewports Page viewport dictionaries (PDF `/VP`), when the page defines any.
+	//
+	// A construction drawing uses one viewport per plan, detail or elevation;
+	// each carries its bounds, name and measure dictionary (the view's scale).
+	// Read for every PDF page regardless of `extract_vector_geometry`, because
+	// the entries are a page-level annotation aid rather than path output.
+	// `None` on every other format and on a page without `/VP`.
+	Viewports *[]PageViewport `json:"viewports,omitempty"`
 }
 
 // PageDimensions defines model for PageDimensions.
 type PageDimensions struct {
 	Height float32 `json:"height"`
 	Width  float32 `json:"width"`
+}
+
+// PageGeometry Vector geometry of one page.
+//
+// Only populated for PDF pages, and only when
+// `PdfConfig.extract_vector_geometry` is on.
+// A dense drawing sheet can hold more than ten thousand paths, so this output is off by
+// default.
+type PageGeometry struct {
+	// Paths Painted paths, in content-stream drawing order.
+	//
+	// Clipping paths alone are not painted and are therefore not listed.
+	Paths *[]VectorPath `json:"paths,omitempty"`
+
+	// Regions Closed faces recovered from the page's line segments.
+	//
+	// Set only when `pdf_options.plan_regions` is enabled and the
+	// `plan-regions` feature is compiled in. Each face carries its polygon, its
+	// area in square page points, and the page text inside it. Ordering is
+	// deterministic: largest area first, then by the face's upper-left corner.
+	Regions *[]PlanRegion `json:"regions,omitempty"`
 }
 
 // PageHierarchy Page hierarchy structure containing heading levels and block information.
@@ -9248,6 +9657,21 @@ type PageStructure struct {
 // Distinguishes between different types of "pages" (PDF pages, presentation slides, spreadsheet sheets).
 type PageUnitType string
 
+// PageViewport A page viewport (PDF `/VP`, ISO 32000-1 §12.5.6.19).
+//
+// Construction drawings use one viewport per plan, detail or elevation, and
+// the viewport's measure dictionary carries that view's scale.
+type PageViewport struct {
+	// BoundingBox Viewport bounds in PDF page points with y increasing upwards.
+	BoundingBox BoundingBox `json:"bounding_box"`
+
+	// Measure Measurement dictionary for this viewport, when present.
+	Measure *MeasureData `json:"measure,omitempty"`
+
+	// Name Viewport name, read from `/Name`, then `/NM`, then `/T`.
+	Name *string `json:"name,omitempty"`
+}
+
 // PdfAnnotation A PDF annotation extracted from a document page.
 type PdfAnnotation struct {
 	// AnnotationType The type of annotation.
@@ -9266,11 +9690,24 @@ type PdfAnnotation struct {
 	// Content Text content of the annotation (e.g., comment text, link URL).
 	Content *string `json:"content,omitempty"`
 
+	// InkList One point list per stroke of an Ink annotation (PDF `/InkList`), each in
+	// PDF page points with y increasing upwards. `None` for every other
+	// subtype.
+	InkList *[][]AnnotationPoint `json:"ink_list,omitempty"`
+
 	// MarkedText The document text covered by `quad_points`, recovered from the
 	// page content underneath the marked-up region. Populated for
 	// Highlight, Underline, StrikeOut, and Squiggly annotations when the
 	// underlying text could be recovered.
 	MarkedText *string `json:"marked_text,omitempty"`
+
+	// Measure Measurement dictionary of a geometric annotation (PDF `/Measure`).
+	//
+	// Measured takeoff tools save their work as a polygon with a measure
+	// dictionary; reading it lets a caller turn the polygon's page-space
+	// coordinates into a real-world quantity. `None` when the annotation
+	// carries no `/Measure`.
+	Measure *MeasureData `json:"measure,omitempty"`
 
 	// Modified Last modification date of the annotation (PDF `/M` entry), as a raw
 	// PDF date string (e.g. `"D:20240115120000Z"`).
@@ -9286,6 +9723,14 @@ type PdfAnnotation struct {
 
 	// Subject Subject of the annotation (PDF `/Subj` entry).
 	Subject *string `json:"subject,omitempty"`
+
+	// Vertices Vertices of a Line, Polygon or PolyLine annotation.
+	//
+	// A `Line` annotation carries its two `/L` endpoints; a `Polygon` or
+	// `PolyLine` carries its `/Vertices`. Coordinates are in PDF page points
+	// with y increasing upwards, the same frame as `bounding_box`.
+	// `None` for every other subtype.
+	Vertices *[]AnnotationPoint `json:"vertices,omitempty"`
 }
 
 // PdfAnnotationType Type of PDF annotation.
@@ -9438,6 +9883,9 @@ type PdfMetadata struct {
 type PdfMetadataFormatType string
 
 // PiiCategory PII categories the pattern engine recognises.
+//
+// Variants are append-only: generated FFI bindings number them by position, so a
+// new variant goes after the last one, never between existing ones.
 type PiiCategory struct {
 	union json.RawMessage
 }
@@ -9500,10 +9948,57 @@ type PiiCategory12 struct {
 	Custom string `json:"custom"`
 }
 
+// PiiCategory13 National identity or citizen number. Opt-in; narrowed by `RedactionConfig::countries`.
+// No country has a detector for it yet, so selecting it matches nothing.
+type PiiCategory13 string
+
+// PiiCategory14 Personal tax identification number (e.g. the German Steuer-IdNr). Opt-in.
+type PiiCategory14 string
+
+// PiiCategory15 Social security or pension insurance number. Opt-in.
+type PiiCategory15 string
+
+// PiiCategory16 Health insurance number. Opt-in.
+type PiiCategory16 string
+
+// PiiCategory17 Identity card or other identity document number. Opt-in.
+type PiiCategory17 string
+
+// PiiCategory18 Passport number. Opt-in.
+type PiiCategory18 string
+
+// PiiCategory19 Driving licence number. Opt-in. No country has a detector for it yet,
+// so selecting it matches nothing.
+type PiiCategory19 string
+
+// PiiCategory20 VAT identification number. Opt-in. No country has a detector for it yet,
+// so selecting it matches nothing.
+type PiiCategory20 string
+
 // PixelDimensions defines model for PixelDimensions.
 type PixelDimensions struct {
 	Height int `json:"height"`
 	Width  int `json:"width"`
+}
+
+// PlanRegion One closed face recovered from a page's line segments.
+//
+// Coordinates are in PDF page points with y increasing upwards. The area is in
+// square page points; convert it with the view's scale to get a real-world
+// quantity.
+type PlanRegion struct {
+	// Area Area of the face in square page points (always non-negative).
+	Area float64 `json:"area"`
+
+	// BoundingBox Axis-aligned bounds of the face.
+	BoundingBox BoundingBox `json:"bounding_box"`
+
+	// Polygon Polygon vertices in drawing order, without a repeated closing point.
+	Polygon *[]VectorPoint `json:"polygon,omitempty"`
+
+	// Text Page text whose span centre lies inside the face, in reading order and
+	// joined by single spaces. Empty when no text is inside.
+	Text *string `json:"text,omitempty"`
 }
 
 // PostProcessorConfig Post-processing pipeline configuration.
@@ -9581,6 +10076,20 @@ type PresetSampleRef struct {
 	OutputUrl string `json:"output_url"`
 }
 
+// PresetSuggestionDraftResponse OpenAPI envelope for the validated draft, with no retained source payload.
+type PresetSuggestionDraftResponse struct {
+	Baseline map[string]interface{}   `json:"baseline"`
+	Changes  []map[string]interface{} `json:"changes"`
+	Schema   map[string]interface{}   `json:"schema"`
+}
+
+// PresetSuggestionRequest defines model for PresetSuggestionRequest.
+type PresetSuggestionRequest struct {
+	Baseline SuggestionBaseline `json:"baseline"`
+	Model    string             `json:"model"`
+	Samples  []SuggestionSample `json:"samples"`
+}
+
 // PresetSummary Lightweight projection of a preset, returned by `GET /v1/presets`.
 type PresetSummary struct {
 	// Category High-level category used to group presets in the registry UI.
@@ -9606,6 +10115,14 @@ type PresignDocumentInput struct {
 	// Config Per-file extraction config override.
 	// Merged with batch-level `config` at confirm time. None = use batch default.
 	Config *FileExtractionConfig `json:"config,omitempty"`
+
+	// DocumentId Optional document identifier (a UUID), validated like `/v1/extract`'s
+	// `documents[].document_id`. When set, the confirmed upload is recorded as
+	// the next version of that logical document, so it is listed by
+	// `GET /v1/documents` and can be added to a data room. Send a new UUID to
+	// start a document. Omitted, the upload is not tracked in document history.
+	// The version is assigned at confirmation and carries no `content_hash`.
+	DocumentId *openapi_types.UUID `json:"document_id,omitempty"`
 
 	// Filename Original filename
 	Filename string `json:"filename"`
@@ -9982,6 +10499,24 @@ type RakeParams struct {
 	MinWordLength int `json:"min_word_length"`
 }
 
+// RankedAvailability defines model for RankedAvailability.
+type RankedAvailability struct {
+	Available bool `json:"available"`
+}
+
+// RankedInclude defines model for RankedInclude.
+type RankedInclude struct {
+	Content        *bool `json:"content,omitempty"`
+	ScoreBreakdown *bool `json:"score_breakdown,omitempty"`
+}
+
+// RankedRequest Search a certified direct collection using Unicode terms.
+type RankedRequest struct {
+	Include *RankedInclude `json:"include,omitempty"`
+	Query   string         `json:"query"`
+	TopK    *int32         `json:"top_k,omitempty"`
+}
+
 // ReadinessChecks Individual dependency check results
 type ReadinessChecks struct {
 	// Database Database connectivity
@@ -10009,8 +10544,15 @@ type RedactionFinding struct {
 	// Category PII category that fired this redaction.
 	Category PiiCategory `json:"category"`
 
+	// Country ISO 3166-1 alpha-2 code of the country whose identifier fired, for the
+	// national identifier categories (e.g. `"DE"`).
+	Country *string `json:"country,omitempty"`
+
 	// End Byte-offset end (exclusive) in the original `ExtractedDocument::content`.
 	End int32 `json:"end"`
+
+	// Identifier Identifier that fired, for the national identifier categories (e.g. `"de.tax_id"`).
+	Identifier *string `json:"identifier,omitempty"`
 
 	// ReplacementToken String that replaced the original mention. Always present; for `Drop` the
 	// replacement is the empty string.
@@ -10360,6 +10902,12 @@ type RoomChangeRoleRequest struct {
 	Role GrantableRole `json:"role"`
 }
 
+// RoomEligibleMemberResponse defines model for RoomEligibleMemberResponse.
+type RoomEligibleMemberResponse struct {
+	DisplayName *string `json:"display_name,omitempty"`
+	UserId      string  `json:"user_id"`
+}
+
 // RoomInvitationResponse defines model for RoomInvitationResponse.
 type RoomInvitationResponse struct {
 	CreatedAt       time.Time          `json:"created_at"`
@@ -10574,6 +11122,17 @@ type SavedPresetSummary struct {
 	PreferredCallMode string `json:"preferred_call_mode"`
 }
 
+// SavedSuggestionBaselineKind defines model for SavedSuggestionBaselineKind.
+type SavedSuggestionBaselineKind string
+
+// SavedSuggestionBaselineResponse Saved preset binding serialized with the same revision and fingerprint used at suggestion time.
+type SavedSuggestionBaselineResponse struct {
+	Fingerprint string                      `json:"fingerprint"`
+	Kind        SavedSuggestionBaselineKind `json:"kind"`
+	PresetId    openapi_types.UUID          `json:"preset_id"`
+	UpdatedAt   string                      `json:"updated_at"`
+}
+
 // SchemaCompliance Schema-validation outcome surfaced as one of three buckets.
 //
 // Fold into the combined confidence score without leaking internal validation
@@ -10730,6 +11289,47 @@ type StructuredExtractionConfig struct {
 
 	// Strict Strict mode — output must match the schema exactly (provider-dependent).
 	Strict *bool `json:"strict,omitempty"`
+}
+
+// SuggestionBaseline defines model for SuggestionBaseline.
+type SuggestionBaseline struct {
+	union json.RawMessage
+}
+
+// SuggestionBaseline0 defines model for SuggestionBaseline.0.
+type SuggestionBaseline0 struct {
+	Fingerprint string                  `json:"fingerprint"`
+	Id          string                  `json:"id"`
+	Kind        SuggestionBaseline0Kind `json:"kind"`
+	Version     string                  `json:"version"`
+}
+
+// SuggestionBaseline0Kind defines model for SuggestionBaseline.0.Kind.
+type SuggestionBaseline0Kind string
+
+// SuggestionBaseline1 defines model for SuggestionBaseline.1.
+type SuggestionBaseline1 struct {
+	Fingerprint string                  `json:"fingerprint"`
+	Kind        SuggestionBaseline1Kind `json:"kind"`
+	PresetId    openapi_types.UUID      `json:"preset_id"`
+	UpdatedAt   string                  `json:"updated_at"`
+}
+
+// SuggestionBaseline1Kind defines model for SuggestionBaseline.1.Kind.
+type SuggestionBaseline1Kind string
+
+// SuggestionModelsResponse Configured local model aliases visible to a signed project member.
+type SuggestionModelsResponse struct {
+	Models []string `json:"models"`
+}
+
+// SuggestionSample defines model for SuggestionSample.
+type SuggestionSample struct {
+	JobId openapi_types.UUID `json:"job_id"`
+	Pages []int32            `json:"pages"`
+
+	// ResultOrdinal Supply 1 for the single retained result from a completed job.
+	ResultOrdinal int32 `json:"result_ordinal"`
 }
 
 // SummaryStrategy Summarisation strategy.
@@ -11263,6 +11863,134 @@ type VectorCandidateStatus string
 // VectorCandidateUnit Candidate budget unit.
 type VectorCandidateUnit string
 
+// VectorColor An RGB colour with channels in `0.0..=1.0` in the page's colour space.
+type VectorColor struct {
+	// B Blue channel.
+	B float32 `json:"b"`
+
+	// G Green channel.
+	G float32 `json:"g"`
+
+	// R Red channel.
+	R float32 `json:"r"`
+}
+
+// VectorDashPattern Dash pattern of a `VectorStroke`.
+type VectorDashPattern struct {
+	// Dashes Alternating on/off lengths in points, starting with an on length.
+	Dashes []float32 `json:"dashes"`
+
+	// Phase Distance into the pattern at which the stroke starts.
+	Phase float32 `json:"phase"`
+}
+
+// VectorLineCap How the ends of an open stroked subpath are painted.
+type VectorLineCap string
+
+// VectorLineJoin How corners of a stroked subpath are painted.
+type VectorLineJoin string
+
+// VectorPath One painted vector path, in page coordinates.
+//
+// A single painting operator can carry several subpaths (for example a table rule and a
+// rectangle drawn before one `f`), so a path is a list of `VectorSubpath`s sharing one
+// paint style.
+type VectorPath struct {
+	// BoundingBox Axis-aligned bounds of the path's geometry, without the stroke extension.
+	//
+	// This is the geometry as constructed: a cubic segment's control points are included,
+	// so the box bounds the curve without being tight to it. A stroke straddles the path by
+	// half its width on each side, which this box does not include.
+	BoundingBox BoundingBox `json:"bounding_box"`
+
+	// FillColor Fill colour, or `None` when the path is not filled.
+	FillColor *VectorColor `json:"fill_color,omitempty"`
+
+	// Layer Name of the Optional Content Group (PDF "layer") the path was drawn under, when the
+	// producer tagged it. CAD and BIM exports commonly name layers such as `A-WALL`, and a
+	// consumer can use the name to select the drawing discipline it wants.
+	Layer *string `json:"layer,omitempty"`
+
+	// Stroke Stroke style, or `None` when the path is not stroked.
+	Stroke *VectorStroke `json:"stroke,omitempty"`
+
+	// Subpaths Subpaths, in the order the path built them.
+	Subpaths *[]VectorSubpath `json:"subpaths,omitempty"`
+}
+
+// VectorPoint A point in page coordinates.
+type VectorPoint struct {
+	// X Horizontal coordinate in PDF points.
+	X float32 `json:"x"`
+
+	// Y Vertical coordinate in PDF points, increasing upwards.
+	Y float32 `json:"y"`
+}
+
+// VectorSegment One segment of a `VectorSubpath`.
+type VectorSegment struct {
+	union json.RawMessage
+}
+
+// VectorSegment0 A straight segment.
+type VectorSegment0 struct {
+	// To End point of the segment.
+	To   VectorPoint        `json:"to"`
+	Type VectorSegment0Type `json:"type"`
+}
+
+// VectorSegment0Type defines model for VectorSegment.0.Type.
+type VectorSegment0Type string
+
+// VectorSegment1 A cubic Bézier segment.
+type VectorSegment1 struct {
+	// Control1 First control point.
+	Control1 VectorPoint `json:"control1"`
+
+	// Control2 Second control point.
+	Control2 VectorPoint `json:"control2"`
+
+	// To End point of the segment.
+	To   VectorPoint        `json:"to"`
+	Type VectorSegment1Type `json:"type"`
+}
+
+// VectorSegment1Type defines model for VectorSegment.1.Type.
+type VectorSegment1Type string
+
+// VectorStroke Stroke style of a `VectorPath`.
+type VectorStroke struct {
+	// Color Stroke colour.
+	Color VectorColor `json:"color"`
+
+	// DashPattern Dash pattern, or `None` for a solid line.
+	DashPattern *VectorDashPattern `json:"dash_pattern,omitempty"`
+
+	// LineCap How the ends of an open subpath are painted.
+	LineCap VectorLineCap `json:"line_cap"`
+
+	// LineJoin How corners between segments are painted.
+	LineJoin VectorLineJoin `json:"line_join"`
+
+	// Width Line width in points, in page coordinates (any content-stream scaling already applied).
+	Width float32 `json:"width"`
+}
+
+// VectorSubpath One continuous run of a `VectorPath`.
+type VectorSubpath struct {
+	// Closed Whether the subpath is closed.
+	//
+	// A closed subpath paints one extra straight segment from the end of its last segment
+	// back to `start`, as the PDF `h` operator does.
+	Closed bool `json:"closed"`
+
+	// Segments Segments leaving `start`, in order.
+	Segments *[]VectorSegment `json:"segments,omitempty"`
+
+	// Start Point the subpath starts at.
+	Start VectorPoint `json:"start"`
+}
+
 // VlmFallbackPolicy VLM fallback policy for OCR operations.
 //
 // Determines whether and when to use the deployment's VLM model for OCR.
@@ -11623,6 +12351,24 @@ type GetJobPageInventoryParams struct {
 	ProjectId *openapi_types.UUID `form:"project_id,omitempty" json:"project_id,omitempty"`
 }
 
+// ListModelsParams defines parameters for ListModels.
+type ListModelsParams struct {
+	// XProjectID Authorized project UUID. Defaults to the session project.
+	XProjectID *openapi_types.UUID `json:"X-Project-ID,omitempty"`
+}
+
+// SuggestPresetParams defines parameters for SuggestPreset.
+type SuggestPresetParams struct {
+	// XProjectID Authorized project UUID. Defaults to the session project.
+	XProjectID *openapi_types.UUID `json:"X-Project-ID,omitempty"`
+}
+
+// GetSavedBaselineParams defines parameters for GetSavedBaseline.
+type GetSavedBaselineParams struct {
+	// XProjectID Authorized project UUID. Defaults to the session project.
+	XProjectID *openapi_types.UUID `json:"X-Project-ID,omitempty"`
+}
+
 // ClearProjectExtractionConfigParams defines parameters for ClearProjectExtractionConfig.
 type ClearProjectExtractionConfigParams struct {
 	// XProjectID Selected project for an authenticated session
@@ -11656,6 +12402,24 @@ type ListRagDocumentsParams struct {
 	Cursor *openapi_types.UUID `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
+// AvailabilityParams defines parameters for Availability.
+type AvailabilityParams struct {
+	// XProjectID The explicitly selected project
+	XProjectID openapi_types.UUID `json:"X-Project-ID"`
+
+	// XCollectionID When supplied, availability is false unless it matches the current collection at the named path
+	XCollectionID *openapi_types.UUID `json:"X-Collection-ID,omitempty"`
+}
+
+// RetrieveRankedFullTextParams defines parameters for RetrieveRankedFullText.
+type RetrieveRankedFullTextParams struct {
+	// XProjectID Required for a human session. For an API key, must name its project when supplied
+	XProjectID *openapi_types.UUID `json:"X-Project-ID,omitempty"`
+
+	// XCollectionID When supplied, must match the current collection at the named path
+	XCollectionID *openapi_types.UUID `json:"X-Collection-ID,omitempty"`
+}
+
 // ListRoomsParams defines parameters for ListRooms.
 type ListRoomsParams struct {
 	Limit  *int64                `form:"limit,omitempty" json:"limit,omitempty"`
@@ -11670,6 +12434,12 @@ type ListRoomsParamsState string
 type UpdateRoomParams struct {
 	// IfMatch The room version the caller read, quoted or bare
 	IfMatch string `json:"If-Match"`
+}
+
+// ListRoomEligibleMembersParams defines parameters for ListRoomEligibleMembers.
+type ListRoomEligibleMembersParams struct {
+	Limit  *int64 `form:"limit,omitempty" json:"limit,omitempty"`
+	Offset *int64 `form:"offset,omitempty" json:"offset,omitempty"`
 }
 
 // ListRoomInvitationsParams defines parameters for ListRoomInvitations.
@@ -11780,6 +12550,9 @@ type ExtractJSONRequestBody = ExtractRequest
 // ExtractMultipartRequestBody defines body for Extract for multipart/form-data ContentType.
 type ExtractMultipartRequestBody = ExtractMultipartForm
 
+// SuggestPresetJSONRequestBody defines body for SuggestPreset for application/json ContentType.
+type SuggestPresetJSONRequestBody = PresetSuggestionRequest
+
 // SetProjectExtractionConfigJSONRequestBody defines body for SetProjectExtractionConfig for application/json ContentType.
 type SetProjectExtractionConfigJSONRequestBody = ExtractionConfig
 
@@ -11800,6 +12573,9 @@ type MigrateEmbeddingsJSONRequestBody = MigrateEmbeddingsRequest
 
 // RetrieveJSONRequestBody defines body for Retrieve for application/json ContentType.
 type RetrieveJSONRequestBody = RetrieveRequest
+
+// RetrieveRankedFullTextJSONRequestBody defines body for RetrieveRankedFullText for application/json ContentType.
+type RetrieveRankedFullTextJSONRequestBody = RankedRequest
 
 // AcceptRoomInvitationJSONRequestBody defines body for AcceptRoomInvitation for application/json ContentType.
 type AcceptRoomInvitationJSONRequestBody = RoomAcceptInvitationRequest
@@ -12900,6 +13676,42 @@ func (t EnrichJobStatus) MarshalJSON() ([]byte, error) {
 }
 
 func (t *EnrichJobStatus) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsEnrichSummarizationOptions0 returns the union data inside the EnrichSummarizationOptions as a EnrichSummarizationOptions0
+func (t EnrichSummarizationOptions) AsEnrichSummarizationOptions0() (EnrichSummarizationOptions0, error) {
+	var body EnrichSummarizationOptions0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromEnrichSummarizationOptions0 overwrites any union data inside the EnrichSummarizationOptions as the provided EnrichSummarizationOptions0
+func (t *EnrichSummarizationOptions) FromEnrichSummarizationOptions0(v EnrichSummarizationOptions0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeEnrichSummarizationOptions0 performs a merge with any union data inside the EnrichSummarizationOptions, using the provided EnrichSummarizationOptions0
+func (t *EnrichSummarizationOptions) MergeEnrichSummarizationOptions0(v EnrichSummarizationOptions0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t EnrichSummarizationOptions) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *EnrichSummarizationOptions) UnmarshalJSON(b []byte) error {
 	err := t.union.UnmarshalJSON(b)
 	return err
 }
@@ -15065,6 +15877,214 @@ func (t *PiiCategory) MergePiiCategory12(v PiiCategory12) error {
 	return err
 }
 
+// AsPiiCategory13 returns the union data inside the PiiCategory as a PiiCategory13
+func (t PiiCategory) AsPiiCategory13() (PiiCategory13, error) {
+	var body PiiCategory13
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromPiiCategory13 overwrites any union data inside the PiiCategory as the provided PiiCategory13
+func (t *PiiCategory) FromPiiCategory13(v PiiCategory13) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergePiiCategory13 performs a merge with any union data inside the PiiCategory, using the provided PiiCategory13
+func (t *PiiCategory) MergePiiCategory13(v PiiCategory13) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsPiiCategory14 returns the union data inside the PiiCategory as a PiiCategory14
+func (t PiiCategory) AsPiiCategory14() (PiiCategory14, error) {
+	var body PiiCategory14
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromPiiCategory14 overwrites any union data inside the PiiCategory as the provided PiiCategory14
+func (t *PiiCategory) FromPiiCategory14(v PiiCategory14) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergePiiCategory14 performs a merge with any union data inside the PiiCategory, using the provided PiiCategory14
+func (t *PiiCategory) MergePiiCategory14(v PiiCategory14) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsPiiCategory15 returns the union data inside the PiiCategory as a PiiCategory15
+func (t PiiCategory) AsPiiCategory15() (PiiCategory15, error) {
+	var body PiiCategory15
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromPiiCategory15 overwrites any union data inside the PiiCategory as the provided PiiCategory15
+func (t *PiiCategory) FromPiiCategory15(v PiiCategory15) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergePiiCategory15 performs a merge with any union data inside the PiiCategory, using the provided PiiCategory15
+func (t *PiiCategory) MergePiiCategory15(v PiiCategory15) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsPiiCategory16 returns the union data inside the PiiCategory as a PiiCategory16
+func (t PiiCategory) AsPiiCategory16() (PiiCategory16, error) {
+	var body PiiCategory16
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromPiiCategory16 overwrites any union data inside the PiiCategory as the provided PiiCategory16
+func (t *PiiCategory) FromPiiCategory16(v PiiCategory16) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergePiiCategory16 performs a merge with any union data inside the PiiCategory, using the provided PiiCategory16
+func (t *PiiCategory) MergePiiCategory16(v PiiCategory16) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsPiiCategory17 returns the union data inside the PiiCategory as a PiiCategory17
+func (t PiiCategory) AsPiiCategory17() (PiiCategory17, error) {
+	var body PiiCategory17
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromPiiCategory17 overwrites any union data inside the PiiCategory as the provided PiiCategory17
+func (t *PiiCategory) FromPiiCategory17(v PiiCategory17) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergePiiCategory17 performs a merge with any union data inside the PiiCategory, using the provided PiiCategory17
+func (t *PiiCategory) MergePiiCategory17(v PiiCategory17) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsPiiCategory18 returns the union data inside the PiiCategory as a PiiCategory18
+func (t PiiCategory) AsPiiCategory18() (PiiCategory18, error) {
+	var body PiiCategory18
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromPiiCategory18 overwrites any union data inside the PiiCategory as the provided PiiCategory18
+func (t *PiiCategory) FromPiiCategory18(v PiiCategory18) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergePiiCategory18 performs a merge with any union data inside the PiiCategory, using the provided PiiCategory18
+func (t *PiiCategory) MergePiiCategory18(v PiiCategory18) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsPiiCategory19 returns the union data inside the PiiCategory as a PiiCategory19
+func (t PiiCategory) AsPiiCategory19() (PiiCategory19, error) {
+	var body PiiCategory19
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromPiiCategory19 overwrites any union data inside the PiiCategory as the provided PiiCategory19
+func (t *PiiCategory) FromPiiCategory19(v PiiCategory19) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergePiiCategory19 performs a merge with any union data inside the PiiCategory, using the provided PiiCategory19
+func (t *PiiCategory) MergePiiCategory19(v PiiCategory19) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsPiiCategory20 returns the union data inside the PiiCategory as a PiiCategory20
+func (t PiiCategory) AsPiiCategory20() (PiiCategory20, error) {
+	var body PiiCategory20
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromPiiCategory20 overwrites any union data inside the PiiCategory as the provided PiiCategory20
+func (t *PiiCategory) FromPiiCategory20(v PiiCategory20) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergePiiCategory20 performs a merge with any union data inside the PiiCategory, using the provided PiiCategory20
+func (t *PiiCategory) MergePiiCategory20(v PiiCategory20) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
 func (t PiiCategory) MarshalJSON() ([]byte, error) {
 	b, err := t.union.MarshalJSON()
 	return b, err
@@ -15537,6 +16557,130 @@ func (t RoutingOutcome) MarshalJSON() ([]byte, error) {
 }
 
 func (t *RoutingOutcome) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsSuggestionBaseline0 returns the union data inside the SuggestionBaseline as a SuggestionBaseline0
+func (t SuggestionBaseline) AsSuggestionBaseline0() (SuggestionBaseline0, error) {
+	var body SuggestionBaseline0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromSuggestionBaseline0 overwrites any union data inside the SuggestionBaseline as the provided SuggestionBaseline0
+func (t *SuggestionBaseline) FromSuggestionBaseline0(v SuggestionBaseline0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeSuggestionBaseline0 performs a merge with any union data inside the SuggestionBaseline, using the provided SuggestionBaseline0
+func (t *SuggestionBaseline) MergeSuggestionBaseline0(v SuggestionBaseline0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsSuggestionBaseline1 returns the union data inside the SuggestionBaseline as a SuggestionBaseline1
+func (t SuggestionBaseline) AsSuggestionBaseline1() (SuggestionBaseline1, error) {
+	var body SuggestionBaseline1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromSuggestionBaseline1 overwrites any union data inside the SuggestionBaseline as the provided SuggestionBaseline1
+func (t *SuggestionBaseline) FromSuggestionBaseline1(v SuggestionBaseline1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeSuggestionBaseline1 performs a merge with any union data inside the SuggestionBaseline, using the provided SuggestionBaseline1
+func (t *SuggestionBaseline) MergeSuggestionBaseline1(v SuggestionBaseline1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t SuggestionBaseline) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *SuggestionBaseline) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsVectorSegment0 returns the union data inside the VectorSegment as a VectorSegment0
+func (t VectorSegment) AsVectorSegment0() (VectorSegment0, error) {
+	var body VectorSegment0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromVectorSegment0 overwrites any union data inside the VectorSegment as the provided VectorSegment0
+func (t *VectorSegment) FromVectorSegment0(v VectorSegment0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeVectorSegment0 performs a merge with any union data inside the VectorSegment, using the provided VectorSegment0
+func (t *VectorSegment) MergeVectorSegment0(v VectorSegment0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsVectorSegment1 returns the union data inside the VectorSegment as a VectorSegment1
+func (t VectorSegment) AsVectorSegment1() (VectorSegment1, error) {
+	var body VectorSegment1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromVectorSegment1 overwrites any union data inside the VectorSegment as the provided VectorSegment1
+func (t *VectorSegment) FromVectorSegment1(v VectorSegment1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeVectorSegment1 performs a merge with any union data inside the VectorSegment, using the provided VectorSegment1
+func (t *VectorSegment) MergeVectorSegment1(v VectorSegment1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t VectorSegment) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *VectorSegment) UnmarshalJSON(b []byte) error {
 	err := t.union.UnmarshalJSON(b)
 	return err
 }

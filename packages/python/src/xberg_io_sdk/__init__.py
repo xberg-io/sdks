@@ -12,12 +12,22 @@ from xberg_io_sdk._generated_api.models.file_extraction_config import FileExtrac
 from xberg_io_sdk._generated_api.models.job_result import JobResult
 from xberg_io_sdk._generated_api.models.job_result_error import JobResultError
 from xberg_io_sdk._generated_api.models.job_status import JobStatus
+from xberg_io_sdk._generated_api.models.list_room_eligible_members_response import ListRoomEligibleMembersResponse
 from xberg_io_sdk._generated_api.models.list_room_links_response import ListRoomLinksResponse
+from xberg_io_sdk._generated_api.models.preset_suggestion_draft_response import PresetSuggestionDraftResponse
+from xberg_io_sdk._generated_api.models.preset_suggestion_request import PresetSuggestionRequest
 from xberg_io_sdk._generated_api.models.project_extraction_config_response import ProjectExtractionConfigResponse
+from xberg_io_sdk._generated_api.models.ranked_availability import RankedAvailability
+from xberg_io_sdk._generated_api.models.ranked_request import RankedRequest
+from xberg_io_sdk._generated_api.models.retrieve_response import RetrieveResponse
 from xberg_io_sdk._generated_api.models.room_accept_invitation_request import RoomAcceptInvitationRequest
 from xberg_io_sdk._generated_api.models.room_link_response import RoomLinkResponse
+from xberg_io_sdk._generated_api.models.saved_suggestion_baseline_response import SavedSuggestionBaselineResponse
+from xberg_io_sdk._generated_api.models.suggestion_models_response import SuggestionModelsResponse
+from xberg_io_sdk._generated_pro.models.document_submission import DocumentSubmission
 from xberg_io_sdk._generated_pro.models.health_response import HealthResponse as ProHealthResponse
 from xberg_io_sdk._generated_pro.models.pro_integration_list_response import ProIntegrationListResponse
+from xberg_io_sdk._generated_pro.models.registered_document_request import RegisteredDocumentRequest
 from xberg_io_sdk._generated_pro.models.update_project_request import UpdateProjectRequest as ProUpdateProjectRequest
 from xberg_io_sdk.client import AsyncXbergClient, EnterpriseHealth, GetJobResponse, XbergClient
 from xberg_io_sdk.errors import (
@@ -58,6 +68,7 @@ __all__ = [
     "AuthError",
     "CreateRoomLinkRequest",
     "DataRoomsDisabledError",
+    "DocumentSubmission",
     "EnterpriseHealth",
     "ExtractedDocument",
     "ExtractionConfig",
@@ -73,20 +84,29 @@ __all__ = [
     "JobResultError",
     "JobStatus",
     "ListIntegrationsResponse",
+    "ListRoomEligibleMembersResponse",
     "ListRoomLinksResponse",
     "NotFoundError",
     "PreconditionFailedError",
     "PreconditionRequiredError",
+    "PresetSuggestionDraftResponse",
+    "PresetSuggestionRequest",
     "ProHealthResponse",
     "ProIntegrationListResponse",
     "ProUpdateProjectRequest",
     "ProjectExtractionConfigResponse",
+    "RankedAvailability",
+    "RankedRequest",
     "RateLimitError",
+    "RegisteredDocumentRequest",
     "RequestTimeoutError",
     "ResultExpiredError",
+    "RetrieveResponse",
     "RoomAcceptInvitationRequest",
     "RoomLinkResponse",
+    "SavedSuggestionBaselineResponse",
     "ServerError",
+    "SuggestionModelsResponse",
     "TimeoutError",
     "ValidationError",
     "WebhookSignatureError",

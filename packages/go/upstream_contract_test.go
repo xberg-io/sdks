@@ -160,3 +160,19 @@ func TestUpstreamSandboxAndHealthResponseShapes(t *testing.T) {
 		t.Fatalf("health response = %#v", health)
 	}
 }
+
+func TestEnterpriseSelfHostedLLMOmitsUnsetKey(t *testing.T) {
+	endpoint := "https://provider.example.test"
+	llm := xberg.LlmConfig{BaseUrl: &endpoint, Model: "ollama/example"}
+	encoded, err := json.Marshal(llm)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var object map[string]json.RawMessage
+	if err := json.Unmarshal(encoded, &object); err != nil {
+		t.Fatal(err)
+	}
+	if _, found := object["api_key"]; found {
+		t.Fatalf("unset key on wire: %s", encoded)
+	}
+}

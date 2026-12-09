@@ -38,6 +38,17 @@ export type JobResult = components["schemas"]["JobResult"];
 /** A non-fatal per-document error attached to a {@link JobResult}. */
 export type JobResultError = components["schemas"]["JobResultError"];
 
+export type DocumentSubmission = proComponents["schemas"]["DocumentSubmission"];
+export type ListRoomEligibleMembersResponse = components["schemas"]["ListRoomEligibleMembersResponse"];
+export type PresetSuggestionDraftResponse = components["schemas"]["PresetSuggestionDraftResponse"];
+export type PresetSuggestionRequest = components["schemas"]["PresetSuggestionRequest"];
+export type RankedAvailability = components["schemas"]["RankedAvailability"];
+export type RankedRequest = components["schemas"]["RankedRequest"];
+export type RegisteredDocumentRequest = proComponents["schemas"]["RegisteredDocumentRequest"];
+export type RetrieveResponse = components["schemas"]["RetrieveResponse"];
+export type SavedSuggestionBaselineResponse = components["schemas"]["SavedSuggestionBaselineResponse"];
+export type SuggestionModelsResponse = components["schemas"]["SuggestionModelsResponse"];
+
 // -- Shared saved presets (both specs declare these identically) --
 export type ListSavedPresetsResponse = components["schemas"]["ListSavedPresetsResponse"];
 export type SavedPresetSummary = components["schemas"]["SavedPresetSummary"];

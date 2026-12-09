@@ -1,4 +1,4 @@
-"""Wire-level checks for endpoints added in the Pro 0.5.0 spec sync."""
+"""Wire-level checks for endpoints added by released spec refreshes."""
 
 from __future__ import annotations
 
@@ -135,6 +135,88 @@ class Operation(NamedTuple):
             200,
         ),
         Operation("pro_delete_project", "pro", "DELETE", PROJECT_PATH, (PROJECT,), {}, None, None, 204),
+        Operation(
+            "register_extraction_document",
+            "pro",
+            "POST",
+            "/v1/extract/registered",
+            ({"data": "eA==", "filename": "sample.pdf", "mime_type": "application/pdf"},),
+            {"project_id": PROJECT},
+            {"data": "eA==", "filename": "sample.pdf", "mime_type": "application/pdf"},
+            {"job_id": ROOM, "document_id": LINK, "version_sequence": 1},
+            202,
+        ),
+        Operation(
+            "rag_ranked_full_text_availability",
+            "pro",
+            "GET",
+            "/v1/rag/collections/my%2Fcollection/ranked-full-text-availability",
+            ("my/collection",),
+            {},
+            None,
+            {"available": True},
+            200,
+        ),
+        Operation(
+            "rag_retrieve_ranked_full_text",
+            "enterprise",
+            "POST",
+            "/v1/rag/collections/collection/retrieve-ranked-full-text",
+            ("collection", {"query": "phrase"}),
+            {},
+            {"query": "phrase"},
+            {
+                "chunks": [],
+                "latency_breakdown": {"retrieve_ms": 1, "total_ms": 2},
+                "mode": "full_text",
+                "rerank": {"status": "not_requested"},
+            },
+            200,
+        ),
+        Operation(
+            "list_preset_suggestion_models",
+            "enterprise",
+            "GET",
+            "/v1/preset-suggestions",
+            (),
+            {},
+            None,
+            {"models": ["fixture-model"]},
+            200,
+        ),
+        Operation(
+            "get_saved_preset_suggestion_baseline",
+            "enterprise",
+            "GET",
+            f"/v1/preset-suggestions/saved-presets/{ROOM}",
+            (ROOM,),
+            {},
+            None,
+            {"kind": "saved", "fingerprint": "fixture", "preset_id": ROOM, "updated_at": NOW},
+            200,
+        ),
+        Operation(
+            "list_room_eligible_members",
+            "enterprise",
+            "GET",
+            f"/v1/rooms/{ROOM}/eligible-members?limit=2",
+            (ROOM,),
+            {"limit": 2},
+            None,
+            {"members": [], "limit": 2, "offset": 0, "total": 0},
+            200,
+        ),
+        Operation(
+            "list_documents",
+            "pro",
+            "GET",
+            "/v1/documents",
+            (),
+            {},
+            None,
+            {"documents": [], "limit": 50, "offset": 0, "total": 0},
+            200,
+        ),
     ],
 )
 @respx.mock
@@ -157,7 +239,7 @@ async def test_release_operation_wire_contract(
     assert route.call_count == 1
     request = route.calls.last.request
     assert request.headers.get("authorization") == f"Bearer {kwargs.get('session_token', api_key)}"
-    assert request.headers.get("x-project-id") == (PROJECT if path == CONFIG_PATH else None)
+    assert request.headers.get("x-project-id") == (PROJECT if path == CONFIG_PATH else kwargs.get("project_id"))
     assert (json.loads(request.content) if request.content else None) == body
     if response is None:
         assert result is None

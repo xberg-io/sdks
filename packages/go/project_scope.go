@@ -8,8 +8,9 @@ import (
 )
 
 const (
-	extractPath      = "/v1/extract"
-	extractKeyedPath = "/v1/extract/keyed"
+	extractPath           = "/v1/extract"
+	extractKeyedPath      = "/v1/extract/keyed"
+	extractRegisteredPath = "/v1/extract/registered"
 )
 
 type proProjectKey struct{}
@@ -24,9 +25,18 @@ func WithProProject(ctx context.Context, projectID string) context.Context {
 	return context.WithValue(ctx, proProjectKey{}, projectID)
 }
 
+func isExtractionSubmission(path string) bool {
+	switch path {
+	case extractPath, extractKeyedPath, extractRegisteredPath:
+		return true
+	default:
+		return false
+	}
+}
+
 func ownsJobProjectScope(method, path string) bool {
 	parts := strings.Split(strings.TrimPrefix(path, "/"), "/")
-	if path == extractPath || path == extractKeyedPath {
+	if isExtractionSubmission(path) {
 		return method == methodPost
 	}
 	if ownsCrawlOrEnrichProjectScope(method, parts) {
@@ -96,7 +106,8 @@ func ownsRagHeaderProjectScope(method, path string) bool {
 		return method == methodGet || method == methodDelete
 	}
 	return len(parts) == 5 && ((parts[4] == "documents" && (method == methodGet || method == methodPost || method == methodDelete)) ||
-		(parts[4] == "retrieve" && method == methodPost))
+		((parts[4] == "retrieve" || parts[4] == "retrieve-ranked-full-text") && method == methodPost) ||
+		(parts[4] == "ranked-full-text-availability" && method == methodGet))
 }
 
 func ownsSavedPresetHeaderProjectScope(method, path string) bool {
@@ -165,7 +176,7 @@ func (c *Client) applyProProject(ctx context.Context, spec requestSpec) (request
 	if err := c.requireTier(ctx, TargetPro, "job project selection"); err != nil {
 		return spec, err
 	}
-	if u.Path == extractPath || u.Path == extractKeyedPath {
+	if isExtractionSubmission(u.Path) {
 		spec.projectID = projectID
 	} else {
 		query := u.Query()

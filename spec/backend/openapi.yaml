@@ -8077,6 +8077,23 @@ components:
                 - "null"
               description: Optional value or parameter for the annotation.
       description: Types of inline text annotations.
+    AnnotationPoint:
+      type: object
+      description: |-
+        One point of an annotation's geometry, in PDF page points with y increasing
+        upwards.
+      required:
+        - x
+        - "y"
+      properties:
+        x:
+          type: number
+          format: double
+          description: Horizontal coordinate in PDF points.
+        "y":
+          type: number
+          format: double
+          description: Vertical coordinate in PDF points, increasing upwards.
     ApiKeyResponse:
       type: object
       description: |-
@@ -12323,6 +12340,83 @@ components:
           type: string
         url:
           type: string
+    MeasureData:
+      type: object
+      description: |-
+        A PDF measurement dictionary (PDF `/Measure`, ISO 32000-1 §12.9).
+
+        Number format arrays are exposed as their flattened numeric entries because
+        the PDF specification allows nested arrays and the meaning of the entries is
+        producer-specific. `scale_ratio` keeps the producer's
+        own scale text, which the drawing-set parser can turn into a number.
+      properties:
+        angle:
+          type:
+            - array
+            - "null"
+          items:
+            type: number
+            format: double
+          description: Flattened numeric entries of the `/T` angle number format array.
+        area:
+          type:
+            - array
+            - "null"
+          items:
+            type: number
+            format: double
+          description: Flattened numeric entries of the `/A` area number format array.
+        distance:
+          type:
+            - array
+            - "null"
+          items:
+            type: number
+            format: double
+          description: Flattened numeric entries of the `/D` distance number format array.
+        origin:
+          type:
+            - string
+            - "null"
+          description: Name of the coordinate origin (PDF `/O`).
+        scale_ratio:
+          type:
+            - string
+            - "null"
+          description: |-
+            The producer's scale-ratio text (PDF `/R`), for example
+            `"3/8 in = 1 ft"`.
+        slope:
+          type:
+            - array
+            - "null"
+          items:
+            type: number
+            format: double
+          description: Flattened numeric entries of the `/S` slope number format array.
+        subtype:
+          type:
+            - string
+            - "null"
+          description: |-
+            Measure subtype: `RL` for a rectilinear drawing, `GEO` for geospatial
+            data.
+        x:
+          type:
+            - array
+            - "null"
+          items:
+            type: number
+            format: double
+          description: Flattened numeric entries of the `/X` number format array.
+        "y":
+          type:
+            - array
+            - "null"
+          items:
+            type: number
+            format: double
+          description: Flattened numeric entries of the `/Y` number format array.
     MemberResponse:
       type: object
       description: Project member details.
@@ -13245,6 +13339,16 @@ components:
         content:
           type: string
           description: Text content for this page
+        geometry:
+          $ref: '#/components/schemas/PageGeometry'
+          description: |-
+            Vector geometry (lines, curves and filled shapes) of this page.
+
+            Set only for PDF pages when `pdf_options.extract_vector_geometry` is on; `None` on
+            every other page, for every other format, and on a page that drew no path. Coordinates
+            are in page points with y increasing upwards — the same frame as text bounds in
+            `ElementMetadata.coordinates` — and content-stream and Form
+            XObject transforms are already applied. See `PageGeometry`.
         hierarchy:
           $ref: '#/components/schemas/PageHierarchy'
           description: |-
@@ -13341,6 +13445,18 @@ components:
 
             Serializes as `Vec<Table>` for JSON compatibility while maintaining
             Arc semantics in-memory for zero-copy sharing.
+        viewports:
+          type: array
+          items:
+            $ref: '#/components/schemas/PageViewport'
+          description: |-
+            Page viewport dictionaries (PDF `/VP`), when the page defines any.
+
+            A construction drawing uses one viewport per plan, detail or elevation;
+            each carries its bounds, name and measure dictionary (the view's scale).
+            Read for every PDF page regardless of `extract_vector_geometry`, because
+            the entries are a page-level annotation aid rather than path output.
+            `None` on every other format and on a page without `/VP`.
     PageDimensions:
       type: object
       required:
@@ -13351,6 +13467,35 @@ components:
           type: number
         width:
           type: number
+    PageGeometry:
+      type: object
+      description: |-
+        Vector geometry of one page.
+
+        Only populated for PDF pages, and only when
+        `PdfConfig.extract_vector_geometry` is on.
+        A dense drawing sheet can hold more than ten thousand paths, so this output is off by
+        default.
+      properties:
+        paths:
+          type: array
+          items:
+            $ref: '#/components/schemas/VectorPath'
+          description: |-
+            Painted paths, in content-stream drawing order.
+
+            Clipping paths alone are not painted and are therefore not listed.
+        regions:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlanRegion'
+          description: |-
+            Closed faces recovered from the page's line segments.
+
+            Set only when `pdf_options.plan_regions` is enabled and the
+            `plan-regions` feature is compiled in. Each face carries its polygon, its
+            area in square page points, and the page text inside it. Ordering is
+            deterministic: largest area first, then by the face's upper-left corner.
     PageHierarchy:
       type: object
       description: |-
@@ -13533,6 +13678,27 @@ components:
         - page
         - slide
         - sheet
+    PageViewport:
+      type: object
+      description: |-
+        A page viewport (PDF `/VP`, ISO 32000-1 §12.5.6.19).
+
+        Construction drawings use one viewport per plan, detail or elevation, and
+        the viewport's measure dictionary carries that view's scale.
+      required:
+        - bounding_box
+      properties:
+        bounding_box:
+          $ref: '#/components/schemas/BoundingBox'
+          description: Viewport bounds in PDF page points with y increasing upwards.
+        measure:
+          $ref: '#/components/schemas/MeasureData'
+          description: Measurement dictionary for this viewport, when present.
+        name:
+          type:
+            - string
+            - "null"
+          description: Viewport name, read from `/Name`, then `/NM`, then `/T`.
     PdfAnnotation:
       type: object
       description: A PDF annotation extracted from a document page.
@@ -13563,6 +13729,18 @@ components:
             - string
             - "null"
           description: Text content of the annotation (e.g., comment text, link URL).
+        ink_list:
+          type:
+            - array
+            - "null"
+          items:
+            type: array
+            items:
+              $ref: '#/components/schemas/AnnotationPoint'
+          description: |-
+            One point list per stroke of an Ink annotation (PDF `/InkList`), each in
+            PDF page points with y increasing upwards. `None` for every other
+            subtype.
         marked_text:
           type:
             - string
@@ -13572,6 +13750,15 @@ components:
             page content underneath the marked-up region. Populated for
             Highlight, Underline, StrikeOut, and Squiggly annotations when the
             underlying text could be recovered.
+        measure:
+          $ref: '#/components/schemas/MeasureData'
+          description: |-
+            Measurement dictionary of a geometric annotation (PDF `/Measure`).
+
+            Measured takeoff tools save their work as a polygon with a measure
+            dictionary; reading it lets a caller turn the polygon's page-space
+            coordinates into a real-world quantity. `None` when the annotation
+            carries no `/Measure`.
         modified:
           type:
             - string
@@ -13599,6 +13786,19 @@ components:
             - string
             - "null"
           description: Subject of the annotation (PDF `/Subj` entry).
+        vertices:
+          type:
+            - array
+            - "null"
+          items:
+            $ref: '#/components/schemas/AnnotationPoint'
+          description: |-
+            Vertices of a Line, Polygon or PolyLine annotation.
+
+            A `Line` annotation carries its two `/L` endpoints; a `Polygon` or
+            `PolyLine` carries its `/Vertices`. Coordinates are in PDF page points
+            with y increasing upwards, the same frame as `bounding_box`.
+            `None` for every other subtype.
     PdfAnnotationType:
       type: string
       description: Type of PDF annotation.
@@ -13890,7 +14090,49 @@ components:
                 fields rather than constructing `Custom` directly via the
                 `categories` filter — the pattern engine cannot detect arbitrary text
                 from a category name alone.
-      description: PII categories the pattern engine recognises.
+        - type: string
+          description: |-
+            National identity or citizen number. Opt-in; narrowed by `RedactionConfig::countries`.
+            No country has a detector for it yet, so selecting it matches nothing.
+          enum:
+            - national_id
+        - type: string
+          description: Personal tax identification number (e.g. the German Steuer-IdNr). Opt-in.
+          enum:
+            - tax_id
+        - type: string
+          description: Social security or pension insurance number. Opt-in.
+          enum:
+            - social_security_id
+        - type: string
+          description: Health insurance number. Opt-in.
+          enum:
+            - health_insurance_id
+        - type: string
+          description: Identity card or other identity document number. Opt-in.
+          enum:
+            - identity_document
+        - type: string
+          description: Passport number. Opt-in.
+          enum:
+            - passport_number
+        - type: string
+          description: |-
+            Driving licence number. Opt-in. No country has a detector for it yet,
+            so selecting it matches nothing.
+          enum:
+            - driver_license
+        - type: string
+          description: |-
+            VAT identification number. Opt-in. No country has a detector for it yet,
+            so selecting it matches nothing.
+          enum:
+            - vat_id
+      description: |-
+        PII categories the pattern engine recognises.
+
+        Variants are append-only: generated FFI bindings number them by position, so a
+        new variant goes after the last one, never between existing ones.
     PixelDimensions:
       type: object
       required:
@@ -13923,6 +14165,35 @@ components:
             - "null"
           format: int64
           description: Maximum pages allowed per month (null = unlimited)
+    PlanRegion:
+      type: object
+      description: |-
+        One closed face recovered from a page's line segments.
+
+        Coordinates are in PDF page points with y increasing upwards. The area is in
+        square page points; convert it with the view's scale to get a real-world
+        quantity.
+      required:
+        - area
+        - bounding_box
+      properties:
+        area:
+          type: number
+          format: double
+          description: Area of the face in square page points (always non-negative).
+        bounding_box:
+          $ref: '#/components/schemas/BoundingBox'
+          description: Axis-aligned bounds of the face.
+        polygon:
+          type: array
+          items:
+            $ref: '#/components/schemas/VectorPoint'
+          description: Polygon vertices in drawing order, without a repeated closing point.
+        text:
+          type: string
+          description: |-
+            Page text whose span centre lies inside the face, in reading order and
+            joined by single spaces. Empty when no text is inside.
     PortalResponse:
       type: object
       description: Response body for a Stripe Customer Portal Session
@@ -14362,11 +14633,23 @@ components:
         category:
           $ref: '#/components/schemas/PiiCategory'
           description: PII category that fired this redaction.
+        country:
+          type:
+            - string
+            - "null"
+          description: |-
+            ISO 3166-1 alpha-2 code of the country whose identifier fired, for the
+            national identifier categories (e.g. `"DE"`).
         end:
           type: integer
           format: int32
           description: Byte-offset end (exclusive) in the original `ExtractedDocument::content`.
           minimum: 0
+        identifier:
+          type:
+            - string
+            - "null"
+          description: Identifier that fired, for the national identifier categories (e.g. `"de.tax_id"`).
         replacement_token:
           type: string
           description: |-
@@ -15702,6 +15985,192 @@ components:
           type: string
           description: User ID from the identity provider.
           example: user-id-abc123
+    VectorColor:
+      type: object
+      description: An RGB colour with channels in `0.0..=1.0` in the page's colour space.
+      required:
+        - r
+        - g
+        - b
+      properties:
+        b:
+          type: number
+          format: float
+          description: Blue channel.
+        g:
+          type: number
+          format: float
+          description: Green channel.
+        r:
+          type: number
+          format: float
+          description: Red channel.
+    VectorDashPattern:
+      type: object
+      description: Dash pattern of a `VectorStroke`.
+      required:
+        - dashes
+        - phase
+      properties:
+        dashes:
+          type: array
+          items:
+            type: number
+            format: float
+          description: Alternating on/off lengths in points, starting with an on length.
+        phase:
+          type: number
+          format: float
+          description: Distance into the pattern at which the stroke starts.
+    VectorLineCap:
+      type: string
+      description: How the ends of an open stroked subpath are painted.
+      enum:
+        - butt
+        - round
+        - square
+    VectorLineJoin:
+      type: string
+      description: How corners of a stroked subpath are painted.
+      enum:
+        - miter
+        - round
+        - bevel
+    VectorPath:
+      type: object
+      description: |-
+        One painted vector path, in page coordinates.
+
+        A single painting operator can carry several subpaths (for example a table rule and a
+        rectangle drawn before one `f`), so a path is a list of `VectorSubpath`s sharing one
+        paint style.
+      required:
+        - bounding_box
+      properties:
+        bounding_box:
+          $ref: '#/components/schemas/BoundingBox'
+          description: |-
+            Axis-aligned bounds of the path's geometry, without the stroke extension.
+
+            This is the geometry as constructed: a cubic segment's control points are included,
+            so the box bounds the curve without being tight to it. A stroke straddles the path by
+            half its width on each side, which this box does not include.
+        fill_color:
+          $ref: '#/components/schemas/VectorColor'
+          description: Fill colour, or `None` when the path is not filled.
+        layer:
+          type: string
+          description: |-
+            Name of the Optional Content Group (PDF "layer") the path was drawn under, when the
+            producer tagged it. CAD and BIM exports commonly name layers such as `A-WALL`, and a
+            consumer can use the name to select the drawing discipline it wants.
+        stroke:
+          $ref: '#/components/schemas/VectorStroke'
+          description: Stroke style, or `None` when the path is not stroked.
+        subpaths:
+          type: array
+          items:
+            $ref: '#/components/schemas/VectorSubpath'
+          description: Subpaths, in the order the path built them.
+    VectorPoint:
+      type: object
+      description: A point in page coordinates.
+      required:
+        - x
+        - "y"
+      properties:
+        x:
+          type: number
+          format: float
+          description: Horizontal coordinate in PDF points.
+        "y":
+          type: number
+          format: float
+          description: Vertical coordinate in PDF points, increasing upwards.
+    VectorSegment:
+      oneOf:
+        - type: object
+          description: A straight segment.
+          required:
+            - to
+            - type
+          properties:
+            to:
+              $ref: '#/components/schemas/VectorPoint'
+              description: End point of the segment.
+            type:
+              type: string
+              enum:
+                - line
+        - type: object
+          description: A cubic Bézier segment.
+          required:
+            - control1
+            - control2
+            - to
+            - type
+          properties:
+            control1:
+              $ref: '#/components/schemas/VectorPoint'
+              description: First control point.
+            control2:
+              $ref: '#/components/schemas/VectorPoint'
+              description: Second control point.
+            to:
+              $ref: '#/components/schemas/VectorPoint'
+              description: End point of the segment.
+            type:
+              type: string
+              enum:
+                - cubic
+      description: One segment of a `VectorSubpath`.
+    VectorStroke:
+      type: object
+      description: Stroke style of a `VectorPath`.
+      required:
+        - color
+        - width
+        - line_cap
+        - line_join
+      properties:
+        color:
+          $ref: '#/components/schemas/VectorColor'
+          description: Stroke colour.
+        dash_pattern:
+          $ref: '#/components/schemas/VectorDashPattern'
+          description: Dash pattern, or `None` for a solid line.
+        line_cap:
+          $ref: '#/components/schemas/VectorLineCap'
+          description: How the ends of an open subpath are painted.
+        line_join:
+          $ref: '#/components/schemas/VectorLineJoin'
+          description: How corners between segments are painted.
+        width:
+          type: number
+          format: float
+          description: Line width in points, in page coordinates (any content-stream scaling already applied).
+    VectorSubpath:
+      type: object
+      description: One continuous run of a `VectorPath`.
+      required:
+        - start
+        - closed
+      properties:
+        closed:
+          type: boolean
+          description: |-
+            Whether the subpath is closed.
+
+            A closed subpath paints one extra straight segment from the end of its last segment
+            back to `start`, as the PDF `h` operator does.
+        segments:
+          type: array
+          items:
+            $ref: '#/components/schemas/VectorSegment'
+          description: Segments leaving `start`, in order.
+        start:
+          $ref: '#/components/schemas/VectorPoint'
+          description: Point the subpath starts at.
     WebhookDeliveryDetailResponse:
       type: object
       description: |-

@@ -71,6 +71,7 @@ from xberg_io_sdk._generated_api.models.list_managed_embedding_presets_response 
 )
 from xberg_io_sdk._generated_api.models.list_project_documents_response import ListProjectDocumentsResponse
 from xberg_io_sdk._generated_api.models.list_rag_documents_response import ListRagDocumentsResponse
+from xberg_io_sdk._generated_api.models.list_room_eligible_members_response import ListRoomEligibleMembersResponse
 from xberg_io_sdk._generated_api.models.list_room_invitations_response import ListRoomInvitationsResponse
 from xberg_io_sdk._generated_api.models.list_room_links_response import ListRoomLinksResponse
 from xberg_io_sdk._generated_api.models.list_room_members_response import ListRoomMembersResponse
@@ -79,6 +80,7 @@ from xberg_io_sdk._generated_api.models.list_saved_presets_response import ListS
 from xberg_io_sdk._generated_api.models.list_tuning_profiles_response import ListTuningProfilesResponse
 from xberg_io_sdk._generated_api.models.list_webhook_deliveries_response import ListWebhookDeliveriesResponse
 from xberg_io_sdk._generated_api.models.preset_detail import PresetDetail
+from xberg_io_sdk._generated_api.models.preset_suggestion_draft_response import PresetSuggestionDraftResponse
 from xberg_io_sdk._generated_api.models.preset_summary import PresetSummary
 from xberg_io_sdk._generated_api.models.presign_upload_response import PresignUploadResponse
 from xberg_io_sdk._generated_api.models.project_extraction_config_response import ProjectExtractionConfigResponse
@@ -86,7 +88,9 @@ from xberg_io_sdk._generated_api.models.public_item_content_response import Publ
 from xberg_io_sdk._generated_api.models.public_items_response import PublicItemsResponse
 from xberg_io_sdk._generated_api.models.public_room_response import PublicRoomResponse
 from xberg_io_sdk._generated_api.models.publication_response import PublicationResponse
+from xberg_io_sdk._generated_api.models.ranked_availability import RankedAvailability
 from xberg_io_sdk._generated_api.models.reorder_items_response import ReorderItemsResponse
+from xberg_io_sdk._generated_api.models.retrieve_response import RetrieveResponse
 from xberg_io_sdk._generated_api.models.room_invitation_response import RoomInvitationResponse
 from xberg_io_sdk._generated_api.models.room_item_response import RoomItemResponse
 from xberg_io_sdk._generated_api.models.room_link_access_response import RoomLinkAccessResponse
@@ -94,6 +98,8 @@ from xberg_io_sdk._generated_api.models.room_link_response import RoomLinkRespon
 from xberg_io_sdk._generated_api.models.room_member_response import RoomMemberResponse
 from xberg_io_sdk._generated_api.models.room_response import RoomResponse
 from xberg_io_sdk._generated_api.models.saved_preset_detail import SavedPresetDetail
+from xberg_io_sdk._generated_api.models.saved_suggestion_baseline_response import SavedSuggestionBaselineResponse
+from xberg_io_sdk._generated_api.models.suggestion_models_response import SuggestionModelsResponse
 from xberg_io_sdk._generated_api.models.tuning_profile_detail import TuningProfileDetail
 from xberg_io_sdk._generated_api.models.update_saved_preset_response import UpdateSavedPresetResponse
 from xberg_io_sdk._generated_api.models.webhook_delivery_detail_response import WebhookDeliveryDetailResponse
@@ -190,6 +196,7 @@ from xberg_io_sdk._generated_backend.models.webhook_test_response import (
 )
 from xberg_io_sdk._generated_pro.models.begin_o_auth_response import BeginOAuthResponse
 from xberg_io_sdk._generated_pro.models.create_api_key_response import CreateApiKeyResponse
+from xberg_io_sdk._generated_pro.models.document_submission import DocumentSubmission
 from xberg_io_sdk._generated_pro.models.health_response import HealthResponse as ProHealthResponse
 from xberg_io_sdk._generated_pro.models.integration_response import IntegrationResponse
 from xberg_io_sdk._generated_pro.models.integration_sync_response import IntegrationSyncResponse
@@ -219,8 +226,10 @@ if TYPE_CHECKING:
     from xberg_io_sdk._generated_api.models.create_saved_preset_request import CreateSavedPresetRequest
     from xberg_io_sdk._generated_api.models.enrich_text_request import EnrichTextRequest
     from xberg_io_sdk._generated_api.models.extraction_config import ExtractionConfig
+    from xberg_io_sdk._generated_api.models.preset_suggestion_request import PresetSuggestionRequest
     from xberg_io_sdk._generated_api.models.presign_upload_request import PresignUploadRequest
     from xberg_io_sdk._generated_api.models.promote_profile_request import PromoteProfileRequest
+    from xberg_io_sdk._generated_api.models.ranked_request import RankedRequest
     from xberg_io_sdk._generated_api.models.reorder_items_request import ReorderItemsRequest
     from xberg_io_sdk._generated_api.models.room_accept_invitation_request import RoomAcceptInvitationRequest
     from xberg_io_sdk._generated_api.models.room_change_role_request import RoomChangeRoleRequest
@@ -293,6 +302,7 @@ if TYPE_CHECKING:
     from xberg_io_sdk._generated_pro.models.create_api_key_request import CreateApiKeyRequest
     from xberg_io_sdk._generated_pro.models.create_integration_request import CreateIntegrationRequest
     from xberg_io_sdk._generated_pro.models.create_project_request import CreateProjectRequest
+    from xberg_io_sdk._generated_pro.models.registered_document_request import RegisteredDocumentRequest
     from xberg_io_sdk._generated_pro.models.set_integration_sync_request import SetIntegrationSyncRequest
     from xberg_io_sdk._generated_pro.models.update_project_request import (
         UpdateProjectRequest as ProUpdateProjectRequest,
@@ -322,7 +332,7 @@ _TUNING_PROFILES_PATH = "/v1/tuning-profiles"
 _ENRICH_PATH = "/v1/enrich"
 _EXTRACTIONS_PATH = "/v1/extractions"
 # ~keep Both extraction submissions take the Pro project selector as `X-Project-ID`, not a query parameter.
-_EXTRACT_PATHS = frozenset({"/v1/extract", "/v1/extract/keyed"})
+_EXTRACT_PATHS = frozenset({"/v1/extract", "/v1/extract/keyed", "/v1/extract/registered"})
 _ROOMS_PATH = "/v1/rooms"
 _PUBLIC_ROOMS_PATH = "/public/rooms"
 
@@ -1348,6 +1358,16 @@ class XbergClient(_BaseClient):
         job_ids = _job_ids_from_extract_response(payload)
         return [_extraction_job(self.get_job(job_id, project_id=project_id)) for job_id in job_ids]
 
+    def register_extraction_document(
+        self, body: RegisteredDocumentRequest | Mapping[str, Any], *, project_id: str | None = None
+    ) -> DocumentSubmission:
+        """Register a document using Pro's default extraction plan."""
+        self._require_tier("pro", "register_extraction_document")
+        payload = self._request_json(
+            "POST", "/v1/extract/registered", json_body=_coerce_body(body), project_id=project_id
+        )
+        return DocumentSubmission.from_dict(_expect_object(payload, "registered extraction"))
+
     def get_job(self, job_id: str, *, project_id: str | None = None) -> GetJobResponse:
         """Fetch a tagged extraction or crawl job record (``GET /v1/jobs/{id}``)."""
         return _parse_get_job(self._request_json("GET", f"/v1/jobs/{_q(job_id)}", project_id=project_id))
@@ -1498,6 +1518,18 @@ class XbergClient(_BaseClient):
         """Retrieve chunks from a RAG collection (``POST /v1/rag/collections/{name}/retrieve``)."""
         return self._request_json("POST", f"/v1/rag/collections/{_q(name)}/retrieve", json_body=body)
 
+    def rag_ranked_full_text_availability(self, name: str) -> RankedAvailability:
+        """Check whether ranked full-text retrieval is available for a collection."""
+        payload = self._request_json("GET", f"/v1/rag/collections/{_q(name)}/ranked-full-text-availability")
+        return RankedAvailability.from_dict(_expect_object(payload, "ranked retrieval availability"))
+
+    def rag_retrieve_ranked_full_text(self, name: str, body: RankedRequest | Mapping[str, Any]) -> RetrieveResponse:
+        """Search a collection using ranked full-text retrieval."""
+        payload = self._request_json(
+            "POST", f"/v1/rag/collections/{_q(name)}/retrieve-ranked-full-text", json_body=_coerce_body(body)
+        )
+        return RetrieveResponse.from_dict(_expect_object(payload, "ranked retrieval"))
+
     def migrate_rag_embeddings(self, name: str, body: Mapping[str, Any]) -> Any:
         """Kick off an embedding migration (``POST /v1/rag/collections/{name}/migrate-embeddings``)."""
         return self._request_json("POST", f"/v1/rag/collections/{_q(name)}/migrate-embeddings", json_body=body)
@@ -1523,6 +1555,24 @@ class XbergClient(_BaseClient):
     def get_preset_sample(self, preset_id: str, name: str) -> bytes:
         """Fetch a preset's bundled sample document (``GET /v1/presets/{id}/sample/{name}``, raw bytes)."""
         return self._request_bytes("GET", f"/v1/presets/{_q(preset_id)}/sample/{_q(name)}")
+
+    def list_preset_suggestion_models(self) -> SuggestionModelsResponse:
+        """Enterprise only: list models available for preset suggestions."""
+        self._require_tier("enterprise", "list_preset_suggestion_models")
+        payload = self._request_json("GET", "/v1/preset-suggestions")
+        return SuggestionModelsResponse.from_dict(_expect_object(payload, "preset suggestion models"))
+
+    def get_saved_preset_suggestion_baseline(self, preset_id: str) -> SavedSuggestionBaselineResponse:
+        """Enterprise only: read a saved preset's revision and fingerprint for a suggestion."""
+        self._require_tier("enterprise", "get_saved_preset_suggestion_baseline")
+        payload = self._request_json("GET", f"/v1/preset-suggestions/saved-presets/{_q(preset_id)}")
+        return SavedSuggestionBaselineResponse.from_dict(_expect_object(payload, "preset suggestion baseline"))
+
+    def suggest_preset(self, body: PresetSuggestionRequest | Mapping[str, Any]) -> PresetSuggestionDraftResponse:
+        """Enterprise only: generate a validated preset draft from completed job samples."""
+        self._require_tier("enterprise", "suggest_preset")
+        payload = self._request_json("POST", "/v1/preset-suggestions", json_body=_coerce_body(body))
+        return PresetSuggestionDraftResponse.from_dict(_expect_object(payload, "preset suggestion"))
 
     def list_saved_presets(
         self,
@@ -2580,42 +2630,38 @@ class XbergClient(_BaseClient):
         payload = self._request_json("GET", f"/v1/webhooks/{_q(webhook_id)}/deliveries/{_q(delivery_id)}")
         return WebhookDeliveryDetailResponse.from_dict(_expect_object(payload, "webhook delivery"))
 
-    # -- Enterprise data rooms ---------------------------------------------
+    # -- Project documents and data rooms ---------------------------------------------
 
     def list_documents(self, *, limit: int | None = None, offset: int | None = None) -> ListProjectDocumentsResponse:
-        """Enterprise only: list the project's documents (``GET /v1/documents``, paginated).
+        """List the project's documents (``GET /v1/documents``, paginated).
 
         Each logical document appears once, by its newest finished version, most
         recently updated first. Its ``document_id`` is what :meth:`add_room_item` takes.
         """
-        self._require_tier("enterprise", "list_documents")
         payload = self._request_json("GET", "/v1/documents", params=_pagination(limit, offset))
         return ListProjectDocumentsResponse.from_dict(_expect_object(payload, "document list"))
 
     def list_rooms(
         self, *, state: RoomListState | None = None, limit: int | None = None, offset: int | None = None
     ) -> ListRoomsResponse:
-        """Enterprise only: list the data rooms the caller can see (``GET /v1/rooms``, paginated).
+        """List the data rooms the caller can see (``GET /v1/rooms``, paginated).
 
         ``state="deleted"`` lists the deleted rooms that :meth:`restore_room` can still bring back.
         """
-        self._require_tier("enterprise", "list_rooms")
         params = _query_params(state=state, limit=limit, offset=offset)
         payload = self._request_json("GET", _ROOMS_PATH, params=params)
         return ListRoomsResponse.from_dict(_expect_object(payload, "room list"))
 
     def create_room(self, body: CreateRoomRequest | Mapping[str, Any]) -> RoomResponse:
-        """Enterprise only: create a data room owned by the caller (``POST /v1/rooms``, 201)."""
-        self._require_tier("enterprise", "create_room")
+        """Create a data room owned by the caller (``POST /v1/rooms``, 201)."""
         payload = self._request_json("POST", _ROOMS_PATH, json_body=_coerce_body(body))
         return RoomResponse.from_dict(_expect_object(payload, "room"))
 
     def get_room(self, room_id: str) -> RoomResponse:
-        """Enterprise only: read one live data room (``GET /v1/rooms/{id}``).
+        """Read one live data room (``GET /v1/rooms/{id}``).
 
         ``version`` on the answer is what :meth:`update_room` sends as ``if_match``.
         """
-        self._require_tier("enterprise", "get_room")
         payload = self._request_json("GET", f"{_ROOMS_PATH}/{_q(room_id)}")
         return RoomResponse.from_dict(_expect_object(payload, "room"))
 
@@ -2626,13 +2672,12 @@ class XbergClient(_BaseClient):
         *,
         if_match: RoomVersion,
     ) -> RoomResponse:
-        """Enterprise only: rename a data room or change its description (``PATCH /v1/rooms/{id}``).
+        """Rename a data room or change its description (``PATCH /v1/rooms/{id}``).
 
         ``if_match`` is the room ``version`` you read and is sent as ``If-Match``; a
         stale one raises :class:`PreconditionFailedError` (412). The answer carries
         the new ``version``. A ``None`` description clears it; an absent field keeps its value.
         """
-        self._require_tier("enterprise", "update_room")
         payload = self._request_json(
             "PATCH",
             f"{_ROOMS_PATH}/{_q(room_id)}",
@@ -2642,46 +2687,41 @@ class XbergClient(_BaseClient):
         return RoomResponse.from_dict(_expect_object(payload, "room"))
 
     def delete_room(self, room_id: str) -> None:
-        """Enterprise only: delete a data room, restorable until its ``restorable_until`` (``DELETE /v1/rooms/{id}``)."""
-        self._require_tier("enterprise", "delete_room")
+        """Delete a data room, restorable until its ``restorable_until`` (``DELETE /v1/rooms/{id}``)."""
         self._request_json("DELETE", f"{_ROOMS_PATH}/{_q(room_id)}")
 
     def restore_room(self, room_id: str) -> RoomResponse:
-        """Enterprise only: restore a deleted data room inside its restore window (``POST /v1/rooms/{id}/restore``)."""
-        self._require_tier("enterprise", "restore_room")
+        """Restore a deleted data room inside its restore window (``POST /v1/rooms/{id}/restore``)."""
         payload = self._request_json("POST", f"{_ROOMS_PATH}/{_q(room_id)}/restore")
         return RoomResponse.from_dict(_expect_object(payload, "room"))
 
     def list_room_items(
         self, room_id: str, *, limit: int | None = None, offset: int | None = None
     ) -> ListItemsResponse:
-        """Enterprise only: list a data room's documents in room order (``GET /v1/rooms/{id}/items``, paginated).
+        """List a data room's documents in room order (``GET /v1/rooms/{id}/items``, paginated).
 
         ``version`` on the answer is what :meth:`reorder_room_items` sends as ``if_match``.
         """
-        self._require_tier("enterprise", "list_room_items")
         payload = self._request_json("GET", f"{_ROOMS_PATH}/{_q(room_id)}/items", params=_pagination(limit, offset))
         return ListItemsResponse.from_dict(_expect_object(payload, "room item list"))
 
     def add_room_item(self, room_id: str, body: AddItemRequest | Mapping[str, Any]) -> RoomItemResponse:
-        """Enterprise only: add a project document to the end of a data room (``POST /v1/rooms/{id}/items``, 201).
+        """Add a project document to the end of a data room (``POST /v1/rooms/{id}/items``, 201).
 
         It moves the room version without returning it: read it again before the next versioned write.
         """
-        self._require_tier("enterprise", "add_room_item")
         payload = self._request_json("POST", f"{_ROOMS_PATH}/{_q(room_id)}/items", json_body=_coerce_body(body))
         return RoomItemResponse.from_dict(_expect_object(payload, "room item"))
 
     def reorder_room_items(
         self, room_id: str, body: ReorderItemsRequest | Mapping[str, Any], *, if_match: RoomVersion
     ) -> ReorderItemsResponse:
-        """Enterprise only: set the order of every item in a data room (``PUT /v1/rooms/{id}/items/order``).
+        """Set the order of every item in a data room (``PUT /v1/rooms/{id}/items/order``).
 
         ``document_ids`` must name each item exactly once. ``if_match`` is the room
         ``version`` from :meth:`list_room_items`; a stale one raises
         :class:`PreconditionFailedError` (412). The answer carries the new ``version``.
         """
-        self._require_tier("enterprise", "reorder_room_items")
         payload = self._request_json(
             "PUT",
             f"{_ROOMS_PATH}/{_q(room_id)}/items/order",
@@ -2691,12 +2731,11 @@ class XbergClient(_BaseClient):
         return ReorderItemsResponse.from_dict(_expect_object(payload, "room item order"))
 
     def remove_room_item(self, room_id: str, document_id: str) -> None:
-        """Enterprise only: remove a document from a data room, keeping it in the project (``DELETE /v1/rooms/{id}/items/{document_id}``).
+        """Remove a document from a data room, keeping it in the project (``DELETE /v1/rooms/{id}/items/{document_id}``).
 
         It moves the room version without returning it. A retried call whose
         first attempt applied raises :class:`NotFoundError`.
         """
-        self._require_tier("enterprise", "remove_room_item")
         self._request_json("DELETE", f"{_ROOMS_PATH}/{_q(room_id)}/items/{_q(document_id)}")
 
     def get_room_item_content(self, room_id: str, document_id: str) -> ItemContentResponse:
@@ -2726,10 +2765,19 @@ class XbergClient(_BaseClient):
     def list_room_members(
         self, room_id: str, *, limit: int | None = None, offset: int | None = None
     ) -> ListRoomMembersResponse:
-        """Enterprise only: list the users holding a grant on a data room (``GET /v1/rooms/{id}/members``, paginated)."""
-        self._require_tier("enterprise", "list_room_members")
+        """List the users holding a grant on a data room (``GET /v1/rooms/{id}/members``, paginated)."""
         payload = self._request_json("GET", f"{_ROOMS_PATH}/{_q(room_id)}/members", params=_pagination(limit, offset))
         return ListRoomMembersResponse.from_dict(_expect_object(payload, "room member list"))
+
+    def list_room_eligible_members(
+        self, room_id: str, *, limit: int | None = None, offset: int | None = None
+    ) -> ListRoomEligibleMembersResponse:
+        """Enterprise only: list project members who can receive a room grant."""
+        self._require_tier("enterprise", "list_room_eligible_members")
+        payload = self._request_json(
+            "GET", f"{_ROOMS_PATH}/{_q(room_id)}/eligible-members", params=_pagination(limit, offset)
+        )
+        return ListRoomEligibleMembersResponse.from_dict(_expect_object(payload, "eligible room members"))
 
     def add_room_member(self, room_id: str, body: AddMemberRequest | Mapping[str, Any]) -> RoomMemberResponse:
         """Enterprise only: grant a project member a role on a data room (``POST /v1/rooms/{id}/members``, 201)."""
@@ -3209,6 +3257,16 @@ class AsyncXbergClient(_BaseClient):
             for job in await asyncio.gather(*(self.get_job(job_id, project_id=project_id) for job_id in job_ids))
         ]
 
+    async def register_extraction_document(
+        self, body: RegisteredDocumentRequest | Mapping[str, Any], *, project_id: str | None = None
+    ) -> DocumentSubmission:
+        """Register a document using Pro's default extraction plan."""
+        await self._require_tier("pro", "register_extraction_document")
+        payload = await self._request_json(
+            "POST", "/v1/extract/registered", json_body=_coerce_body(body), project_id=project_id
+        )
+        return DocumentSubmission.from_dict(_expect_object(payload, "registered extraction"))
+
     async def get_job(self, job_id: str, *, project_id: str | None = None) -> GetJobResponse:
         """Async equivalent of :meth:`XbergClient.get_job`."""
         return _parse_get_job(await self._request_json("GET", f"/v1/jobs/{_q(job_id)}", project_id=project_id))
@@ -3352,6 +3410,20 @@ class AsyncXbergClient(_BaseClient):
         """Async equivalent of :meth:`XbergClient.rag_retrieve`."""
         return await self._request_json("POST", f"/v1/rag/collections/{_q(name)}/retrieve", json_body=body)
 
+    async def rag_ranked_full_text_availability(self, name: str) -> RankedAvailability:
+        """Check whether ranked full-text retrieval is available for a collection."""
+        payload = await self._request_json("GET", f"/v1/rag/collections/{_q(name)}/ranked-full-text-availability")
+        return RankedAvailability.from_dict(_expect_object(payload, "ranked retrieval availability"))
+
+    async def rag_retrieve_ranked_full_text(
+        self, name: str, body: RankedRequest | Mapping[str, Any]
+    ) -> RetrieveResponse:
+        """Search a collection using ranked full-text retrieval."""
+        payload = await self._request_json(
+            "POST", f"/v1/rag/collections/{_q(name)}/retrieve-ranked-full-text", json_body=_coerce_body(body)
+        )
+        return RetrieveResponse.from_dict(_expect_object(payload, "ranked retrieval"))
+
     async def migrate_rag_embeddings(self, name: str, body: Mapping[str, Any]) -> Any:
         """Async equivalent of :meth:`XbergClient.migrate_rag_embeddings`."""
         return await self._request_json("POST", f"/v1/rag/collections/{_q(name)}/migrate-embeddings", json_body=body)
@@ -3376,6 +3448,24 @@ class AsyncXbergClient(_BaseClient):
     async def get_preset_sample(self, preset_id: str, name: str) -> bytes:
         """Async equivalent of :meth:`XbergClient.get_preset_sample`."""
         return await self._request_bytes("GET", f"/v1/presets/{_q(preset_id)}/sample/{_q(name)}")
+
+    async def list_preset_suggestion_models(self) -> SuggestionModelsResponse:
+        """Enterprise only: list models available for preset suggestions."""
+        await self._require_tier("enterprise", "list_preset_suggestion_models")
+        payload = await self._request_json("GET", "/v1/preset-suggestions")
+        return SuggestionModelsResponse.from_dict(_expect_object(payload, "preset suggestion models"))
+
+    async def get_saved_preset_suggestion_baseline(self, preset_id: str) -> SavedSuggestionBaselineResponse:
+        """Enterprise only: read a saved preset's revision and fingerprint for a suggestion."""
+        await self._require_tier("enterprise", "get_saved_preset_suggestion_baseline")
+        payload = await self._request_json("GET", f"/v1/preset-suggestions/saved-presets/{_q(preset_id)}")
+        return SavedSuggestionBaselineResponse.from_dict(_expect_object(payload, "preset suggestion baseline"))
+
+    async def suggest_preset(self, body: PresetSuggestionRequest | Mapping[str, Any]) -> PresetSuggestionDraftResponse:
+        """Enterprise only: generate a validated preset draft from completed job samples."""
+        await self._require_tier("enterprise", "suggest_preset")
+        payload = await self._request_json("POST", "/v1/preset-suggestions", json_body=_coerce_body(body))
+        return PresetSuggestionDraftResponse.from_dict(_expect_object(payload, "preset suggestion"))
 
     async def list_saved_presets(
         self,
@@ -4441,44 +4531,40 @@ class AsyncXbergClient(_BaseClient):
         payload = await self._request_json("GET", f"/v1/webhooks/{_q(webhook_id)}/deliveries/{_q(delivery_id)}")
         return WebhookDeliveryDetailResponse.from_dict(_expect_object(payload, "webhook delivery"))
 
-    # -- Enterprise data rooms ---------------------------------------------
+    # -- Project documents and data rooms ---------------------------------------------
 
     async def list_documents(
         self, *, limit: int | None = None, offset: int | None = None
     ) -> ListProjectDocumentsResponse:
-        """Enterprise only: list the project's documents (``GET /v1/documents``, paginated).
+        """List the project's documents (``GET /v1/documents``, paginated).
 
         Each logical document appears once, by its newest finished version, most
         recently updated first. Its ``document_id`` is what :meth:`add_room_item` takes.
         """
-        await self._require_tier("enterprise", "list_documents")
         payload = await self._request_json("GET", "/v1/documents", params=_pagination(limit, offset))
         return ListProjectDocumentsResponse.from_dict(_expect_object(payload, "document list"))
 
     async def list_rooms(
         self, *, state: RoomListState | None = None, limit: int | None = None, offset: int | None = None
     ) -> ListRoomsResponse:
-        """Enterprise only: list the data rooms the caller can see (``GET /v1/rooms``, paginated).
+        """List the data rooms the caller can see (``GET /v1/rooms``, paginated).
 
         ``state="deleted"`` lists the deleted rooms that :meth:`restore_room` can still bring back.
         """
-        await self._require_tier("enterprise", "list_rooms")
         params = _query_params(state=state, limit=limit, offset=offset)
         payload = await self._request_json("GET", _ROOMS_PATH, params=params)
         return ListRoomsResponse.from_dict(_expect_object(payload, "room list"))
 
     async def create_room(self, body: CreateRoomRequest | Mapping[str, Any]) -> RoomResponse:
-        """Enterprise only: create a data room owned by the caller (``POST /v1/rooms``, 201)."""
-        await self._require_tier("enterprise", "create_room")
+        """Create a data room owned by the caller (``POST /v1/rooms``, 201)."""
         payload = await self._request_json("POST", _ROOMS_PATH, json_body=_coerce_body(body))
         return RoomResponse.from_dict(_expect_object(payload, "room"))
 
     async def get_room(self, room_id: str) -> RoomResponse:
-        """Enterprise only: read one live data room (``GET /v1/rooms/{id}``).
+        """Read one live data room (``GET /v1/rooms/{id}``).
 
         ``version`` on the answer is what :meth:`update_room` sends as ``if_match``.
         """
-        await self._require_tier("enterprise", "get_room")
         payload = await self._request_json("GET", f"{_ROOMS_PATH}/{_q(room_id)}")
         return RoomResponse.from_dict(_expect_object(payload, "room"))
 
@@ -4489,13 +4575,12 @@ class AsyncXbergClient(_BaseClient):
         *,
         if_match: RoomVersion,
     ) -> RoomResponse:
-        """Enterprise only: rename a data room or change its description (``PATCH /v1/rooms/{id}``).
+        """Rename a data room or change its description (``PATCH /v1/rooms/{id}``).
 
         ``if_match`` is the room ``version`` you read and is sent as ``If-Match``; a
         stale one raises :class:`PreconditionFailedError` (412). The answer carries
         the new ``version``. A ``None`` description clears it; an absent field keeps its value.
         """
-        await self._require_tier("enterprise", "update_room")
         payload = await self._request_json(
             "PATCH",
             f"{_ROOMS_PATH}/{_q(room_id)}",
@@ -4505,48 +4590,43 @@ class AsyncXbergClient(_BaseClient):
         return RoomResponse.from_dict(_expect_object(payload, "room"))
 
     async def delete_room(self, room_id: str) -> None:
-        """Enterprise only: delete a data room, restorable until its ``restorable_until`` (``DELETE /v1/rooms/{id}``)."""
-        await self._require_tier("enterprise", "delete_room")
+        """Delete a data room, restorable until its ``restorable_until`` (``DELETE /v1/rooms/{id}``)."""
         await self._request_json("DELETE", f"{_ROOMS_PATH}/{_q(room_id)}")
 
     async def restore_room(self, room_id: str) -> RoomResponse:
-        """Enterprise only: restore a deleted data room inside its restore window (``POST /v1/rooms/{id}/restore``)."""
-        await self._require_tier("enterprise", "restore_room")
+        """Restore a deleted data room inside its restore window (``POST /v1/rooms/{id}/restore``)."""
         payload = await self._request_json("POST", f"{_ROOMS_PATH}/{_q(room_id)}/restore")
         return RoomResponse.from_dict(_expect_object(payload, "room"))
 
     async def list_room_items(
         self, room_id: str, *, limit: int | None = None, offset: int | None = None
     ) -> ListItemsResponse:
-        """Enterprise only: list a data room's documents in room order (``GET /v1/rooms/{id}/items``, paginated).
+        """List a data room's documents in room order (``GET /v1/rooms/{id}/items``, paginated).
 
         ``version`` on the answer is what :meth:`reorder_room_items` sends as ``if_match``.
         """
-        await self._require_tier("enterprise", "list_room_items")
         payload = await self._request_json(
             "GET", f"{_ROOMS_PATH}/{_q(room_id)}/items", params=_pagination(limit, offset)
         )
         return ListItemsResponse.from_dict(_expect_object(payload, "room item list"))
 
     async def add_room_item(self, room_id: str, body: AddItemRequest | Mapping[str, Any]) -> RoomItemResponse:
-        """Enterprise only: add a project document to the end of a data room (``POST /v1/rooms/{id}/items``, 201).
+        """Add a project document to the end of a data room (``POST /v1/rooms/{id}/items``, 201).
 
         It moves the room version without returning it: read it again before the next versioned write.
         """
-        await self._require_tier("enterprise", "add_room_item")
         payload = await self._request_json("POST", f"{_ROOMS_PATH}/{_q(room_id)}/items", json_body=_coerce_body(body))
         return RoomItemResponse.from_dict(_expect_object(payload, "room item"))
 
     async def reorder_room_items(
         self, room_id: str, body: ReorderItemsRequest | Mapping[str, Any], *, if_match: RoomVersion
     ) -> ReorderItemsResponse:
-        """Enterprise only: set the order of every item in a data room (``PUT /v1/rooms/{id}/items/order``).
+        """Set the order of every item in a data room (``PUT /v1/rooms/{id}/items/order``).
 
         ``document_ids`` must name each item exactly once. ``if_match`` is the room
         ``version`` from :meth:`list_room_items`; a stale one raises
         :class:`PreconditionFailedError` (412). The answer carries the new ``version``.
         """
-        await self._require_tier("enterprise", "reorder_room_items")
         payload = await self._request_json(
             "PUT",
             f"{_ROOMS_PATH}/{_q(room_id)}/items/order",
@@ -4556,12 +4636,11 @@ class AsyncXbergClient(_BaseClient):
         return ReorderItemsResponse.from_dict(_expect_object(payload, "room item order"))
 
     async def remove_room_item(self, room_id: str, document_id: str) -> None:
-        """Enterprise only: remove a document from a data room, keeping it in the project (``DELETE /v1/rooms/{id}/items/{document_id}``).
+        """Remove a document from a data room, keeping it in the project (``DELETE /v1/rooms/{id}/items/{document_id}``).
 
         It moves the room version without returning it. A retried call whose
         first attempt applied raises :class:`NotFoundError`.
         """
-        await self._require_tier("enterprise", "remove_room_item")
         await self._request_json("DELETE", f"{_ROOMS_PATH}/{_q(room_id)}/items/{_q(document_id)}")
 
     async def get_room_item_content(self, room_id: str, document_id: str) -> ItemContentResponse:
@@ -4591,12 +4670,21 @@ class AsyncXbergClient(_BaseClient):
     async def list_room_members(
         self, room_id: str, *, limit: int | None = None, offset: int | None = None
     ) -> ListRoomMembersResponse:
-        """Enterprise only: list the users holding a grant on a data room (``GET /v1/rooms/{id}/members``, paginated)."""
-        await self._require_tier("enterprise", "list_room_members")
+        """List the users holding a grant on a data room (``GET /v1/rooms/{id}/members``, paginated)."""
         payload = await self._request_json(
             "GET", f"{_ROOMS_PATH}/{_q(room_id)}/members", params=_pagination(limit, offset)
         )
         return ListRoomMembersResponse.from_dict(_expect_object(payload, "room member list"))
+
+    async def list_room_eligible_members(
+        self, room_id: str, *, limit: int | None = None, offset: int | None = None
+    ) -> ListRoomEligibleMembersResponse:
+        """Enterprise only: list project members who can receive a room grant."""
+        await self._require_tier("enterprise", "list_room_eligible_members")
+        payload = await self._request_json(
+            "GET", f"{_ROOMS_PATH}/{_q(room_id)}/eligible-members", params=_pagination(limit, offset)
+        )
+        return ListRoomEligibleMembersResponse.from_dict(_expect_object(payload, "eligible room members"))
 
     async def add_room_member(self, room_id: str, body: AddMemberRequest | Mapping[str, Any]) -> RoomMemberResponse:
         """Enterprise only: grant a project member a role on a data room (``POST /v1/rooms/{id}/members``, 201)."""

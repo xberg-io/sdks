@@ -17,6 +17,7 @@ Submit documents and wait for results.
 | `extract` | Submit a single document for extraction. Returns the initial {@link Job} |
 | `extractBatch` | Submit multiple documents in a single multipart request. Returns one |
 | `extractKeyed` | Submit one retryable inline batch to Pro's `POST /v1/extract/keyed`. |
+| `registerExtractionDocument` |  |
 | `extractAndWait` |  |
 
 ## Jobs
@@ -36,7 +37,7 @@ Poll, read, page through and cancel extraction jobs.
 
 ## Crawl
 
-Enterprise-only crawl job event stream.
+Crawl job events on supported deployments of both tiers.
 
 | Method | Description |
 | --- | --- |
@@ -64,6 +65,16 @@ Project-scoped presets you create and update.
 | `updateSavedPreset` |  |
 | `deleteSavedPreset` |  |
 
+## Preset suggestions
+
+Enterprise model discovery, saved preset baselines, and draft suggestions.
+
+| Method | Description |
+| --- | --- |
+| `listPresetSuggestionModels` |  |
+| `getSavedPresetSuggestionBaseline` |  |
+| `suggestPreset` |  |
+
 ## RAG
 
 Collections, documents and retrieval.
@@ -78,6 +89,8 @@ Collections, documents and retrieval.
 | `deleteRagDocuments` | Delete documents from a RAG collection, by ID list or metadata filter |
 | `reindexRagDocument` |  |
 | `ragRetrieve` |  |
+| `ragRankedFullTextAvailability` |  |
+| `ragRetrieveRankedFullText` |  |
 | `migrateRagEmbeddings` |  |
 | `getRagMigrationJob` |  |
 | `getRagJob` |  |
@@ -110,11 +123,11 @@ Profiles promoted from auto-tune runs.
 
 ## Documents and lineage
 
-Enterprise-only project documents and their history.
+Project documents on both tiers and document history on Enterprise.
 
 | Method | Description |
 | --- | --- |
-| `listDocuments` | Enterprise only: list the project's logical documents (`GET /v1/documents`), |
+| `listDocuments` | list the project's logical documents (`GET /v1/documents`), |
 | `getDocument` | Enterprise only: fetch a document's latest version with its extraction |
 | `versions` |  |
 | `diff` | Enterprise only: diff document versions (`GET /v1/documents/{id}/diff`). |
@@ -122,24 +135,25 @@ Enterprise-only project documents and their history.
 
 ## Data rooms
 
-Enterprise-only rooms, their items, members, invitations and publication, and the anonymous public view.
+Room management on both tiers. Grants, invitations, publication and anonymous access require Enterprise.
 
 | Method | Description |
 | --- | --- |
-| `listRooms` | Enterprise only: list the data rooms the caller can see (`GET /v1/rooms`), |
-| `createRoom` | Enterprise only: create a data room owned by the caller (`POST /v1/rooms`). |
+| `listRooms` | list the data rooms the caller can see (`GET /v1/rooms`), |
+| `createRoom` | create a data room owned by the caller (`POST /v1/rooms`). |
 | `getRoom` |  |
-| `updateRoom` | Enterprise only: rename a data room or change its description |
-| `deleteRoom` | Enterprise only: delete a live data room (`DELETE /v1/rooms/{id}`). It stays |
-| `restoreRoom` | Enterprise only: restore a deleted data room inside its restore window |
-| `listRoomItems` | Enterprise only: list a room's documents in room order |
-| `addRoomItem` | Enterprise only: add a project document to the end of a room |
-| `reorderRoomItems` | Enterprise only: set the order of every item in a room |
-| `removeRoomItem` | Enterprise only: remove a document from a room |
+| `updateRoom` | rename a data room or change its description |
+| `deleteRoom` | delete a live data room (`DELETE /v1/rooms/{id}`). It stays |
+| `restoreRoom` | restore a deleted data room inside its restore window |
+| `listRoomItems` | list a room's documents in room order |
+| `addRoomItem` | add a project document to the end of a room |
+| `reorderRoomItems` | set the order of every item in a room |
+| `removeRoomItem` | remove a document from a room |
 | `getRoomItemContent` | Enterprise only: fetch the extraction result of a room item's newest |
 | `downloadRoomItem` | Enterprise only: download a room item's original file |
 | `getRoomItemPage` | Enterprise only: download one rendered page of a room item as a PNG |
 | `listRoomMembers` |  |
+| `listRoomEligibleMembers` |  |
 | `addRoomMember` | Enterprise only: give a project member a grant on a room |
 | `changeRoomMemberRole` | Enterprise only: change a room member's role to an editor or a viewer |
 | `removeRoomMember` | Enterprise only: remove a member's grant on a room |
@@ -173,7 +187,7 @@ Read, replace or clear the extraction defaults used by Enterprise projects.
 
 ## Enrich
 
-Enterprise-only text enrichment.
+Asynchronous enrichment on both tiers. Available capabilities depend on the deployment configuration.
 
 | Method | Description |
 | --- | --- |
@@ -182,7 +196,7 @@ Enterprise-only text enrichment.
 
 ## Uploads and usage
 
-Enterprise-only upload staging and metering.
+Upload staging and metering on both tiers.
 
 | Method | Description |
 | --- | --- |

@@ -74,3 +74,21 @@ fetch() {
   run diff <(yq -P -oy '.' "$UPSTREAM/frontend/openapi-backend.yaml") "$XBERG_WORK/spec/backend/openapi.yaml"
   xberg_assert_status 0
 }
+
+@test "fetch gives ranked retrieval a distinct operation ID and keeps legacy retrieval named retrieve" {
+  for set in api pro; do
+    yq -i '
+      .paths["/v1/rag/collections/{name}/retrieve"].post.operationId = "retrieve" |
+      .paths["/v1/rag/collections/{name}/retrieve-ranked-full-text"].post.operationId = "retrieve"
+    ' "$UPSTREAM/services/$set/spec/openapi.json"
+  done
+  run fetch
+  xberg_assert_status 0
+  for set in api pro; do
+    run yq -r '[
+      .paths["/v1/rag/collections/{name}/retrieve"].post.operationId,
+      .paths["/v1/rag/collections/{name}/retrieve-ranked-full-text"].post.operationId
+    ] | join(" ")' "$XBERG_WORK/spec/$set/openapi.yaml"
+    xberg_assert_output "retrieve retrieve_ranked_full_text"
+  done
+}
