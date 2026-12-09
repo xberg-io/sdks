@@ -19,6 +19,7 @@ on:
       - "mise.ci.lock"
       - "toolchains.toml"
       - ".github/workflows/ci-python.yml"
+      - ".github/workflows/publish.yaml"
   push:
     branches: [main]
     paths:
@@ -36,6 +37,7 @@ on:
       - "mise.ci.lock"
       - "toolchains.toml"
       - ".github/workflows/ci-python.yml"
+      - ".github/workflows/publish.yaml"
 
 concurrency:
   group: ci-python-${{ github.ref }}
