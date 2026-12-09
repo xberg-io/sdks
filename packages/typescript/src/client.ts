@@ -1997,6 +1997,7 @@ export class XbergClient {
     const health = await this.requestJson<ProHealthResponse>("GET", "/healthz");
     return {
       ...health,
+      dashboard_classification_configured: health.dashboard_classification_configured ?? false,
       room_membership_lifecycle_available: health.room_membership_lifecycle_available ?? false,
       room_public_metadata_available: health.room_public_metadata_available ?? false,
       self_hosted_structured_extraction_providers: health.self_hosted_structured_extraction_providers ?? [],

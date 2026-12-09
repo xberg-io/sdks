@@ -43,6 +43,7 @@ describe("typed Pro health", () => {
     expect(result.auto_tune.enabled).toBe(true);
     expect(result).toEqual({
       ...HEALTH,
+      dashboard_classification_configured: false,
       room_membership_lifecycle_available: false,
       room_public_metadata_available: false,
       self_hosted_structured_extraction_providers: [],
@@ -54,6 +55,7 @@ describe("typed Pro health", () => {
   it("preserves the capabilities and providers advertised by a current Pro server", async () => {
     const current = {
       ...HEALTH,
+      dashboard_classification_configured: true,
       room_membership_lifecycle_available: true,
       room_public_metadata_available: true,
       self_hosted_structured_extraction_providers: ["ollama", "vllm"],
