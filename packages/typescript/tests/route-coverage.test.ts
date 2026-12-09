@@ -302,6 +302,55 @@ it("honors the invitation token's project without forwarding inherited credentia
   expect(expectRequest(fetch, "POST", path, body).headers.get("x-project-id")).toBe("invited-project");
 });
 
+it("keeps Pro invitation paths authoritative and does not replay a failed revocation", async () => {
+  const { client, fetch } = transport("pro", {
+    baseUrl: dataUrl,
+    headers: { "x-project-id": "33333333-3333-4333-8333-333333333333" },
+    retries: 1,
+    sleep: async () => {},
+  });
+  const selectedProject = "44444444-4444-4444-8444-444444444444";
+  const signed = { sessionToken: "fixture-session" };
+  const path = `${dataUrl}/v1/projects/${selectedProject}/invitations`;
+  const invite = { email: "fixture@example.test", role: "MEMBER" as const };
+  fetch.mockResolvedValueOnce(Response.json({ token: "fixture-invitation" }));
+  await client.proInviteUser(selectedProject, invite, signed);
+  expect(expectRequest(fetch, "POST", path, invite).headers.has("X-Project-ID")).toBe(false);
+
+  fetch.mockResolvedValue(Response.json({ error: "gateway_timeout" }, { status: 504 }));
+  await expect(client.proRevokeInvitation(selectedProject, "fixture", signed)).rejects.toThrow();
+  expect(expectRequest(fetch, "DELETE", path + "/fixture").headers.has("X-Project-ID")).toBe(false);
+  await expect(client.removeRoomMember("room", "member")).rejects.toThrow();
+  expectRequest(fetch, "DELETE", dataUrl + "/v1/rooms/room/members/member");
+});
+
+it("isolates Pro publication traffic from inherited project headers and redirects", async () => {
+  const { client, fetch } = transport("pro", {
+    baseUrl: dataUrl,
+    headers: {
+      Authorization: "Bearer fixture-session",
+      Cookie: "fixture=old",
+      "x-project-id": "33333333-3333-4333-8333-333333333333",
+    },
+  });
+  fetch.mockResolvedValueOnce(
+    Response.json({ slug: "room" }, { headers: { "X-Xberg-Room-Publication": publicationId } }),
+  );
+  await client.getProPublicRoom("room");
+  const anonymous = expectRequest(fetch, "GET", dataUrl + "/public/rooms/room");
+  for (const name of ["authorization", "cookie", "x-project-id"]) {
+    expect(anonymous.headers.has(name)).toBe(false);
+  }
+  expect(anonymous.init.redirect).toBe("manual");
+
+  fetch.mockResolvedValueOnce(Response.json({ state: "private" }));
+  await client.getProRoomPublication("room");
+  const signed = expectRequest(fetch, "GET", dataUrl + "/v1/rooms/room/publication");
+  expect(signed.headers.get("authorization")).toBe("Bearer fixture-session");
+  expect(signed.headers.has("cookie")).toBe(false);
+  expect(signed.init.redirect).toBe("manual");
+});
+
 it("does not replay invitation, publication or room grant writes after losing the response", async () => {
   const { client, fetch } = transport("pro", { retries: 1, sleep: async () => {} });
   const options = { sessionToken: "human" };
