@@ -32,11 +32,16 @@ func jobPath(jobID, suffix string) string {
 //
 // Part of the shared surface (Enterprise + Pro).
 func (c *Client) GetJob(ctx context.Context, jobID string) (*GetJobResponse, error) {
+	return c.getJob(ctx, jobID, false)
+}
+
+func (c *Client) getJob(ctx context.Context, jobID string, retryRateLimits bool) (*GetJobResponse, error) {
 	if jobID == "" {
 		return nil, fmt.Errorf("xberg: GetJob requires a non-empty jobID")
 	}
 	var payload json.RawMessage
-	if err := c.getJSON(ctx, jobPath(jobID, ""), &payload); err != nil {
+	spec := requestSpec{method: methodGet, path: jobPath(jobID, ""), retryRateLimits: retryRateLimits}
+	if err := c.doJSON(ctx, spec, &payload); err != nil {
 		return nil, err
 	}
 	var object map[string]json.RawMessage
@@ -76,8 +81,8 @@ func (c *Client) GetJob(ctx context.Context, jobID string) (*GetJobResponse, err
 	return &job, nil
 }
 
-func (c *Client) getExtractionJob(ctx context.Context, jobID string) (*ExtractionJobResponse, error) {
-	job, err := c.GetJob(ctx, jobID)
+func (c *Client) getExtractionJob(ctx context.Context, jobID string, retryRateLimits bool) (*ExtractionJobResponse, error) {
+	job, err := c.getJob(ctx, jobID, retryRateLimits)
 	if err != nil {
 		return nil, err
 	}
@@ -102,14 +107,24 @@ func (c *Client) getExtractionJob(ctx context.Context, jobID string) (*Extractio
 // CancelJob cancels a running job (DELETE /v1/jobs/{id}). It is idempotent:
 // the server answers 204 both for a job that is cancelled by this call and one
 // that has already reached a terminal state. A 404 (job not found in the
-// caller's project) surfaces as a [NotFoundError].
+// caller's project) surfaces as a [NotFoundError]. Rate-limit retries are
+// bounded by the operation's context and the client's request timeout.
 //
 // Part of the shared surface (Enterprise + Pro).
 func (c *Client) CancelJob(ctx context.Context, jobID string) error {
 	if jobID == "" {
 		return fmt.Errorf("xberg: CancelJob requires a non-empty jobID")
 	}
-	return c.callJSON(ctx, methodDelete, jobPath(jobID, ""), nil, nil)
+	timeout := c.cfg.timeout
+	if httpTimeout := c.cfg.httpClient.Timeout; httpTimeout > 0 && (timeout <= 0 || httpTimeout < timeout) {
+		timeout = httpTimeout
+	}
+	if timeout <= 0 {
+		timeout = defaultHTTPClientTimeout
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	return c.doJSON(ctx, requestSpec{method: methodDelete, path: jobPath(jobID, ""), retryRateLimits: true}, nil)
 }
 
 // GetJobResult fetches a job's stored extraction result via
@@ -207,7 +222,7 @@ func (c *Client) WaitForJob(
 	defer cancel()
 	pollInterval := options.PollInterval
 	for {
-		job, err := c.getExtractionJob(waitCtx, jobID)
+		job, err := c.getExtractionJob(waitCtx, jobID, true)
 		if err != nil {
 			return nil, jobWaitError(ctx, waitCtx, jobID, start, err)
 		}

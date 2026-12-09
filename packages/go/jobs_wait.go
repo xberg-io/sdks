@@ -147,7 +147,7 @@ func (w *jobWaiter) poll(ctx context.Context, ids []string) ([]string, error) {
 			pending = append(pending, id)
 			continue
 		}
-		job, err := w.client.getExtractionJob(ctx, id)
+		job, err := w.client.getExtractionJob(ctx, id, true)
 		if err != nil {
 			return nil, err
 		}
@@ -159,8 +159,12 @@ func (w *jobWaiter) poll(ctx context.Context, ids []string) ([]string, error) {
 }
 
 func (w *jobWaiter) pollBatch(ctx context.Context, ids []string) ([]JobStatus, error) {
-	spec, err := withJSONBody(requestSpec{method: methodPost, path: batchJobStatusPath, retrySafe: true},
-		batchJobStatusRequest{JobIDs: ids, ProjectID: w.projectID})
+	spec, err := withJSONBody(requestSpec{
+		method:          methodPost,
+		path:            batchJobStatusPath,
+		retrySafe:       true,
+		retryRateLimits: true,
+	}, batchJobStatusRequest{JobIDs: ids, ProjectID: w.projectID})
 	if err != nil {
 		return nil, err
 	}
@@ -209,7 +213,7 @@ func (w *jobWaiter) pollLegacy(ctx context.Context, ids []string) ([]string, err
 		if err := waitDelay(ctx, time.Until(w.nextLegacyAt)); err != nil {
 			return nil, err
 		}
-		job, err := w.client.getExtractionJob(ctx, id)
+		job, err := w.client.getExtractionJob(ctx, id, true)
 		if err != nil {
 			return nil, err
 		}

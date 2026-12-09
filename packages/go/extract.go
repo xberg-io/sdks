@@ -157,7 +157,7 @@ func (c *Client) submitExtraction(ctx context.Context, spec requestSpec, fileCou
 	}
 	jobs := make([]*ExtractionJobResponse, len(jobIDs))
 	for i, id := range jobIDs {
-		job, err := c.getExtractionJob(ctx, id)
+		job, err := c.getExtractionJob(ctx, id, false)
 		if err != nil {
 			return nil, err
 		}

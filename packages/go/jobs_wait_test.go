@@ -196,7 +196,7 @@ func TestWaitForJobsUsesOneCooldownAndHonorsDeadlines(t *testing.T) {
 					reads++
 					id := strings.TrimPrefix(r.URL.Path, "/v1/jobs/")
 					return waitResponse(r, http.StatusOK, jobBody(id, "fixture.txt", "completed")), nil
-				}, xberg.WithRetries(1))
+				})
 				ctx := context.Background()
 				if tc.deadline > 0 {
 					deadlineCtx, cancel := context.WithTimeout(ctx, tc.deadline)
@@ -354,5 +354,70 @@ func TestWaitForJobsReturnsEarlierResultsAndTerminalFailureDetail(t *testing.T) 
 	if len(results) != 3 || results[0] == nil || results[1] == nil || results[2] != nil ||
 		results[0].Status != xberg.JobStatusPartialSuccess || results[1].Status != xberg.JobStatusPartialSuccess {
 		t.Fatalf("got %#v, want partial success in the first two slots", results)
+	}
+}
+
+func TestWaitForJobsRetriesRateLimitedTerminalMetadataByDefault(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var posts int
+		var metadata []time.Time
+		client := waitClient(t, func(r *http.Request) (*http.Response, error) {
+			if r.Method == http.MethodPost && r.URL.Path == jobStatusPath {
+				posts++
+				body := fmt.Sprintf(`{"jobs":[{"id":%q,"status":"completed"}]}`, jobUUID)
+				return waitResponse(r, http.StatusOK, body), nil
+			}
+			metadata = append(metadata, time.Now())
+			if len(metadata) == 1 {
+				response := waitResponse(r, http.StatusTooManyRequests, `{"error":"slow down"}`)
+				response.Header.Set("Retry-After", "1")
+				return response, nil
+			}
+			return waitResponse(r, http.StatusOK, jobBody(jobUUID, "fixture.txt", "completed")), nil
+		})
+		_, err := client.WaitForJobs(context.Background(), []string{jobUUID}, nil)
+		if posts != 1 || len(metadata) != 2 || metadata[1].Sub(metadata[0]) < time.Second || err != nil {
+			t.Fatalf("posts=%d reads=%v err=%v", posts, metadata, err)
+		}
+	})
+}
+
+func TestCancelJobRetriesRateLimitsWithinOperationDeadline(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		hint      string
+		wantCalls int
+	}{
+		{name: "short hint", hint: "1", wantCalls: 2},
+		{name: "hint exceeds operation timeout", hint: "45", wantCalls: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				var calls []time.Time
+				client := waitClient(t, func(r *http.Request) (*http.Response, error) {
+					if r.Method != http.MethodDelete {
+						return nil, fmt.Errorf("unexpected request %s %s", r.Method, r.URL)
+					}
+					calls = append(calls, time.Now())
+					if len(calls) == 1 {
+						response := waitResponse(r, http.StatusTooManyRequests, `{"error":"slow down"}`)
+						response.Header.Set("Retry-After", tc.hint)
+						return response, nil
+					}
+					return waitResponse(r, http.StatusNoContent, ""), nil
+				}, xberg.WithTimeout(3*time.Second))
+				err := client.CancelJob(context.Background(), jobUUID)
+				if len(calls) != tc.wantCalls {
+					t.Fatalf("calls=%d, want %d, err=%v", len(calls), tc.wantCalls, err)
+				}
+				if tc.wantCalls == 1 {
+					if !errors.Is(err, context.DeadlineExceeded) || time.Since(calls[0]) != 3*time.Second {
+						t.Fatalf("want operation deadline, got %v after %v", err, time.Since(calls[0]))
+					}
+				} else if err != nil || calls[1].Sub(calls[0]) < time.Second {
+					t.Fatalf("calls=%v err=%v", calls, err)
+				}
+			})
+		})
 	}
 }

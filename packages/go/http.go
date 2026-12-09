@@ -47,6 +47,7 @@ type requestSpec struct {
 	projectID       string
 	rewindBody      func() (io.Reader, error)
 	retrySafe       bool
+	retryRateLimits bool
 	// ifMatch, when set, is sent verbatim as the If-Match header.
 	ifMatch string
 	// idempotencyKey, when set, is sent verbatim as the Idempotency-Key header.
@@ -160,6 +161,9 @@ func (c *Client) do(ctx context.Context, spec requestSpec) (io.ReadCloser, error
 	if scopeErr != nil {
 		return nil, scopeErr
 	}
+	_, hasDeadline := ctx.Deadline()
+	retryRateLimits := spec.retryRateLimits && hasDeadline
+	genericRetries := 0
 	for attempt := 0; ; attempt++ {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -168,8 +172,15 @@ func (c *Client) do(ctx context.Context, spec requestSpec) (io.ReadCloser, error
 		if err == nil {
 			return body, nil
 		}
-		if attempt >= c.cfg.retries || !c.shouldRetry(spec, err) || ctx.Err() != nil {
+		if !c.shouldRetry(spec, err) || ctx.Err() != nil {
 			return nil, err
+		}
+		var rateLimit *RateLimitError
+		if !retryRateLimits || !errors.As(err, &rateLimit) {
+			if genericRetries >= c.cfg.retries {
+				return nil, err
+			}
+			genericRetries++
 		}
 		if spec.body != nil && spec.rewindBody == nil {
 			return nil, err
