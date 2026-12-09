@@ -1006,16 +1006,29 @@ def _job_wait_delay(delay: float, deadline: float | None) -> float:
     return min(delay, _remaining_job_wait(deadline))
 
 
-def _job_retry_delay(response: httpx.Response, interval: float, deadline: float | None) -> float:
+class _JobCooldown:
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._until = 0.0
+
+    def defer(self, delay: float) -> None:
+        with self._lock:
+            self._until = max(self._until, time.monotonic() + delay)
+
+    def remaining(self) -> float:
+        with self._lock:
+            return max(0.0, self._until - time.monotonic())
+
+
+def _response_retry_delay(response: httpx.Response, interval: float, *, jitter: bool) -> float:
     retry_after = parse_retry_after(response.headers.get("Retry-After"))
     delay = retry_after if retry_after is not None else interval
-    if deadline is not None:
-        delay += secrets.randbelow(_MAX_JOB_RETRY_JITTER_MS) / 1000
-    return _job_wait_delay(delay, deadline)
+    return delay + (secrets.randbelow(_MAX_JOB_RETRY_JITTER_MS) / 1000 if jitter else 0)
 
 
 class _RequestRetries:
-    def __init__(self, backoff: BackoffStrategy) -> None:
+    def __init__(self, backoff: BackoffStrategy, cooldown: _JobCooldown | None) -> None:
+        self.cooldown = cooldown
         self.attempt = 0
         self._interval = _RETRY_BACKOFF_BASE
         self._rate_limit_interval = _RETRY_BACKOFF_BASE
@@ -1027,13 +1040,23 @@ class _RequestRetries:
         self._interval = _next_interval(interval, self._backoff)
         return interval
 
-    def response_delay(self, response: httpx.Response, deadline: float | None) -> float:
+    def _rate_limit_delay(self, response: httpx.Response) -> float:
+        interval = self._rate_limit_interval
+        self._rate_limit_interval = _next_interval(interval, self._backoff)
+        return _response_retry_delay(response, interval, jitter=True)
+
+    def publish_rate_limit(self, response: httpx.Response) -> None:
+        if self.cooldown is not None:
+            self.cooldown.defer(self._rate_limit_delay(response))
+
+    def response_delay(self, response: httpx.Response, deadline: float | None) -> float | None:
         if deadline is not None and response.status_code == 429:
-            interval = self._rate_limit_interval
-            self._rate_limit_interval = _next_interval(interval, self._backoff)
+            if self.cooldown is not None:
+                return None
+            delay = self._rate_limit_delay(response)
         else:
-            interval = self.next_attempt()
-        return _job_retry_delay(response, interval, deadline)
+            delay = _response_retry_delay(response, self.next_attempt(), jitter=deadline is not None)
+        return _job_wait_delay(delay, deadline)
 
 
 def _uncertain_submission(method: str, path: str) -> bool:
@@ -1192,11 +1215,25 @@ class _BaseClient:
         self._retry_backoff: BackoffStrategy = retry_backoff
         self._retry_non_idempotent = retry_non_idempotent
         self._probed_tier: str | None = None
+        self._poll_cooldown = _JobCooldown()
+        self._cancel_cooldown = _JobCooldown()
         self._headers = httpx.Headers({"User-Agent": _user_agent()})
         if headers:
             self._headers.update(headers)
         if api_key is not None:
             self._headers["Authorization"] = f"Bearer {api_key}"
+
+    def _job_cooldown(self, method: str, path: str, deadline: float | None) -> _JobCooldown | None:
+        if deadline is None:
+            return None
+        if method == "POST" and path == _BATCH_JOB_STATUS_PATH:
+            return self._poll_cooldown
+        if path.startswith("/v1/jobs/") and path.count("/") == 3:
+            if method == "GET":
+                return self._poll_cooldown
+            if method == "DELETE":
+                return self._cancel_cooldown
+        return None
 
     def _should_retry_response(
         self,
@@ -1352,7 +1389,7 @@ class XbergClient(_BaseClient):
         wait_deadline: float | None = None,
     ) -> httpx.Response:
         """Issue one HTTP request with the configured retry engine, returning the raw response."""
-        retries = _RequestRetries(self._retry_backoff)
+        retries = _RequestRetries(self._retry_backoff, self._job_cooldown(method, path, wait_deadline))
         # ~keep The only raw-body route either spec declares is the octet-stream
         # ~keep local upload, so `content` implies that media type; httpx sets no
         # ~keep Content-Type of its own for a bytes body and the route answers 415.
@@ -1393,7 +1430,7 @@ class XbergClient(_BaseClient):
                     request.headers.pop("X-Project-ID", None)
                 if control_plane or public or token is not None:
                     self._replace_credential(request, control_plane=control_plane, public=public, token=token)
-                response = self._send_job_request(request, wait_deadline)
+                response = self._send_job_request(request, wait_deadline, retries)
             except httpx.TransportError as exc:
                 _check_job_deadline(wait_deadline)
                 if (
@@ -1415,20 +1452,29 @@ class XbergClient(_BaseClient):
                 conditional=uncertain_write,
                 wait_deadline=wait_deadline,
             ):
-                time.sleep(retries.response_delay(response, wait_deadline))
+                delay = retries.response_delay(response, wait_deadline)
+                if delay is not None:
+                    time.sleep(delay)
                 continue
             return response
 
-    def _send_job_request(self, request: httpx.Request, deadline: float | None) -> httpx.Response:
+    def _send_job_request(
+        self, request: httpx.Request, deadline: float | None, retries: _RequestRetries
+    ) -> httpx.Response:
         if deadline is None:
             return self._http.send(request, follow_redirects=False)
+        if retries.cooldown is not None:
+            while (delay := retries.cooldown.remaining()) > 0:
+                time.sleep(_job_wait_delay(delay, deadline))
 
         # ~keep HTTPX applies a separate timeout to each blocking phase.
         # Refresh the body timeout after receiving the response headers.
         request.extensions["timeout"] = httpx.Timeout(min(self._timeout, _remaining_job_wait(deadline))).as_dict()
         response = self._http.send(request, follow_redirects=False, stream=True)
         try:
-            if response.status_code != 429:
+            if response.status_code == 429:
+                retries.publish_rate_limit(response)
+            else:
                 request.extensions["timeout"]["read"] = min(self._timeout, _remaining_job_wait(deadline))
                 if isinstance(response.stream, httpx.SyncByteStream):
                     response.stream = _SyncJobWaitStream(response.stream, deadline)
@@ -3616,7 +3662,7 @@ class AsyncXbergClient(_BaseClient):
         wait_deadline: float | None = None,
     ) -> httpx.Response:
         """Issue one HTTP request with the configured retry engine, returning the raw response."""
-        retries = _RequestRetries(self._retry_backoff)
+        retries = _RequestRetries(self._retry_backoff, self._job_cooldown(method, path, wait_deadline))
         # ~keep The only raw-body route either spec declares is the octet-stream
         # ~keep local upload, so `content` implies that media type; httpx sets no
         # ~keep Content-Type of its own for a bytes body and the route answers 415.
@@ -3657,7 +3703,7 @@ class AsyncXbergClient(_BaseClient):
                     request.headers.pop("X-Project-ID", None)
                 if control_plane or public or token is not None:
                     self._replace_credential(request, control_plane=control_plane, public=public, token=token)
-                response = await self._send_job_request(request, wait_deadline)
+                response = await self._send_job_request(request, wait_deadline, retries)
             except httpx.TransportError as exc:
                 _check_job_deadline(wait_deadline)
                 if (
@@ -3679,18 +3725,27 @@ class AsyncXbergClient(_BaseClient):
                 conditional=uncertain_write,
                 wait_deadline=wait_deadline,
             ):
-                await asyncio.sleep(retries.response_delay(response, wait_deadline))
+                delay = retries.response_delay(response, wait_deadline)
+                if delay is not None:
+                    await asyncio.sleep(delay)
                 continue
             return response
 
-    async def _send_job_request(self, request: httpx.Request, deadline: float | None) -> httpx.Response:
+    async def _send_job_request(
+        self, request: httpx.Request, deadline: float | None, retries: _RequestRetries
+    ) -> httpx.Response:
         if deadline is None:
             return await self._http.send(request, follow_redirects=False)
+        if retries.cooldown is not None:
+            while (delay := retries.cooldown.remaining()) > 0:
+                await asyncio.sleep(_job_wait_delay(delay, deadline))
         try:
             async with asyncio.timeout(_remaining_job_wait(deadline)):
                 response = await self._http.send(request, follow_redirects=False, stream=True)
                 try:
-                    if response.status_code != 429:
+                    if response.status_code == 429:
+                        retries.publish_rate_limit(response)
+                    else:
                         await response.aread()
                     return response
                 finally:

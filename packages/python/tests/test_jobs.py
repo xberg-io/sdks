@@ -310,7 +310,8 @@ async def test_wait_rate_limits_leave_normal_retries_available(
     monkeypatch.setattr(client_module, "_RETRY_BACKOFF_BASE", 0.001)
     monkeypatch.setattr(client_module.secrets, "randbelow", lambda _: 0)
     sleeps: list[float] = []
-    monkeypatch.setattr(client_module, "time", SimpleNamespace(monotonic=time.monotonic, sleep=sleeps.append))
+    if not asynchronous:
+        monkeypatch.setattr(client_module, "time", SimpleNamespace(monotonic=lambda: sum(sleeps), sleep=sleeps.append))
     job_id = "aaaaaaaa-1111-1111-1111-aaaaaaaaaaaa"
     with respx.mock() as router:
         detail = router.get(f"{base_url}/v1/jobs/{job_id}").mock(
@@ -465,10 +466,12 @@ def test_bulk_wait_does_not_fallback_on_application_errors(
 def test_cancel_retries_a_rate_limit_after_the_server_delay(
     base_url: str, api_key: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    from types import SimpleNamespace
+
     from xberg_io_sdk import client as client_module
 
     delays: list[float] = []
-    monkeypatch.setattr(client_module.time, "sleep", delays.append)
+    monkeypatch.setattr(client_module, "time", SimpleNamespace(monotonic=lambda: sum(delays), sleep=delays.append))
     job_id = "aaaaaaaa-1111-1111-1111-aaaaaaaaaaaa"
     cancel = respx.delete(f"{base_url}/v1/jobs/{job_id}").mock(
         side_effect=[httpx.Response(429, headers={"Retry-After": "1"}), httpx.Response(204)]
