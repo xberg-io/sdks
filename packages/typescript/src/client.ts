@@ -21,8 +21,6 @@
 import createOpenApiClient, { type Client } from "openapi-fetch";
 import type { paths } from "./_generated/api.js";
 import {
-  DEFAULT_BACKOFF_FACTOR,
-  DEFAULT_RETRY_BACKOFF_CAP_MS,
   EventStreamDecoder,
   encodePathSegment,
   buildQueryString,
@@ -35,10 +33,12 @@ import {
   toBlob,
 } from "./_internal.js";
 import type { BackoffStrategy, FileLike, QueryParams, Target } from "./_internal.js";
-import { TimeoutError, ValidationError, XbergError, raiseForStatus } from "./errors.js";
+import { NotFoundError, TimeoutError, ValidationError, XbergError, raiseForStatus } from "./errors.js";
 import type {
   AuthConfigResponse,
   BackendAcceptInvitationRequest,
+  BackendRebindProjectRequest,
+  BackendRebindProjectResponse,
   BackendAnalyticsResponse,
   BackendAuthConfigResponse,
   BackendUserProfileResponse,
@@ -133,6 +133,9 @@ import type {
   EnterpriseHealthFeature,
   EnterpriseHealthResponse,
   EnrichTextRequest,
+  RedactTextRequest,
+  RedactTextResponse,
+  TextRedactionCapabilities,
   ExtractResponse,
   ExtractionOptions,
   FileExtractionConfig,
@@ -243,9 +246,23 @@ const SAVED_PRESETS_PATH = "/v1/saved_presets";
 const AUTO_TUNE_PATH = "/v1/auto-tune";
 const TUNING_PROFILES_PATH = "/v1/tuning-profiles";
 const ENRICH_PATH = "/v1/enrich";
+const TEXT_REDACTION_PATH = "/v1/enrich/redact";
 const EXTRACTIONS_PATH = "/v1/extractions";
 const DOCUMENTS_PATH = "/v1/documents";
 const JOBS_PATH = "/v1/jobs";
+const JOB_STATUS_PATH = `${JOBS_PATH}/status`;
+const MAX_JOB_STATUS_IDS = 100;
+const MAX_TERMINAL_READS = 8;
+const MAX_TIMER_DELAY_MS = 2 ** 31 - 1;
+const LEGACY_POLL_SPACING_MS = 200;
+const MAX_JOB_RETRY_JITTER_MS = 100;
+const TERMINAL_STATUSES: ReadonlySet<string> = new Set(TERMINAL_JOB_STATUSES);
+const KNOWN_JOB_STATUSES: ReadonlySet<string> = new Set<Job["status"]>([
+  "awaiting_upload",
+  "pending",
+  "processing",
+  ...TERMINAL_JOB_STATUSES,
+]);
 const CRAWL_JOBS_PATH = "/v1/crawl-jobs";
 const WEBHOOKS_PATH = "/v1/webhooks";
 const ROOMS_PATH = "/v1/rooms";
@@ -359,6 +376,8 @@ export interface WaitOptions extends JobScopeParams {
   pollIntervalMs?: number;
   /** `exponential` doubles the interval each cycle (capped). Default exponential. */
   backoff?: BackoffStrategy;
+  /** Cancels the wait and any request it is making. */
+  signal?: AbortSignal;
 }
 
 export interface ExtractAndWaitParams extends ExtractParams, WaitOptions {}
@@ -428,6 +447,12 @@ export interface RoomInvitationOptions {
   sessionToken?: string;
 }
 
+/** Optional project and signed human session for text redaction. */
+export interface TextRedactionOptions {
+  projectId?: string;
+  sessionToken?: string;
+}
+
 /** Filters accepted by `listIntegrationDocuments`. */
 export interface ListIntegrationDocumentsParams {
   /** Comma-separated MIME types to restrict the listing to. */
@@ -485,6 +510,7 @@ export class XbergClient {
   private readonly retryNonIdempotent: boolean;
   private readonly retryBackoff: BackoffStrategy;
   private readonly sleep: (ms: number) => Promise<void>;
+  private readonly jobCooldownUntil = { poll: 0, cancel: 0 };
   private readonly target?: Target;
   private probedTier: Target | undefined;
   /** In-flight `/healthz` probe, memoised so concurrent callers share one request (single-flight). */
@@ -542,6 +568,19 @@ export class XbergClient {
   public async backendLogin(body: BackendLoginRequest): Promise<BackendLoginResponse> {
     return await this.backendRequest<BackendLoginResponse>("POST", `/auth/login`, { json: body, backendPublic: true });
   }
+  /** Bind a human session to a project, returning a replacement with the same expiry. */
+  public async rebindSessionProject(
+    body: BackendRebindProjectRequest,
+    sessionToken: string,
+  ): Promise<BackendRebindProjectResponse> {
+    return this.backendRequest("POST", "/auth/session/project", {
+      json: body,
+      bearerToken: requiredSessionToken(sessionToken),
+      omitProjectHeader: true,
+      retryUncertainWrite: false,
+    });
+  }
+
   /** Enterprise backend `GET /healthz`. */
   public async healthz(): Promise<BackendHealthResponse> {
     return await this.backendRequest<BackendHealthResponse>("GET", `/healthz`, { backendPublic: true });
@@ -1257,11 +1296,7 @@ export class XbergClient {
 
   /** Fetch a tagged extraction or crawl job record (`GET /v1/jobs/{id}`). */
   public async getJob(jobId: string, scope: JobScopeParams = {}): Promise<GetJobResponse> {
-    return parseJobResponse(
-      await this.requestJson<unknown>("GET", `${JOBS_PATH}/${encodePathSegment(jobId)}`, {
-        params: await this.jobScope(scope),
-      }),
-    );
+    return this.readJob(jobId, await this.jobScope(scope));
   }
 
   /**
@@ -1290,8 +1325,10 @@ export class XbergClient {
    * `204`.
    */
   public async cancelJob(jobId: string, scope: JobScopeParams = {}): Promise<void> {
+    const wait = this.jobWait(this.timeoutMs);
     await this.requestJson("DELETE", `${JOBS_PATH}/${encodePathSegment(jobId)}`, {
-      params: await this.jobScope(scope),
+      params: await this.jobScope(scope, wait),
+      wait,
     });
   }
 
@@ -1316,37 +1353,50 @@ export class XbergClient {
     const timeoutMs = options.timeoutMs ?? DEFAULT_WAIT_TIMEOUT_MS;
     const initialInterval = options.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS;
     const backoff = options.backoff ?? "exponential";
-    const start = Date.now();
+    const wait = this.jobWait(timeoutMs, options.signal);
+    const params = await this.jobScope(options, wait);
     let interval = initialInterval;
 
     for (;;) {
-      const job = await this.getJob(jobId, options);
-      if (job.job_type !== "extraction") {
-        throw new ValidationError("expected extraction job, received crawl job", { status: 200, body: job });
-      }
-      if (TERMINAL_JOB_STATUSES.includes(job.status)) {
-        if (SUCCESS_JOB_STATUSES.includes(job.status)) {
-          return job;
-        }
-        throw new XbergError(`Job ${jobId} ended with status ${job.status}`, { status: 200, body: job });
-      }
+      const job = extractionJob(await this.readJob(jobId, params, wait));
+      if (TERMINAL_JOB_STATUSES.includes(job.status)) return successfulJob(job);
 
-      const elapsed = Date.now() - start;
-      const remaining = timeoutMs - elapsed;
-      if (remaining <= 0) {
-        throw new TimeoutError(`Timed out waiting for job ${jobId} after ${timeoutMs}ms`, { status: 408, body: job });
-      }
-      const delay = Math.min(interval, remaining);
-      await this.sleep(delay);
-      if (backoff === "exponential") {
-        interval = Math.min(interval * DEFAULT_BACKOFF_FACTOR, DEFAULT_RETRY_BACKOFF_CAP_MS);
-      }
+      await this.sleepForJobWait(wait, interval);
+      if (backoff === "exponential") interval = nextBackoffInterval(interval, backoff);
     }
   }
 
-  /** Wait for many jobs in parallel. */
+  /** Wait for many jobs, checking at most 100 outstanding IDs per status request. */
   public async waitForJobs(jobIds: readonly string[], options: WaitOptions = {}): Promise<Job[]> {
-    return await Promise.all(jobIds.map((id) => this.waitForJob(id, options)));
+    if (jobIds.length === 0) return [];
+    const wait = this.jobWait(options.timeoutMs ?? DEFAULT_WAIT_TIMEOUT_MS, options.signal);
+    const ids = jobIds.map((id) => canonicalJobId(id));
+    const pending = new Set(ids);
+    const results = new Map<string, Job>();
+    const backoff = options.backoff ?? "exponential";
+    let interval = options.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS;
+    const params = await this.jobScope(options, wait);
+    let legacy = false;
+    while (pending.size > 0) {
+      if (!legacy) {
+        try {
+          await this.pollJobBatches(pending, results, params.project_id, params, wait);
+        } catch (error) {
+          if (!(error instanceof UnsupportedJobStatusRoute)) throw error;
+          legacy = true;
+        }
+      }
+      if (legacy) await this.pollLegacyJobs(pending, results, params, wait);
+      if (pending.size > 0) {
+        await this.sleepForJobWait(wait, legacy ? Math.max(interval, LEGACY_POLL_SPACING_MS) : interval);
+        interval = nextBackoffInterval(interval, backoff);
+      }
+    }
+    return ids.map((id) => {
+      const job = results.get(id);
+      if (job === undefined) throw new Error(`Missing wait result for job ${id}`);
+      return job;
+    });
   }
 
   /** Convenience: extract one file and await its result. */
@@ -1365,6 +1415,7 @@ export class XbergClient {
       ...(params.timeoutMs !== undefined ? { timeoutMs: params.timeoutMs } : {}),
       ...(params.pollIntervalMs !== undefined ? { pollIntervalMs: params.pollIntervalMs } : {}),
       ...(params.backoff !== undefined ? { backoff: params.backoff } : {}),
+      ...(params.signal !== undefined ? { signal: params.signal } : {}),
     };
     return this.waitForJob(job.id, waitOptions);
   }
@@ -1677,12 +1728,47 @@ export class XbergClient {
     return await this.requestBytes("GET", path, { params: await this.jobScope(scope) });
   }
 
-  /** Pro only: list the available rendered page numbers for an extraction job. */
+  /** List the available rendered page numbers for an extraction job. */
   public async getJobPageInventory(jobId: string, scope: JobScopeParams = {}): Promise<JobPageInventory> {
-    await this.requireTier("pro", "getJobPageInventory");
     return await this.requestJson<JobPageInventory>("GET", `${JOBS_PATH}/${encodePathSegment(jobId)}/pages`, {
       params: { project_id: scope.projectId },
     });
+  }
+
+  /** Check redaction capability with an explicit signed Enterprise session. */
+  public async getTextRedactionCapabilities(
+    sessionToken: string,
+    projectId?: string,
+  ): Promise<TextRedactionCapabilities> {
+    this.checkTier(this.target ?? this.probedTier, "enterprise", "getTextRedactionCapabilities");
+    return this.requestJson("GET", TEXT_REDACTION_PATH, {
+      headers: this.textRedactionHeaders(projectId),
+      bearerToken: requiredSessionToken(sessionToken),
+    });
+  }
+
+  /** Redact text synchronously using a write API key or a signed Enterprise session. */
+  public async redactText(body: RedactTextRequest, options: TextRedactionOptions = {}): Promise<RedactTextResponse> {
+    this.checkTier(this.target ?? this.probedTier, "enterprise", "redactText");
+    const headers = this.textRedactionHeaders(options.projectId);
+    const token = options.sessionToken;
+    if (token !== undefined) headers["X-Xberg-Redaction-Mode"] = "signed-session";
+    return this.requestJson("POST", TEXT_REDACTION_PATH, {
+      json: body,
+      headers,
+      ...(token === undefined ? {} : { bearerToken: requiredSessionToken(token) }),
+      retryUncertainWrite: false,
+    });
+  }
+
+  private textRedactionHeaders(projectId?: string): Record<string, string> {
+    if (projectId === undefined) return {};
+    if (projectId.trim().length === 0) {
+      throw new ValidationError("projectId must not be blank", { status: 0, body: null });
+    }
+    const headerName =
+      Object.keys(this.headers).find((name) => name.toLowerCase() === "x-project-id") ?? "X-Project-ID";
+    return { [headerName]: projectId };
   }
 
   /** Submit text for enrichment (`POST /v1/enrich`). */
@@ -2528,9 +2614,90 @@ export class XbergClient {
 
   // -- Internals ---------------------------------------------------------
 
-  private async jobScope(scope: JobScopeParams): Promise<QueryParams> {
-    if (scope.projectId !== undefined) await this.requireTier("pro", "projectId");
-    return { project_id: scope.projectId };
+  private jobWait(timeoutMs: number, signal?: AbortSignal): JobWait {
+    return { deadline: Date.now() + timeoutMs, ...(signal === undefined ? {} : { signal }) };
+  }
+
+  private async sleepForJobWait(wait: JobWait, delay: number): Promise<void> {
+    const remaining = remainingJobWait(wait);
+    await sleepWithSignal(this.sleep, Math.min(delay, remaining), wait.signal);
+    remainingJobWait(wait);
+  }
+
+  private async readJob(jobId: string, params: QueryParams, wait?: JobWait): Promise<GetJobResponse> {
+    return parseJobResponse(
+      await this.requestJson<unknown>("GET", `${JOBS_PATH}/${encodePathSegment(jobId)}`, {
+        params,
+        ...(wait === undefined ? {} : { wait }),
+      }),
+    );
+  }
+
+  private async pollJobBatches(
+    pending: Set<string>,
+    results: Map<string, Job>,
+    projectId: string | undefined,
+    params: QueryParams,
+    wait: JobWait,
+  ): Promise<void> {
+    const ids = [...pending];
+    for (let offset = 0; offset < ids.length; offset += MAX_JOB_STATUS_IDS) {
+      const batch = ids.slice(offset, offset + MAX_JOB_STATUS_IDS);
+      let body: unknown;
+      try {
+        body = await this.requestJson("POST", JOB_STATUS_PATH, {
+          json: { job_ids: batch, ...(projectId === undefined ? {} : { project_id: projectId }) },
+          wait,
+        });
+      } catch (error) {
+        if (isUnsupportedJobStatusRoute(error)) throw new UnsupportedJobStatusRoute();
+        throw error;
+      }
+      const terminal = terminalJobIds(batch, body);
+      for (let first = 0; first < terminal.length; first += MAX_TERMINAL_READS) {
+        const outcomes = await Promise.allSettled(
+          terminal
+            .slice(first, first + MAX_TERMINAL_READS)
+            .map((id) => this.recordTerminalJob(id, pending, results, params, wait)),
+        );
+        const failure = outcomes.find((outcome) => outcome.status === "rejected");
+        if (failure?.status === "rejected") throw failure.reason;
+      }
+    }
+  }
+
+  private async pollLegacyJobs(
+    pending: Set<string>,
+    results: Map<string, Job>,
+    params: QueryParams,
+    wait: JobWait,
+  ): Promise<void> {
+    let first = true;
+    for (const id of pending) {
+      if (!first) await this.sleepForJobWait(wait, LEGACY_POLL_SPACING_MS);
+      first = false;
+      await this.recordTerminalJob(id, pending, results, params, wait);
+    }
+  }
+
+  private async recordTerminalJob(
+    id: string,
+    pending: Set<string>,
+    results: Map<string, Job>,
+    params: QueryParams,
+    wait: JobWait,
+  ): Promise<void> {
+    const job = extractionJob(await this.readJob(id, params, wait));
+    if (TERMINAL_JOB_STATUSES.includes(job.status)) {
+      results.set(id, successfulJob(job));
+      pending.delete(id);
+    }
+  }
+
+  private async jobScope(scope: JobScopeParams, wait?: JobWait): Promise<{ project_id: string | undefined }> {
+    const { projectId } = scope;
+    if (projectId !== undefined) await this.requireTier("pro", "projectId", wait);
+    return { project_id: projectId };
   }
 
   private projectHeaderName(): string {
@@ -2608,23 +2775,19 @@ export class XbergClient {
    * next call retries instead of being stuck with a poisoned result for the
    * client's lifetime. Concurrent callers share a single in-flight probe.
    */
-  private async resolveTier(): Promise<Target> {
-    if (this.target !== undefined) {
-      return this.target;
-    }
-    if (this.probedTier !== undefined) {
-      return this.probedTier;
-    }
-    if (this.tierProbe === undefined) {
-      this.tierProbe = this.probeTier();
-    }
-    try {
-      const tier = await this.tierProbe;
-      this.probedTier = tier;
-      return tier;
-    } finally {
-      this.tierProbe = undefined;
-    }
+  private async resolveTier(wait?: JobWait): Promise<Target> {
+    remainingJobWait(wait);
+    if (this.target !== undefined) return this.target;
+    if (this.probedTier !== undefined) return this.probedTier;
+    const probe = (this.tierProbe ??= this.probeTier()
+      .then((tier) => {
+        this.probedTier = tier;
+        return tier;
+      })
+      .finally(() => {
+        this.tierProbe = undefined;
+      }));
+    return beforeJobDeadline(probe, wait);
   }
 
   /**
@@ -2646,9 +2809,12 @@ export class XbergClient {
   }
 
   /** Throw a clear error when the connected tier does not match the required one. */
-  private async requireTier(required: Target, methodName: string): Promise<void> {
-    const tier = await this.resolveTier();
-    if (tier !== required) {
+  private async requireTier(required: Target, methodName: string, wait?: JobWait): Promise<void> {
+    this.checkTier(await this.resolveTier(wait), required, methodName);
+  }
+
+  private checkTier(tier: Target | undefined, required: Target, methodName: string): void {
+    if (tier !== undefined && tier !== required) {
       throw new XbergError(`${methodName}() is not available on the '${tier}' tier (requires the '${required}' tier)`, {
         status: 0,
         body: null,
@@ -2662,8 +2828,9 @@ export class XbergClient {
 
   private backendHeaders(init: RequestParts): Record<string, string> {
     const headers = new Headers({ ...this.headers, ...init.headers });
-    for (const name of ["authorization", "proxy-authorization", "cookie", "x-api-key"]) headers.delete(name);
-    const token = init.backendPublic ? init.sandboxToken : this.controlPlaneToken;
+    for (const name of CREDENTIAL_HEADERS) headers.delete(name);
+    if (init.omitProjectHeader) headers.delete("X-Project-ID");
+    const token = init.backendPublic ? init.sandboxToken : (init.bearerToken ?? this.controlPlaneToken);
     if (token !== undefined && token.length > 0) headers.set("Authorization", `Bearer ${token}`);
     if (init.body instanceof FormData || init.json !== undefined) headers.delete("content-type");
     return Object.fromEntries(headers);
@@ -2679,9 +2846,9 @@ export class XbergClient {
       return merged;
     }
     const headers = new Headers(merged);
-    if (init.anonymous) {
-      for (const name of CREDENTIAL_HEADERS) headers.delete(name);
-    } else if (init.bearerToken !== undefined) {
+    for (const name of CREDENTIAL_HEADERS) headers.delete(name);
+    if (init.omitProjectHeader) headers.delete("X-Project-ID");
+    if (!init.anonymous && init.bearerToken !== undefined) {
       headers.set("Authorization", `Bearer ${init.bearerToken}`);
     }
     return Object.fromEntries(headers);
@@ -2694,7 +2861,7 @@ export class XbergClient {
   }
 
   /**
-   * Like {@link requestJson}, but also returns the response's status code.
+   * Like {@link requestJson}, but also returns the response's status and headers.
    * Used by endpoints whose 2xx responses carry different schemas per status
    * (currently only `diff`/`getDiffJob`'s `200`/`202` split).
    */
@@ -2702,14 +2869,14 @@ export class XbergClient {
     method: string,
     path: string,
     init: RequestParts = {},
-  ): Promise<{ status: number; body: T }> {
+  ): Promise<{ status: number; body: T; headers: Headers }> {
     const response = await this.requestWithRetry(method, path, init);
     if (response.status === 204) {
-      return { status: response.status, body: undefined as T };
+      return { status: response.status, body: undefined as T, headers: response.headers };
     }
-    const text = await response.text();
+    const text = await beforeJobDeadline<string>(response.text(), init.wait);
     const body = (text.length > 0 ? JSON.parse(text) : undefined) as T;
-    return { status: response.status, body };
+    return { status: response.status, body, headers: response.headers };
   }
 
   /**
@@ -2765,11 +2932,16 @@ export class XbergClient {
       headers["Content-Type"] = "application/json";
       body = JSON.stringify(init.json);
     }
+    const timeoutMs = init.wait === undefined ? this.timeoutMs : Math.min(this.timeoutMs, remainingJobWait(init.wait));
+    const timeoutSignal = AbortSignal.timeout(Math.ceil(timeoutMs));
+    const signal = init.wait?.signal === undefined ? timeoutSignal : AbortSignal.any([timeoutSignal, init.wait.signal]);
     const requestInit: RequestInit = {
       method,
       headers,
-      signal: AbortSignal.timeout(this.timeoutMs),
-      ...(init.controlPlane ? ({ credentials: "omit", redirect: "manual" } as const) : {}),
+      signal,
+      ...(init.controlPlane || init.bearerToken !== undefined
+        ? ({ credentials: "omit", redirect: "manual" } as const)
+        : {}),
       ...(init.anonymous ? ({ credentials: "omit" } as const) : {}),
     };
     if (body !== undefined) {
@@ -2780,38 +2952,86 @@ export class XbergClient {
 
   /**
    * Whether a response status is retryable for this request under the configured policy. A request
-   * carrying `If-Match` (`conditional`) is treated like a POST: once an attempt applied, the room
-   * version moved, so a replay can only answer 412.
+   * with an uncertain write outcome requires explicit opt-in for gateway-status retries.
+   * Rate-limit responses stay eligible because they reject the request before admission.
    */
-  private shouldRetryStatus(method: string, status: number, conditional: boolean): boolean {
+  private shouldRetryStatus(method: string, status: number, uncertainWrite: boolean): boolean {
     if (!this.retryOn.includes(status)) {
       return false;
     }
     if (status === 429 || this.retryNonIdempotent) {
       return true;
     }
-    return !conditional && IDEMPOTENT_METHODS.has(method.toUpperCase());
+    return !uncertainWrite && IDEMPOTENT_METHODS.has(method.toUpperCase());
+  }
+
+  private async sleepBeforeRetry(interval: number, wait: JobWait | undefined, response?: Response): Promise<void> {
+    const retryAfter = response === undefined ? undefined : parseRetryAfterHeader(response.headers.get("retry-after"));
+    const delay = retryAfter === undefined ? interval : retryAfter * 1000;
+    if (wait === undefined) await this.sleep(delay);
+    else await this.sleepForJobWait(wait, delay + Math.random() * MAX_JOB_RETRY_JITTER_MS);
+  }
+
+  private recordJobCooldown(bucket: "poll" | "cancel", response: Response, interval: number): void {
+    const retryAfter = parseRetryAfterHeader(response.headers.get("retry-after"));
+    const delay = retryAfter === undefined ? interval : retryAfter * 1000;
+    this.jobCooldownUntil[bucket] = Math.max(
+      this.jobCooldownUntil[bucket],
+      Date.now() + delay + Math.random() * MAX_JOB_RETRY_JITTER_MS,
+    );
+  }
+
+  private async observeJobResponse(
+    dispatched: Promise<Response>,
+    wait: JobWait,
+    bucket: "poll" | "cancel",
+    rateLimitInterval: number,
+  ): Promise<Response> {
+    const response = await dispatched;
+    if (response.status === 429) this.recordJobCooldown(bucket, response, rateLimitInterval);
+    if (wait.signal?.aborted || Date.now() >= wait.deadline) {
+      void response.body?.cancel().catch(() => undefined);
+    }
+    return response;
   }
 
   private async requestWithRetry(method: string, path: string, init: RequestParts = {}): Promise<Response> {
     if (init.controlPlane && (this.target ?? this.probedTier) === "pro") {
-      throw new XbergError("Enterprise backend methods are not available on the 'pro' tier", { status: 0, body: null });
+      throw new XbergError("Enterprise backend methods are not available on the 'pro' tier", {
+        status: 0,
+        body: null,
+      });
     }
     const origin = init.controlPlane ? this.controlPlaneBaseUrl : this.baseUrl;
     const url = `${origin}${path}${buildQueryString(init.params)}`;
-    const conditional = Object.keys(init.headers ?? {}).some((name) => name.toLowerCase() === "if-match");
+    const uncertainWrite =
+      init.retryUncertainWrite === false ||
+      Object.keys(init.headers ?? {}).some((name) => name.toLowerCase() === "if-match");
     let attempt = 0;
     let interval = DEFAULT_RETRY_BACKOFF_BASE_MS;
+    let rateLimitInterval = DEFAULT_RETRY_BACKOFF_BASE_MS;
+    const retryMethod = path === JOB_STATUS_PATH ? "GET" : method;
+    const jobBucket = method === "DELETE" ? "cancel" : "poll";
     for (;;) {
+      const cooldown = this.jobCooldownUntil[jobBucket] - Date.now();
+      if (init.wait !== undefined && cooldown > 0) {
+        await this.sleepForJobWait(init.wait, Math.min(cooldown, MAX_TIMER_DELAY_MS));
+        continue;
+      }
       const requestInit = this.prepareRequest(method, init);
 
       let response: Response;
       try {
-        response = await this.fetchImpl(url, requestInit);
+        const dispatched = this.fetchImpl(url, requestInit);
+        const wait = init.wait;
+        const observed =
+          wait === undefined ? dispatched : this.observeJobResponse(dispatched, wait, jobBucket, rateLimitInterval);
+        response = await beforeJobDeadline(observed, wait);
       } catch (cause) {
-        if (attempt < this.retries) {
+        remainingJobWait(init.wait);
+        if (attempt < this.retries && init.retryUncertainWrite !== false && !isUncertainSubmission(method, path)) {
           attempt += 1;
-          await this.sleep(interval);
+          await this.sleepBeforeRetry(interval, init.wait);
           interval = nextBackoffInterval(interval, this.retryBackoff);
           continue;
         }
@@ -2824,20 +3044,32 @@ export class XbergClient {
         throw new XbergError(`Network error contacting ${url}`, { status: 0, body: null, cause });
       }
 
+      remainingJobWait(init.wait);
       if (response.ok || (init.acceptRedirect && response.status === 303)) {
         return response;
       }
 
-      if (this.shouldRetryStatus(method, response.status, conditional) && attempt < this.retries) {
+      if (init.wait !== undefined && response.status === 429) {
+        if (response.body !== null) {
+          // A truncated body does not invalidate the response status or Retry-After header.
+          await beforeJobDeadline(
+            response.body.cancel().catch(() => undefined),
+            init.wait,
+          );
+        }
+        rateLimitInterval = nextBackoffInterval(rateLimitInterval, this.retryBackoff);
+        continue;
+      }
+
+      if (attempt < this.retries && this.shouldRetryStatus(retryMethod, response.status, uncertainWrite)) {
         attempt += 1;
-        const retryAfter = parseRetryAfterHeader(response.headers.get("retry-after"));
-        const wait = retryAfter !== undefined ? retryAfter * 1000 : interval;
-        await this.sleep(wait);
+        if (response.body !== null) await beforeJobDeadline(response.body.cancel(), init.wait);
+        await this.sleepBeforeRetry(interval, init.wait, response);
         interval = nextBackoffInterval(interval, this.retryBackoff);
         continue;
       }
 
-      throw await raiseForStatus(response);
+      throw await beforeJobDeadline(raiseForStatus(response), init.wait);
     }
   }
 }
@@ -2847,8 +3079,12 @@ interface RequestParts {
   controlPlane?: boolean;
   /** Send no credential header and no cookie: the unauthenticated `/public/...` routes. */
   anonymous?: boolean;
-  /** Replace the client's data-plane bearer for this one call. */
+  /** Replace stored credentials with this per-call bearer. */
   bearerToken?: string;
+  /** Let the invitation token choose its own project. */
+  omitProjectHeader?: boolean;
+  /** A gateway or transport failure can leave this write's outcome uncertain. */
+  retryUncertainWrite?: false;
   backendPublic?: boolean;
   sandboxToken?: string;
   acceptRedirect?: boolean;
@@ -2856,6 +3092,157 @@ interface RequestParts {
   json?: unknown;
   headers?: Record<string, string>;
   params?: QueryParams;
+  wait?: JobWait;
+}
+
+interface JobWait {
+  deadline: number;
+  signal?: AbortSignal;
+}
+
+class UnsupportedJobStatusRoute extends Error {}
+
+function isUnsupportedJobStatusRoute(error: unknown): boolean {
+  return (
+    error instanceof XbergError &&
+    ((error.status === 405 && error.code === "method_not_allowed") ||
+      (error.status === 404 && error.code === "not_found" && error.message === "Not Found"))
+  );
+}
+
+function remainingJobWait(wait: JobWait): number;
+function remainingJobWait(wait: JobWait | undefined): number | undefined;
+function remainingJobWait(wait: JobWait | undefined): number | undefined {
+  if (wait === undefined) return undefined;
+  wait.signal?.throwIfAborted();
+  const remaining = wait.deadline - Date.now();
+  if (remaining <= 0) throw jobWaitTimeoutError();
+  return remaining;
+}
+
+function jobWaitTimeoutError(): TimeoutError {
+  return new TimeoutError("Timed out waiting for job to reach terminal status", {
+    status: 408,
+    body: null,
+  });
+}
+
+async function beforeJobDeadline<T>(operation: Promise<T>, wait: JobWait | undefined): Promise<T> {
+  if (wait === undefined) return operation;
+  const { deadline, signal } = wait;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let onAbort: (() => void) | undefined;
+  try {
+    const result = await Promise.race([
+      operation,
+      new Promise<never>((_, reject) => {
+        const checkDeadline = () => {
+          const remaining = deadline - Date.now();
+          if (remaining <= 0) {
+            reject(jobWaitTimeoutError());
+          } else {
+            timer = setTimeout(checkDeadline, Math.min(remaining, MAX_TIMER_DELAY_MS));
+          }
+        };
+        checkDeadline();
+        if (signal !== undefined) {
+          onAbort = () => reject(signal.reason);
+          if (signal.aborted) onAbort();
+          else signal.addEventListener("abort", onAbort, { once: true });
+        }
+      }),
+    ]);
+    remainingJobWait(wait);
+    return result;
+  } catch (error) {
+    remainingJobWait(wait);
+    throw error;
+  } finally {
+    clearTimeout(timer);
+    if (onAbort !== undefined) signal?.removeEventListener("abort", onAbort);
+  }
+}
+
+async function sleepWithSignal(
+  sleep: (ms: number) => Promise<void>,
+  delay: number,
+  signal?: AbortSignal,
+): Promise<void> {
+  if (signal === undefined) return sleep(delay);
+  signal.throwIfAborted();
+  let onAbort: (() => void) | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      new Promise<never>((_, reject) => {
+        onAbort = () => reject(signal.reason);
+        signal.addEventListener("abort", onAbort, { once: true });
+      }),
+      sleep === defaultSleep
+        ? new Promise<void>((resolve) => {
+            timer = setTimeout(resolve, delay);
+          })
+        : sleep(delay),
+    ]);
+  } finally {
+    clearTimeout(timer);
+    if (onAbort !== undefined) signal.removeEventListener("abort", onAbort);
+  }
+}
+
+function terminalJobIds(ids: readonly string[], body: unknown): string[] {
+  const jobs = (body as { jobs?: unknown } | null)?.jobs;
+  if (!Array.isArray(jobs) || jobs.length !== ids.length) {
+    throw new ValidationError("Unexpected batch job status response", { status: 200, body });
+  }
+  return ids.filter((id, index) => {
+    const row: unknown = jobs[index];
+    if (
+      typeof row !== "object" ||
+      row === null ||
+      !("id" in row) ||
+      row.id !== id ||
+      !("status" in row) ||
+      (typeof row.status !== "string" && row.status !== null)
+    ) {
+      throw new ValidationError("Unexpected batch job status entry", { status: 200, body });
+    }
+    if (row.status === null)
+      throw new NotFoundError(`Job not found: ${id}`, { status: 404, code: "job_not_found", body: null });
+    if (!KNOWN_JOB_STATUSES.has(row.status))
+      throw new ValidationError("Unexpected batch job status", { status: 200, body });
+    return TERMINAL_STATUSES.has(row.status);
+  });
+}
+
+function canonicalJobId(id: string): string {
+  if (id.length === 32 && /^[a-f0-9]{32}$/i.test(id)) {
+    return id.toLowerCase().replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5");
+  }
+  const urnPrefix = "urn:uuid:";
+  let hyphenated = id.toLowerCase();
+  if (hyphenated.startsWith(urnPrefix)) hyphenated = hyphenated.slice(urnPrefix.length);
+  else if (hyphenated.startsWith("{") && hyphenated.endsWith("}")) hyphenated = hyphenated.slice(1, -1);
+  return hyphenated.length === 36 && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(hyphenated) ? hyphenated : id;
+}
+
+function extractionJob(job: GetJobResponse): Job {
+  if (job.job_type !== "extraction") {
+    throw new ValidationError("expected extraction job, received crawl job", {
+      status: 200,
+      body: job,
+    });
+  }
+  return job;
+}
+
+function successfulJob(job: Job): Job {
+  if (SUCCESS_JOB_STATUSES.includes(job.status)) return job;
+  throw new XbergError(`Job ${job.id} ended with status ${job.status}`, { status: 200, body: job });
+}
+
+function isUncertainSubmission(method: string, path: string): boolean {
+  return method === "POST" && (path === "/v1/extract" || path === "/v1/extract/registered");
 }
 
 /**
@@ -2901,10 +3288,14 @@ function sessionBearer(options: RoomInvitationOptions): Pick<RequestParts, "bear
   if (options.sessionToken === undefined) {
     return {};
   }
-  if (options.sessionToken.trim().length === 0) {
+  return { bearerToken: requiredSessionToken(options.sessionToken) };
+}
+
+function requiredSessionToken(token: string): string {
+  if (typeof token !== "string" || token.trim().length === 0) {
     throw new ValidationError("sessionToken must not be blank", { status: 0, body: null });
   }
-  return { bearerToken: options.sessionToken };
+  return token;
 }
 
 function decodeEnterpriseHealth(payload: unknown): EnterpriseHealthResponse {

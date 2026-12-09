@@ -22,6 +22,7 @@ export {
   type ListRagDocumentsParams,
   type PaginationParams,
   type RoomInvitationOptions,
+  type TextRedactionOptions,
   type StreamCrawlEventsOptions,
   type SubmitAutoTuneParams,
   type Target,
@@ -99,6 +100,9 @@ export {
   type EnrichJobSubmitted,
   type EnrichRequestOptions,
   type EnrichTextRequest,
+  type RedactTextRequest,
+  type RedactTextResponse,
+  type TextRedactionCapabilities,
   type ExtractResponse,
   type ExtractionConfig,
   type ExtractionEventSummary,
@@ -201,6 +205,8 @@ export type { components as backendComponents, paths as backendPaths } from "./_
 
 export type {
   BackendAcceptInvitationRequest,
+  BackendRebindProjectRequest,
+  BackendRebindProjectResponse,
   BackendAnalyticsResponse,
   BackendAuthConfigResponse,
   BackendUserProfileResponse,

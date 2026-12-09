@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import test from "node:test";
-import { NotFoundError, XbergClient } from "../dist/index.js";
+import { NotFoundError, TimeoutError, XbergClient } from "../dist/index.js";
 
 async function localServer(handler, run) {
   const server = createServer(handler);
@@ -122,4 +122,20 @@ test("real SDK rejects unavailable base URL instead of reporting a passing deplo
   });
   const client = new XbergClient({ baseUrl: `http://127.0.0.1:${port}`, target: "pro", retries: 0, timeoutMs: 500 });
   await assert.rejects(client.authConfig(), /Network error/);
+});
+
+test("real SDK times out while the job response body is still open", async () => {
+  const calls = [];
+  await localServer(
+    (request, response) => {
+      calls.push(`${request.method} ${request.url}`);
+      response.writeHead(200, { "Content-Type": "application/json" });
+      response.write('{"status":');
+    },
+    async (baseUrl) => {
+      const client = new XbergClient({ baseUrl, target: "pro", retries: 0 });
+      await assert.rejects(client.waitForJob("incomplete", { timeoutMs: 250 }), TimeoutError);
+    },
+  );
+  assert.deepEqual(calls, ["GET /v1/jobs/incomplete"]);
 });
