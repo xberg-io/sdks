@@ -193,6 +193,51 @@ describe("Product 0.8.10 routes", () => {
     },
   );
 
+  it("keeps Pro registration selectors local to the individual request", async () => {
+    const attemptId = "22222222-2222-4222-8222-222222222222";
+    const fetchImpl = vi.fn(async (_url, init) =>
+      Response.json({
+        attempt_id: attemptId,
+        status: "pending",
+        project: new Headers(init.headers).get("X-Project-ID"),
+        attempt: new Headers(init.headers).get("X-Xberg-Registration-Attempt"),
+      }),
+    );
+    const pro = clientWithFetch(fetchImpl, "pro", { "x-xberg-registration-attempt": projectId });
+    const body = { data: "Zml4dHVyZQ==", mime_type: "text/plain", filename: "fixture.txt" };
+    await expect(pro.reserveRegisteredExtractionAttempt("fixture-session")).resolves.toMatchObject({
+      project: null,
+      attempt: null,
+    });
+    await expect(pro.getRegisteredExtractionAttempt(attemptId, "fixture-session")).resolves.toMatchObject({
+      project: null,
+      attempt: null,
+    });
+    await expect(
+      pro.registerExtractionDocument(body, {
+        registrationAttemptId: attemptId,
+        sessionToken: "fixture-session",
+      }),
+    ).resolves.toMatchObject({ project: null, attempt: attemptId });
+    await expect(pro.registerExtractionDocument(body)).resolves.toMatchObject({
+      project: "33333333-3333-4333-8333-333333333333",
+      attempt: null,
+    });
+  });
+
+  it("rejects a receipt that identifies a different attempt", async () => {
+    const fetchImpl = vi.fn(async () =>
+      Response.json({
+        attempt_id: "33333333-3333-4333-8333-333333333333",
+        status: "accepted",
+      }),
+    );
+    const pro = clientWithFetch(fetchImpl, "pro");
+    await expect(
+      pro.getRegisteredExtractionAttempt("22222222-2222-4222-8222-222222222222", "fixture-session"),
+    ).rejects.toThrow("mismatched registration receipt");
+  });
+
   it("refuses blank sessions and Enterprise classification capability before any request", async () => {
     const fetchImpl = vi.fn();
     const enterprise = clientWithFetch(fetchImpl);

@@ -847,8 +847,9 @@ export class XbergClient {
     return this.requestJson("POST", `${this.projectPath(projectId)}/invitations`, {
       json: body,
       headers: this.projectSelection(options),
+      omitProjectHeader: options.projectId === undefined,
       bearerToken: requiredSessionToken(options.sessionToken),
-      retryTransport: false,
+      retryUncertainWrite: false,
     });
   }
 
@@ -861,8 +862,9 @@ export class XbergClient {
     await this.requireTier("pro", "proRevokeInvitation");
     return this.requestJson("DELETE", `${this.projectPath(projectId)}/invitations/${encodePathSegment(invitationId)}`, {
       headers: this.projectSelection(options),
+      omitProjectHeader: options.projectId === undefined,
       bearerToken: requiredSessionToken(options.sessionToken),
-      retryTransport: false,
+      retryUncertainWrite: false,
     });
   }
 
@@ -876,7 +878,7 @@ export class XbergClient {
       json: body,
       headers: this.projectSelection(options),
       bearerToken: requiredSessionToken(options.sessionToken),
-      retryTransport: false,
+      retryUncertainWrite: false,
       omitProjectHeader: options.projectId === undefined,
     });
   }
@@ -1418,6 +1420,7 @@ export class XbergClient {
       await this.requireTier("pro", "registerExtractionDocument");
       return this.requestJson("POST", REGISTERED_EXTRACTION_PATH, {
         json: body,
+        registrationAttemptId: null,
         ...(projectId === undefined ? {} : { headers: { [this.projectHeaderName()]: projectId } }),
       });
     }
@@ -1428,16 +1431,12 @@ export class XbergClient {
       });
     }
     this.checkTier(this.target ?? this.probedTier, "pro", "registerExtractionDocument");
-    const configuredHeader = Object.keys(this.headers).find(
-      (name) => name.toLowerCase() === REGISTRATION_ATTEMPT_HEADER.toLowerCase(),
-    );
     return this.requestJson("POST", REGISTERED_EXTRACTION_PATH, {
       json: body,
-      headers: {
-        ...this.explicitProjectHeaders(projectId),
-        [configuredHeader ?? REGISTRATION_ATTEMPT_HEADER]: registrationAttemptId,
-      },
+      headers: this.explicitProjectHeaders(projectId),
+      registrationAttemptId: requiredAttemptId(registrationAttemptId),
       bearerToken: requiredSessionToken(sessionToken),
+      omitProjectHeader: projectId === undefined,
       retryOnlyRateLimit: true,
     });
   }
@@ -1448,11 +1447,18 @@ export class XbergClient {
     projectId?: string,
   ): Promise<RegistrationAttemptResponse> {
     this.checkTier(this.target ?? this.probedTier, "pro", "reserveRegisteredExtractionAttempt");
-    return this.requestJson("POST", `${REGISTERED_EXTRACTION_PATH}/attempts`, {
-      headers: this.explicitProjectHeaders(projectId),
-      bearerToken: requiredSessionToken(sessionToken),
-      retryOnlyRateLimit: true,
-    });
+    const receipt = await this.requestJson<RegistrationAttemptResponse>(
+      "POST",
+      `${REGISTERED_EXTRACTION_PATH}/attempts`,
+      {
+        headers: this.explicitProjectHeaders(projectId),
+        registrationAttemptId: null,
+        bearerToken: requiredSessionToken(sessionToken),
+        omitProjectHeader: projectId === undefined,
+        retryOnlyRateLimit: true,
+      },
+    );
+    return checkedRegistrationReceipt(receipt);
   }
 
   /** Read a Pro upload receipt. A pending receipt or a 404 leaves the upload outcome unconfirmed. */
@@ -1462,11 +1468,15 @@ export class XbergClient {
     projectId?: string,
   ): Promise<RegistrationAttemptResponse> {
     this.checkTier(this.target ?? this.probedTier, "pro", "getRegisteredExtractionAttempt");
-    const path = `${REGISTERED_EXTRACTION_PATH}/attempts/${encodePathSegment(attemptId)}`;
-    return this.requestJson("GET", path, {
+    const expectedId = requiredAttemptId(attemptId);
+    const path = `${REGISTERED_EXTRACTION_PATH}/attempts/${expectedId}`;
+    const receipt = await this.requestJson<RegistrationAttemptResponse>("GET", path, {
       headers: this.explicitProjectHeaders(projectId),
+      registrationAttemptId: null,
       bearerToken: requiredSessionToken(sessionToken),
+      omitProjectHeader: projectId === undefined,
     });
+    return checkedRegistrationReceipt(receipt, expectedId);
   }
 
   /**
@@ -1879,6 +1889,7 @@ export class XbergClient {
     this.checkTier(this.target ?? this.probedTier, "pro", "getClassificationCapabilities");
     return this.requestJson("GET", CLASSIFICATION_CAPABILITIES_PATH, {
       headers: this.explicitProjectHeaders(projectId),
+      omitProjectHeader: projectId === undefined,
       bearerToken: requiredSessionToken(sessionToken),
     });
   }
@@ -2535,7 +2546,7 @@ export class XbergClient {
   ): Promise<RoomMemberResponse> {
     return this.requestJson("POST", `${this.roomPath(roomId)}/members`, {
       ...this.projectSession(options),
-      retryTransport: false,
+      retryUncertainWrite: false,
       json: body,
     });
   }
@@ -2544,7 +2555,7 @@ export class XbergClient {
   public async removeRoomMember(roomId: string, userId: string, options: ProjectSessionOptions = {}): Promise<void> {
     await this.requestJson("DELETE", this.roomMemberPath(roomId, userId), {
       ...this.projectSession(options),
-      retryTransport: false,
+      retryUncertainWrite: false,
     });
   }
 
@@ -2557,7 +2568,7 @@ export class XbergClient {
   ): Promise<RoomMemberResponse> {
     return this.requestJson("PATCH", this.roomMemberPath(roomId, userId), {
       ...this.projectSession(options),
-      retryTransport: false,
+      retryUncertainWrite: false,
       json: body,
     });
   }
@@ -2566,7 +2577,7 @@ export class XbergClient {
   public async leaveRoom(roomId: string, options: ProjectSessionOptions = {}): Promise<void> {
     await this.requestJson("POST", `${this.roomPath(roomId)}/leave`, {
       ...this.projectSession(options),
-      retryTransport: false,
+      retryUncertainWrite: false,
     });
   }
 
@@ -2578,7 +2589,7 @@ export class XbergClient {
   ): Promise<void> {
     await this.requestJson("POST", `${this.roomPath(roomId)}/ownership`, {
       ...this.projectSession(options),
-      retryTransport: false,
+      retryUncertainWrite: false,
       json: body,
     });
   }
@@ -2739,7 +2750,10 @@ export class XbergClient {
     options: ProjectSessionOptions = {},
   ): Promise<ProRoomPublicationResponse> {
     await this.requireTier("pro", "getProRoomPublication");
-    return this.requestJson("GET", `${this.roomPath(roomId)}/publication`, this.projectSession(options));
+    return this.requestJson("GET", `${this.roomPath(roomId)}/publication`, {
+      ...this.projectSession(options),
+      isolateTransport: true,
+    });
   }
 
   /** Pro only: stage a reviewed metadata revision for approval, or withdraw publication. */
@@ -2752,7 +2766,8 @@ export class XbergClient {
     await this.requireTier("pro", "setProRoomPublication");
     return this.requestJson("PUT", `${this.roomPath(roomId)}/publication`, {
       ...sessionBearer(options),
-      retryTransport: false,
+      isolateTransport: true,
+      retryUncertainWrite: false,
       headers: { ...this.projectSelection(options), ...ifMatch(version) },
       json: body,
     });
@@ -2768,7 +2783,8 @@ export class XbergClient {
     await this.requireTier("pro", "approveProRoomPublication");
     return this.requestJson("POST", `${this.roomPath(roomId)}/publication/approval`, {
       ...sessionBearer(options),
-      retryTransport: false,
+      isolateTransport: true,
+      retryUncertainWrite: false,
       headers: { ...this.projectSelection(options), ...ifMatch(version) },
       json: body,
     });
@@ -2941,6 +2957,8 @@ export class XbergClient {
   private async proPublicMetadata<T>(path: string, params: QueryParams = {}): Promise<ProPublicRoomMetadata<T>> {
     const { body, headers, status } = await this.requestJsonWithStatus<T>("GET", path, {
       anonymous: true,
+      isolateTransport: true,
+      omitProjectHeader: true,
       params,
     });
     const publicationId = headers.get("x-xberg-room-publication");
@@ -3091,13 +3109,21 @@ export class XbergClient {
    */
   private dataPlaneHeaders(init: RequestParts): Record<string, string> {
     const merged = { ...this.headers, ...init.headers };
-    if (!init.anonymous && !init.isolateTransport && !init.omitProjectHeader && init.bearerToken === undefined) {
+    if (
+      !init.anonymous &&
+      !init.isolateTransport &&
+      !init.omitProjectHeader &&
+      init.bearerToken === undefined &&
+      init.registrationAttemptId === undefined
+    ) {
       return merged;
     }
     const headers = new Headers(merged);
-    if (init.isolateTransport) {
-      headers.delete("Cookie");
-      if (init.json !== undefined) headers.delete("Content-Type");
+    if (init.isolateTransport) headers.delete("Cookie");
+    if (init.json !== undefined) headers.delete("Content-Type");
+    if (init.registrationAttemptId === null) headers.delete(REGISTRATION_ATTEMPT_HEADER);
+    if (typeof init.registrationAttemptId === "string") {
+      headers.set(REGISTRATION_ATTEMPT_HEADER, init.registrationAttemptId);
     }
     if (init.anonymous || init.bearerToken !== undefined) {
       for (const name of CREDENTIAL_HEADERS) headers.delete(name);
@@ -3287,7 +3313,6 @@ export class XbergClient {
         if (
           attempt < this.retries &&
           init.retryUncertainWrite !== false &&
-          init.retryTransport !== false &&
           !init.retryOnlyRateLimit &&
           !isUncertainSubmission(method, path)
         ) {
@@ -3352,8 +3377,8 @@ interface RequestParts {
   isolateTransport?: boolean;
   /** A gateway or transport failure can leave this write's outcome uncertain. */
   retryUncertainWrite?: false;
-  /** Some writes cannot distinguish a lost response from an uncommitted request. */
-  retryTransport?: false;
+  /** Explicit attempt header, or null to strip a configured header from this request. */
+  registrationAttemptId?: string | null;
   /** Retry only a response that explicitly rejected the request for rate limiting. */
   retryOnlyRateLimit?: boolean;
   backendPublic?: boolean;
@@ -3560,6 +3585,35 @@ function sessionBearer(options: RoomInvitationOptions): Pick<RequestParts, "bear
     return {};
   }
   return { bearerToken: requiredSessionToken(options.sessionToken) };
+}
+
+function isRegistrationAttemptId(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value) &&
+    value !== "00000000-0000-0000-0000-000000000000"
+  );
+}
+
+function requiredAttemptId(value: string): string {
+  if (!isRegistrationAttemptId(value)) {
+    throw new ValidationError("registration attempt ID must be a non-nil UUID", { status: 0, body: null });
+  }
+  return value.toLowerCase();
+}
+
+function checkedRegistrationReceipt(
+  receipt: RegistrationAttemptResponse,
+  expectedId?: string,
+): RegistrationAttemptResponse {
+  if (
+    !isRegistrationAttemptId(receipt?.attempt_id) ||
+    !["pending", "accepted", "accepted_unavailable"].includes(receipt.status) ||
+    (expectedId !== undefined && receipt.attempt_id.toLowerCase() !== expectedId)
+  ) {
+    throw new ValidationError("invalid or mismatched registration receipt", { status: 200, body: receipt });
+  }
+  return receipt;
 }
 
 function requiredSessionToken(token: string): string {
