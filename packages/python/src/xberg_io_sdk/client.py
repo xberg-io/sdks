@@ -824,10 +824,11 @@ def _parse_job_result(payload: Any) -> JobResult:
 
 
 def _parse_pro_health(payload: Any) -> ProHealthResponse:
+    providers: list[str] = []
     health = {
         "room_membership_lifecycle_available": False,
         "room_public_metadata_available": False,
-        "self_hosted_structured_extraction_providers": [],
+        "self_hosted_structured_extraction_providers": providers,
         "structured_extraction": {"model_configured": False, "preset_pipeline_configured": False},
         **_expect_object(payload, "Pro health"),
     }
