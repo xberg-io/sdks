@@ -36,12 +36,15 @@ func (c *Client) GetJob(ctx context.Context, jobID string) (*GetJobResponse, err
 	return c.getJob(ctx, jobID, false)
 }
 
-func (c *Client) getJob(ctx context.Context, jobID string, retryRateLimits bool) (*GetJobResponse, error) {
+func (c *Client) getJob(ctx context.Context, jobID string, waiting bool) (*GetJobResponse, error) {
 	if jobID == "" {
 		return nil, fmt.Errorf("xberg: GetJob requires a non-empty jobID")
 	}
 	var payload json.RawMessage
-	spec := requestSpec{method: methodGet, path: jobPath(jobID, ""), retryRateLimits: retryRateLimits}
+	spec := requestSpec{method: methodGet, path: jobPath(jobID, "")}
+	if waiting {
+		spec.cooldown = &c.jobPollCooldown
+	}
 	if err := c.doJSON(ctx, spec, &payload); err != nil {
 		return nil, err
 	}
@@ -82,8 +85,8 @@ func (c *Client) getJob(ctx context.Context, jobID string, retryRateLimits bool)
 	return &job, nil
 }
 
-func (c *Client) getExtractionJob(ctx context.Context, jobID string, retryRateLimits bool) (*ExtractionJobResponse, error) {
-	job, err := c.getJob(ctx, jobID, retryRateLimits)
+func (c *Client) getExtractionJob(ctx context.Context, jobID string, waiting bool) (*ExtractionJobResponse, error) {
+	job, err := c.getJob(ctx, jobID, waiting)
 	if err != nil {
 		return nil, err
 	}
@@ -125,7 +128,7 @@ func (c *Client) CancelJob(ctx context.Context, jobID string) error {
 	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	return c.doJSON(ctx, requestSpec{method: methodDelete, path: jobPath(jobID, ""), retryRateLimits: true}, nil)
+	return c.doJSON(ctx, requestSpec{method: methodDelete, path: jobPath(jobID, ""), cooldown: &c.jobCancelCooldown}, nil)
 }
 
 // GetJobResult fetches a job's stored extraction result via

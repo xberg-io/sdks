@@ -47,7 +47,7 @@ type requestSpec struct {
 	projectID       string
 	rewindBody      func() (io.Reader, error)
 	retrySafe       bool
-	retryRateLimits bool
+	cooldown        *requestCooldown
 	// ifMatch, when set, is sent verbatim as the If-Match header.
 	ifMatch string
 	// idempotencyKey, when set, is sent verbatim as the Idempotency-Key header.
@@ -183,14 +183,15 @@ func (c *Client) do(ctx context.Context, spec requestSpec) (io.ReadCloser, error
 	if scopeErr != nil {
 		return nil, scopeErr
 	}
-	_, hasDeadline := ctx.Deadline()
-	retryRateLimits := spec.retryRateLimits && hasDeadline
+	if _, hasDeadline := ctx.Deadline(); !hasDeadline {
+		spec.cooldown = nil
+	}
 	genericRetries := 0
 	for attempt := 0; ; attempt++ {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		body, suggested, err := c.doOnce(ctx, spec)
+		body, suggested, err := c.doOnce(ctx, spec, attempt)
 		if err == nil {
 			return body, nil
 		}
@@ -198,7 +199,8 @@ func (c *Client) do(ctx context.Context, spec requestSpec) (io.ReadCloser, error
 			return nil, err
 		}
 		var rateLimit *RateLimitError
-		if !retryRateLimits || !errors.As(err, &rateLimit) {
+		sharedRateLimit := spec.cooldown != nil && errors.As(err, &rateLimit)
+		if !sharedRateLimit {
 			if genericRetries >= c.cfg.retries {
 				return nil, err
 			}
@@ -207,8 +209,10 @@ func (c *Client) do(ctx context.Context, spec requestSpec) (io.ReadCloser, error
 		if spec.body != nil && spec.rewindBody == nil {
 			return nil, err
 		}
-		if err := waitDelay(ctx, nextBackoff(attempt, suggested)); err != nil {
-			return nil, err
+		if !sharedRateLimit {
+			if err := waitDelay(ctx, nextBackoff(attempt, suggested)); err != nil {
+				return nil, err
+			}
 		}
 		if spec.body != nil {
 			rewound, rewindErr := spec.rewindBody()
@@ -236,12 +240,17 @@ func waitDelay(ctx context.Context, delay time.Duration) error {
 // timeout is configured, the cancel function is attached to the response body
 // (2xx) or invoked immediately on failure — we cannot defer it here because
 // 2xx body reads happen after this call returns.
-func (c *Client) doOnce(ctx context.Context, spec requestSpec) (io.ReadCloser, time.Duration, error) {
+func (c *Client) doOnce(ctx context.Context, spec requestSpec, attempt int) (io.ReadCloser, time.Duration, error) {
+	if spec.cooldown != nil {
+		if err := spec.cooldown.wait(ctx); err != nil {
+			return nil, 0, err
+		}
+	}
 	cancel := func() {}
 	if c.cfg.timeout > 0 {
 		ctx, cancel = context.WithTimeout(ctx, c.cfg.timeout)
 	}
-	return c.doOnceWithCancel(ctx, spec, cancel)
+	return c.doOnceWithCancel(ctx, spec, attempt, cancel)
 }
 
 // doOnceWithCancel executes the round-trip; cancel is called once the caller
@@ -249,6 +258,7 @@ func (c *Client) doOnce(ctx context.Context, spec requestSpec) (io.ReadCloser, t
 func (c *Client) doOnceWithCancel(
 	ctx context.Context,
 	spec requestSpec,
+	attempt int,
 	cancel context.CancelFunc,
 ) (io.ReadCloser, time.Duration, error) {
 	url := c.urlFor(spec.path)
@@ -301,6 +311,10 @@ func (c *Client) doOnceWithCancel(
 	}
 	defer closeQuietly(resp.Body)
 	defer cancel()
+	// ~keep Share the server hint before reading an error body that may stall or truncate.
+	if spec.cooldown != nil && resp.StatusCode == http.StatusTooManyRequests {
+		spec.cooldown.extend(nextBackoff(attempt, parseRetryAfter(resp.Header)))
+	}
 	body, readErr := io.ReadAll(resp.Body)
 	if readErr != nil {
 		readErr = fmt.Errorf("xberg: reading error response body: %w", readErr)

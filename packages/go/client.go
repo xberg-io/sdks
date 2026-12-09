@@ -130,6 +130,9 @@ type Client struct {
 	tierProbed bool
 	probedTier string
 	tierGroup  singleflight.Group
+
+	jobPollCooldown   requestCooldown
+	jobCancelCooldown requestCooldown
 }
 
 // New constructs a Client. Both products are self-hosted, so callers must pass

@@ -194,10 +194,10 @@ func (w *jobWaiter) collectBatchTerminal(ctx context.Context, ids []string) erro
 
 func (w *jobWaiter) pollBatch(ctx context.Context, ids []string) ([]JobStatus, error) {
 	spec, err := withJSONBody(requestSpec{
-		method:          methodPost,
-		path:            batchJobStatusPath,
-		retrySafe:       true,
-		retryRateLimits: true,
+		method:    methodPost,
+		path:      batchJobStatusPath,
+		retrySafe: true,
+		cooldown:  &w.client.jobPollCooldown,
 	}, batchJobStatusRequest{JobIDs: ids, ProjectID: w.projectID})
 	if err != nil {
 		return nil, err
