@@ -535,6 +535,23 @@ func TestEditionProInvitationCanRetryARejectedRateLimitedRequest(t *testing.T) {
 }
 
 func TestProRevokeInvitationGatewayRetryRequiresOptIn(t *testing.T) {
+	checkEditionGatewayRetry(t, xberg.TargetPro, func(ctx context.Context, client *xberg.Client) error {
+		return client.ProRevokeInvitation(ctx, testRoomID, testRoomID, "issuer-fixture")
+	})
+}
+
+func TestRoomGrantGatewayRetryRequiresOptIn(t *testing.T) {
+	for _, target := range []xberg.Target{xberg.TargetPro, xberg.TargetEnterprise} {
+		for _, route := range editionRoomGrantWrites("/v1/rooms/" + testRoomID) {
+			t.Run(string(target)+"/"+route.name, func(t *testing.T) {
+				checkEditionGatewayRetry(t, target, route.run)
+			})
+		}
+	}
+}
+
+func checkEditionGatewayRetry(t *testing.T, target xberg.Target, call func(context.Context, *xberg.Client) error) {
+	t.Helper()
 	for _, status := range []int{http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout, http.StatusTooManyRequests} {
 		for _, optIn := range []bool{false, true} {
 			synctest.Test(t, func(t *testing.T) {
@@ -546,9 +563,9 @@ func TestProRevokeInvitationGatewayRetryRequiresOptIn(t *testing.T) {
 					}
 					return waitResponse(r, http.StatusNoContent, ""), nil
 				})
-				client := mustClient(t, xberg.WithTarget(xberg.TargetPro), xberg.WithBaseURL("https://fixture.test"),
+				client := mustClient(t, xberg.WithTarget(target), xberg.WithBaseURL("https://fixture.test"),
 					xberg.WithHTTPClient(&http.Client{Transport: transport}), xberg.WithRetries(1), xberg.WithRetryNonIdempotent(optIn))
-				err := client.ProRevokeInvitation(context.Background(), testRoomID, testRoomID, "issuer-fixture")
+				err := call(context.Background(), client)
 				if optIn || status == http.StatusTooManyRequests {
 					if calls != 2 || err != nil {
 						t.Errorf("HTTP %d, opt-in %t: %d calls, err=%v; want two calls and success", status, optIn, calls, err)

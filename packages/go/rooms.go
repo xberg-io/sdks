@@ -52,16 +52,16 @@ func publicRoomPath(slug, suffix string) string {
 // roomCall is one data-room request: version, when set, is sent as If-Match,
 // and anonymous drops the credential.
 type roomCall struct {
-	method            string
-	path              string
-	body              any
-	version           *int64
-	accept            string
-	anonymous         bool
-	shared            bool
-	tier              Target
-	isolateSession    bool
-	noConnectionRetry bool
+	method         string
+	path           string
+	body           any
+	version        *int64
+	accept         string
+	anonymous      bool
+	shared         bool
+	tier           Target
+	isolateSession bool
+	oneTimeWrite   bool
 }
 
 // roomSpec checks the tier and builds the request for call.
@@ -77,7 +77,7 @@ func (c *Client) roomSpec(ctx context.Context, operation string, call roomCall) 
 	}
 	spec := requestSpec{
 		method: call.method, path: call.path, accept: call.accept, anonymous: call.anonymous,
-		isolateSession: call.isolateSession, noConnectionRetry: call.noConnectionRetry,
+		isolateSession: call.isolateSession, noConnectionRetry: call.oneTimeWrite, retryRequiresOptIn: call.oneTimeWrite,
 	}
 	if call.version != nil {
 		spec.ifMatch = `"` + strconv.FormatInt(*call.version, 10) + `"`
@@ -337,7 +337,7 @@ func (c *Client) ListRoomEligibleMembers(
 // (POST /v1/rooms/{roomID}/members). Anyone outside the project joins through
 // [Client.CreateRoomInvitation] on Enterprise.
 func (c *Client) AddRoomMember(ctx context.Context, roomID string, body AddMemberRequest) (*RoomMemberResponse, error) {
-	call := roomCall{shared: true, noConnectionRetry: true, method: methodPost, path: roomPath(roomID, "/members"), body: body}
+	call := roomCall{shared: true, oneTimeWrite: true, method: methodPost, path: roomPath(roomID, "/members"), body: body}
 	return roomJSON[RoomMemberResponse](ctx, c, "AddRoomMember", call)
 }
 
@@ -349,28 +349,28 @@ func (c *Client) ChangeRoomMemberRole(
 	roomID, userID string,
 	body RoomChangeRoleRequest,
 ) (*RoomMemberResponse, error) {
-	call := roomCall{shared: true, noConnectionRetry: true, method: methodPatch, path: roomPath(roomID, "/members/"+escapePathSegment(userID)), body: body}
+	call := roomCall{shared: true, oneTimeWrite: true, method: methodPatch, path: roomPath(roomID, "/members/"+escapePathSegment(userID)), body: body}
 	return roomJSON[RoomMemberResponse](ctx, c, "ChangeRoomMemberRole", call)
 }
 
 // RemoveRoomMember removes a member's grant on a room
 // (DELETE /v1/rooms/{roomID}/members/{userID}). The owner cannot be removed.
 func (c *Client) RemoveRoomMember(ctx context.Context, roomID, userID string) error {
-	call := roomCall{shared: true, noConnectionRetry: true, method: methodDelete, path: roomPath(roomID, "/members/"+escapePathSegment(userID))}
+	call := roomCall{shared: true, oneTimeWrite: true, method: methodDelete, path: roomPath(roomID, "/members/"+escapePathSegment(userID))}
 	return c.roomSend(ctx, "RemoveRoomMember", call, nil)
 }
 
 // LeaveRoom removes the caller's own grant on a room
 // (POST /v1/rooms/{roomID}/leave). The owner cannot leave.
 func (c *Client) LeaveRoom(ctx context.Context, roomID string) error {
-	return c.roomSend(ctx, "LeaveRoom", roomCall{shared: true, noConnectionRetry: true, method: methodPost, path: roomPath(roomID, "/leave")}, nil)
+	return c.roomSend(ctx, "LeaveRoom", roomCall{shared: true, oneTimeWrite: true, method: methodPost, path: roomPath(roomID, "/leave")}, nil)
 }
 
 // TransferRoomOwnership makes another member the room's owner
 // (POST /v1/rooms/{roomID}/ownership). The new owner must be a project member
 // who already holds a grant on the room.
 func (c *Client) TransferRoomOwnership(ctx context.Context, roomID string, body RoomTransferOwnershipRequest) error {
-	call := roomCall{shared: true, noConnectionRetry: true, method: methodPost, path: roomPath(roomID, "/ownership"), body: body}
+	call := roomCall{shared: true, oneTimeWrite: true, method: methodPost, path: roomPath(roomID, "/ownership"), body: body}
 	return c.roomSend(ctx, "TransferRoomOwnership", call, nil)
 }
 
@@ -566,7 +566,7 @@ func (c *Client) SetProRoomPublication(
 ) (*ProPublicationResponse, error) {
 	call := roomCall{
 		tier: TargetPro, method: methodPut, path: roomPath(roomID, "/publication"), body: body, version: versionRef(version),
-		isolateSession: true, noConnectionRetry: true,
+		isolateSession: true, oneTimeWrite: true,
 	}
 	return roomJSON[ProPublicationResponse](ctx, c, "SetProRoomPublication", call)
 }
@@ -578,7 +578,7 @@ func (c *Client) ApproveProRoomPublication(
 ) (*ProPublicationResponse, error) {
 	call := roomCall{
 		tier: TargetPro, method: methodPost, path: roomPath(roomID, "/publication/approval"), body: body, version: versionRef(version),
-		isolateSession: true, noConnectionRetry: true,
+		isolateSession: true, oneTimeWrite: true,
 	}
 	return roomJSON[ProPublicationResponse](ctx, c, "ApproveProRoomPublication", call)
 }
