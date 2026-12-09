@@ -35,7 +35,7 @@ from collections.abc import Mapping
 from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, BinaryIO, Literal, Protocol, TypeAlias
+from typing import TYPE_CHECKING, Any, BinaryIO, Generic, Literal, Protocol, TypeAlias, TypeVar
 from urllib.parse import quote
 from uuid import UUID
 
@@ -203,7 +203,11 @@ from xberg_io_sdk._generated_backend.models.webhook_test_response import (
     WebhookTestResponse as BackendWebhookTestResponse,
 )
 from xberg_io_sdk._generated_pro.models.begin_o_auth_response import BeginOAuthResponse
+from xberg_io_sdk._generated_pro.models.classification_capabilities import ClassificationCapabilities
 from xberg_io_sdk._generated_pro.models.create_api_key_response import CreateApiKeyResponse
+from xberg_io_sdk._generated_pro.models.create_invitation_response import (
+    CreateInvitationResponse as ProCreateInvitationResponse,
+)
 from xberg_io_sdk._generated_pro.models.document_submission import DocumentSubmission
 from xberg_io_sdk._generated_pro.models.health_response import HealthResponse as ProHealthResponse
 from xberg_io_sdk._generated_pro.models.integration_response import IntegrationResponse
@@ -213,10 +217,13 @@ from xberg_io_sdk._generated_pro.models.license_info_response import LicenseInfo
 from xberg_io_sdk._generated_pro.models.list_api_keys_response import ListApiKeysResponse
 from xberg_io_sdk._generated_pro.models.list_documents_response import ListDocumentsResponse
 from xberg_io_sdk._generated_pro.models.list_projects_response import ListProjectsResponse
+from xberg_io_sdk._generated_pro.models.member_response import MemberResponse as ProMemberResponse
 from xberg_io_sdk._generated_pro.models.pro_integration_list_response import (
     ProIntegrationListResponse as ListIntegrationsResponse,
 )
+from xberg_io_sdk._generated_pro.models.pro_publication_response import ProPublicationResponse
 from xberg_io_sdk._generated_pro.models.project_response import ProjectResponse
+from xberg_io_sdk._generated_pro.models.registration_attempt_response import RegistrationAttemptResponse
 from xberg_io_sdk.errors import NotFoundError, ValidationError, XbergError, parse_retry_after, raise_for_status
 from xberg_io_sdk.errors import TimeoutError as ClientTimeoutError
 
@@ -310,12 +317,22 @@ if TYPE_CHECKING:
     from xberg_io_sdk._generated_backend.models.update_webhook_request import (
         UpdateWebhookRequest as BackendUpdateWebhookRequest,
     )
+    from xberg_io_sdk._generated_pro.models.accept_invitation_request import (
+        AcceptInvitationRequest as ProAcceptInvitationRequest,
+    )
+    from xberg_io_sdk._generated_pro.models.approve_publication_request import ApprovePublicationRequest
     from xberg_io_sdk._generated_pro.models.bind_integration_rag_target_request import BindIntegrationRagTargetRequest
     from xberg_io_sdk._generated_pro.models.create_api_key_request import CreateApiKeyRequest
     from xberg_io_sdk._generated_pro.models.create_integration_request import CreateIntegrationRequest
+    from xberg_io_sdk._generated_pro.models.create_invitation_request import (
+        CreateInvitationRequest as ProCreateInvitationRequest,
+    )
     from xberg_io_sdk._generated_pro.models.create_project_request import CreateProjectRequest
     from xberg_io_sdk._generated_pro.models.registered_document_request import RegisteredDocumentRequest
     from xberg_io_sdk._generated_pro.models.set_integration_sync_request import SetIntegrationSyncRequest
+    from xberg_io_sdk._generated_pro.models.set_publication_request import (
+        SetPublicationRequest as ProSetPublicationRequest,
+    )
     from xberg_io_sdk._generated_pro.models.update_project_request import (
         UpdateProjectRequest as ProUpdateProjectRequest,
     )
@@ -350,9 +367,13 @@ _MAX_JOB_STATUS_IDS = 100
 _JOB_DETAIL_CONCURRENCY = 8
 _LEGACY_POLL_SPACING = 0.2
 _MAX_JOB_RETRY_JITTER_MS = 100
-_EXTRACT_PATHS = frozenset({"/v1/extract", "/v1/extract/keyed", "/v1/extract/registered"})
+_REGISTERED_EXTRACT_PATH = "/v1/extract/registered"
+_REGISTRATION_ATTEMPTS_PATH = f"{_REGISTERED_EXTRACT_PATH}/attempts"
+_REGISTRATION_ATTEMPT_HEADER = "X-Xberg-Registration-Attempt"
+_EXTRACT_PATHS = frozenset({"/v1/extract", "/v1/extract/keyed", _REGISTERED_EXTRACT_PATH})
 _ROOMS_PATH = "/v1/rooms"
 _PUBLIC_ROOMS_PATH = "/public/rooms"
+_PRO_ACCEPT_INVITATION_PATH = "/v1/invitations/accept"
 
 _TERMINAL_STATUSES: frozenset[str] = frozenset({"completed", "failed", "cancelled", "partial_success"})
 _FAILED_STATUSES: frozenset[str] = frozenset({"failed", "cancelled"})
@@ -814,6 +835,19 @@ def _parse_job_result(payload: Any) -> JobResult:
     return JobResult.from_dict(_expect_object(payload, "job result"))
 
 
+def _parse_pro_health(payload: Any) -> ProHealthResponse:
+    providers: list[str] = []
+    health = {
+        "dashboard_classification_configured": False,
+        "room_membership_lifecycle_available": False,
+        "room_public_metadata_available": False,
+        "self_hosted_structured_extraction_providers": providers,
+        "structured_extraction": {"model_configured": False, "preset_pipeline_configured": False},
+        **_expect_object(payload, "Pro health"),
+    }
+    return ProHealthResponse.from_dict(health)
+
+
 def _parse_presets(payload: Any) -> list[PresetSummary]:
     """Parse a ``GET /v1/presets`` response body into a list of :class:`PresetSummary`."""
     if not isinstance(payload, list):
@@ -835,13 +869,53 @@ def _check_session_token(session_token: str | None, *, required: bool = False) -
         raise ValueError("session_token must not be blank")
 
 
-def _redaction_headers(project_id: str | None, *, signed: bool = False) -> dict[str, str]:
-    headers = {"X-Xberg-Redaction-Mode": "signed-session"} if signed else {}
-    if project_id is not None:
-        if not project_id.strip():
-            raise ValueError("project ID must not be blank")
-        headers["X-Project-ID"] = project_id
+def _project_selection_header(project_id: str | None) -> dict[str, str]:
+    if project_id is None:
+        return {}
+    if not project_id.strip():
+        raise ValueError("project ID must not be blank")
+    return {"X-Project-ID": project_id}
+
+
+def _registration_attempt_id(value: str | UUID, field: str) -> UUID:
+    try:
+        attempt_id = UUID(str(value))
+    except ValueError as exc:
+        raise ValueError(f"{field} must be a UUID") from exc
+    if not attempt_id.int:
+        raise ValueError(f"{field} must not be nil")
+    return attempt_id
+
+
+def _registration_headers(
+    project_id: str | None, session_token: str | None, registration_attempt_id: str | UUID | None
+) -> dict[str, str]:
+    _check_session_token(session_token, required=registration_attempt_id is not None)
+    headers = _project_selection_header(project_id)
+    if registration_attempt_id is not None:
+        headers[_REGISTRATION_ATTEMPT_HEADER] = str(
+            _registration_attempt_id(registration_attempt_id, "registration_attempt_id")
+        )
     return headers
+
+
+_PublicRoomMetadata = TypeVar("_PublicRoomMetadata", PublicRoomResponse, PublicItemsResponse)
+
+
+@dataclass(frozen=True)
+class ProPublicRoomMetadata(Generic[_PublicRoomMetadata]):
+    """Public metadata and the identity of its reviewed publication."""
+
+    publication_id: str
+    metadata: _PublicRoomMetadata
+
+
+def _pro_publication_id(response: httpx.Response) -> str:
+    raise_for_status(response)
+    publication_id = response.headers.get("X-Xberg-Room-Publication")
+    if publication_id is None or re.fullmatch(r"[0-9a-f]{64}", publication_id) is None:
+        raise XbergError("public room response has an invalid publication identity", status_code=response.status_code)
+    return publication_id
 
 
 def _if_match(version: RoomVersion) -> dict[str, str]:
@@ -1017,10 +1091,35 @@ class _RequestRetries:
         return _job_wait_delay(delay, deadline)
 
 
+def _registration_attempt_write(method: str, path: str, extra_headers: Mapping[str, str] | None) -> bool:
+    return method == "POST" and (
+        path == _REGISTRATION_ATTEMPTS_PATH
+        or (path == _REGISTERED_EXTRACT_PATH and _REGISTRATION_ATTEMPT_HEADER in (extra_headers or {}))
+    )
+
+
+def _omit_registration_attempt_header(path: str, extra_headers: Mapping[str, str] | None) -> bool:
+    registration_path = path in {_REGISTERED_EXTRACT_PATH, _REGISTRATION_ATTEMPTS_PATH} or path.startswith(
+        f"{_REGISTRATION_ATTEMPTS_PATH}/"
+    )
+    return registration_path and _REGISTRATION_ATTEMPT_HEADER not in (extra_headers or {})
+
+
+def _parse_registration_attempt(payload: Any, expected_attempt_id: UUID | None = None) -> RegistrationAttemptResponse:
+    try:
+        receipt = RegistrationAttemptResponse.from_dict(_expect_object(payload, "registration attempt"))
+    except (AttributeError, KeyError, TypeError, ValueError) as exc:
+        raise XbergError("invalid registration attempt response", status_code=None) from exc
+    if expected_attempt_id is not None and receipt.attempt_id != expected_attempt_id:
+        raise XbergError("registration attempt response ID does not match the requested ID", status_code=None)
+    return receipt
+
+
 def _uncertain_submission(method: str, path: str) -> bool:
     return method == "POST" and path in {
         "/v1/extract",
-        "/v1/extract/registered",
+        _REGISTERED_EXTRACT_PATH,
+        _REGISTRATION_ATTEMPTS_PATH,
         "/auth/session/project",
         _REDACTION_PATH,
     }
@@ -1230,6 +1329,7 @@ class _BaseClient:
         return self._retry_non_idempotent
 
     def _allows_transport_retry(self, error: httpx.TransportError, *, uncertain_write: bool) -> bool:
+        # A connection or pool failure happened before sending request bytes.
         return (
             not uncertain_write
             or self._retry_non_idempotent
@@ -1244,10 +1344,10 @@ class _BaseClient:
                 status_code=None,
             )
 
-    def _require_enterprise_redaction(self) -> None:
-        tier = self._target or self._probed_tier
-        if tier is not None:
-            self._require_tier_or_raise(tier, "enterprise", "text redaction")
+    def _require_known_pro_tier(self, method_name: str) -> None:
+        known_tier = self._target or self._probed_tier
+        if known_tier is not None:
+            self._require_tier_or_raise(known_tier, "pro", method_name)
 
     def _replace_credential(
         self, request: httpx.Request, *, control_plane: bool, public: bool, token: str | None
@@ -1348,10 +1448,12 @@ class XbergClient(_BaseClient):
         project_id: str | None = None,
         extra_headers: Mapping[str, str] | None = None,
         omit_project_header: bool = False,
+        one_time_write: bool = False,
         wait_deadline: float | None = None,
     ) -> httpx.Response:
         """Issue one HTTP request with the configured retry engine, returning the raw response."""
         retries = _RequestRetries(self._retry_backoff, self._job_cooldown(method, path, wait_deadline))
+        registration_attempt_write = _registration_attempt_write(method, path, extra_headers)
         # ~keep The only raw-body route either spec declares is the octet-stream
         # ~keep local upload, so `content` implies that media type; httpx sets no
         # ~keep Content-Type of its own for a bytes body and the route answers 415.
@@ -1366,7 +1468,9 @@ class XbergClient(_BaseClient):
                 params = {**(params or {}), "project_id": project_id}
         if extra_headers:
             headers = {**(headers or {}), **extra_headers}
-        conditional = "If-Match" in self._headers or any(name.lower() == "if-match" for name in headers or {})
+        uncertain_write = (
+            one_time_write or "If-Match" in self._headers or any(name.lower() == "if-match" for name in headers or {})
+        )
         if files and self._retries > 0:
             _reject_unretryable_files(files)
         while True:
@@ -1387,26 +1491,28 @@ class XbergClient(_BaseClient):
                     self._replace_credential(request, control_plane=control_plane, public=public, token=token)
                 if omit_project_header:
                     request.headers.pop("X-Project-ID", None)
+                if _omit_registration_attempt_header(path, extra_headers):
+                    request.headers.pop(_REGISTRATION_ATTEMPT_HEADER, None)
                 response = self._send_job_request(request, wait_deadline, retries)
             except httpx.TransportError as exc:
                 _check_job_deadline(wait_deadline)
                 if (
                     retries.attempt < self._retries
                     and not _uncertain_submission(method, path)
-                    and self._allows_transport_retry(exc, uncertain_write=conditional)
+                    and self._allows_transport_retry(exc, uncertain_write=uncertain_write)
                 ):
                     time.sleep(_job_wait_delay(retries.next_attempt(), wait_deadline))
                     continue
                 raise XbergError(f"network error contacting {path}", status_code=None) from exc
             _check_job_deadline(wait_deadline)
-            if response.is_success:
+            if response.is_success or (registration_attempt_write and response.status_code != 429):
                 return response
             if self._should_retry_response(
                 attempt=retries.attempt,
                 method=method,
                 path=path,
                 status=response.status_code,
-                conditional=conditional,
+                conditional=uncertain_write,
                 wait_deadline=wait_deadline,
             ):
                 delay = retries.response_delay(response, wait_deadline)
@@ -1455,6 +1561,7 @@ class XbergClient(_BaseClient):
         token: str | None = None,
         extra_headers: Mapping[str, str] | None = None,
         omit_project_header: bool = False,
+        one_time_write: bool = False,
         wait_deadline: float | None = None,
     ) -> Any:
         """Issue a request, raise on non-2xx, and decode the JSON body (``None`` for empty bodies)."""
@@ -1471,6 +1578,7 @@ class XbergClient(_BaseClient):
             token=token,
             extra_headers=extra_headers,
             omit_project_header=omit_project_header,
+            one_time_write=one_time_write,
             wait_deadline=wait_deadline,
         )
         raise_for_status(response)
@@ -1486,9 +1594,12 @@ class XbergClient(_BaseClient):
         params: Mapping[str, Any] | None = None,
         project_id: str | None = None,
         public: bool = False,
+        omit_project_header: bool = False,
     ) -> bytes:
         """Issue a request, raise on non-2xx, and return the raw (non-JSON) response body."""
-        response = self._request(method, path, params=params, project_id=project_id, public=public)
+        response = self._request(
+            method, path, params=params, project_id=project_id, public=public, omit_project_header=omit_project_header
+        )
         raise_for_status(response)
         return response.content
 
@@ -1639,14 +1750,67 @@ class XbergClient(_BaseClient):
         return [_extraction_job(self.get_job(job_id, project_id=project_id)) for job_id in job_ids]
 
     def register_extraction_document(
-        self, body: RegisteredDocumentRequest | Mapping[str, Any], *, project_id: str | None = None
+        self,
+        body: RegisteredDocumentRequest | Mapping[str, Any],
+        *,
+        project_id: str | None = None,
+        registration_attempt_id: str | UUID | None = None,
+        session_token: str | None = None,
     ) -> DocumentSubmission:
-        """Register a document using Pro's default extraction plan."""
-        self._require_tier("pro", "register_extraction_document")
+        """Register a document using Pro's default extraction plan.
+
+        To bind the submission to a receipt, pass the reserved attempt ID with the
+        same signed session and project used for reservation. If the upload outcome
+        is unconfirmed, read its receipt with :meth:`get_registered_extraction_attempt`.
+        """
+        headers = _registration_headers(project_id, session_token, registration_attempt_id)
+        if session_token is None:
+            self._require_tier("pro", "register_extraction_document")
+        else:
+            self._require_known_pro_tier("register_extraction_document")
         payload = self._request_json(
-            "POST", "/v1/extract/registered", json_body=_coerce_body(body), project_id=project_id
+            "POST",
+            _REGISTERED_EXTRACT_PATH,
+            json_body=_coerce_body(body),
+            token=session_token,
+            extra_headers=headers,
+            omit_project_header=session_token is not None and project_id is None,
         )
         return DocumentSubmission.from_dict(_expect_object(payload, "registered extraction"))
+
+    def reserve_registered_extraction_attempt(
+        self, *, session_token: str, project_id: str | None = None
+    ) -> RegistrationAttemptResponse:
+        """Reserve a Pro document registration attempt with a signed project session."""
+        _check_session_token(session_token, required=True)
+        self._require_known_pro_tier("reserve_registered_extraction_attempt")
+        payload = self._request_json(
+            "POST",
+            _REGISTRATION_ATTEMPTS_PATH,
+            token=session_token,
+            extra_headers=_project_selection_header(project_id),
+            omit_project_header=project_id is None,
+        )
+        return _parse_registration_attempt(payload)
+
+    def get_registered_extraction_attempt(
+        self, attempt_id: str | UUID, *, session_token: str, project_id: str | None = None
+    ) -> RegistrationAttemptResponse:
+        """Read a Pro receipt with its original signed session and project.
+
+        A pending receipt or a :class:`NotFoundError` leaves the upload outcome unconfirmed.
+        """
+        _check_session_token(session_token, required=True)
+        expected_id = _registration_attempt_id(attempt_id, "attempt_id")
+        self._require_known_pro_tier("get_registered_extraction_attempt")
+        payload = self._request_json(
+            "GET",
+            f"{_REGISTRATION_ATTEMPTS_PATH}/{expected_id}",
+            token=session_token,
+            extra_headers=_project_selection_header(project_id),
+            omit_project_header=project_id is None,
+        )
+        return _parse_registration_attempt(payload, expected_id)
 
     def get_job(self, job_id: str, *, project_id: str | None = None) -> GetJobResponse:
         """Fetch a tagged extraction or crawl job record (``GET /v1/jobs/{id}``)."""
@@ -1873,22 +2037,45 @@ class XbergClient(_BaseClient):
         """Fetch a preset's bundled sample document (``GET /v1/presets/{id}/sample/{name}``, raw bytes)."""
         return self._request_bytes("GET", f"/v1/presets/{_q(preset_id)}/sample/{_q(name)}")
 
-    def list_preset_suggestion_models(self) -> SuggestionModelsResponse:
-        """Enterprise only: list models available for preset suggestions."""
-        self._require_tier("enterprise", "list_preset_suggestion_models")
-        payload = self._request_json("GET", "/v1/preset-suggestions")
+    def list_preset_suggestion_models(
+        self, *, project_id: str | None = None, session_token: str | None = None
+    ) -> SuggestionModelsResponse:
+        """List models available for preset suggestions."""
+        _check_session_token(session_token)
+        payload = self._request_json(
+            "GET", "/v1/preset-suggestions", token=session_token, extra_headers=_project_selection_header(project_id)
+        )
         return SuggestionModelsResponse.from_dict(_expect_object(payload, "preset suggestion models"))
 
-    def get_saved_preset_suggestion_baseline(self, preset_id: str) -> SavedSuggestionBaselineResponse:
-        """Enterprise only: read a saved preset's revision and fingerprint for a suggestion."""
-        self._require_tier("enterprise", "get_saved_preset_suggestion_baseline")
-        payload = self._request_json("GET", f"/v1/preset-suggestions/saved-presets/{_q(preset_id)}")
+    def get_saved_preset_suggestion_baseline(
+        self, preset_id: str, *, project_id: str | None = None, session_token: str | None = None
+    ) -> SavedSuggestionBaselineResponse:
+        """Read a saved preset's revision and fingerprint for a suggestion."""
+        _check_session_token(session_token)
+        payload = self._request_json(
+            "GET",
+            f"/v1/preset-suggestions/saved-presets/{_q(preset_id)}",
+            token=session_token,
+            extra_headers=_project_selection_header(project_id),
+        )
         return SavedSuggestionBaselineResponse.from_dict(_expect_object(payload, "preset suggestion baseline"))
 
-    def suggest_preset(self, body: PresetSuggestionRequest | Mapping[str, Any]) -> PresetSuggestionDraftResponse:
-        """Enterprise only: generate a validated preset draft from completed job samples."""
-        self._require_tier("enterprise", "suggest_preset")
-        payload = self._request_json("POST", "/v1/preset-suggestions", json_body=_coerce_body(body))
+    def suggest_preset(
+        self,
+        body: PresetSuggestionRequest | Mapping[str, Any],
+        *,
+        project_id: str | None = None,
+        session_token: str | None = None,
+    ) -> PresetSuggestionDraftResponse:
+        """Generate a validated preset draft from completed job samples."""
+        _check_session_token(session_token)
+        payload = self._request_json(
+            "POST",
+            "/v1/preset-suggestions",
+            json_body=_coerce_body(body),
+            token=session_token,
+            extra_headers=_project_selection_header(project_id),
+        )
         return PresetSuggestionDraftResponse.from_dict(_expect_object(payload, "preset suggestion"))
 
     def list_saved_presets(
@@ -2033,16 +2220,37 @@ class XbergClient(_BaseClient):
 
     def get_job_page(self, job_id: str, page_number: int, *, project_id: str | None = None) -> bytes:
         """Fetch a rendered page image (``GET /v1/jobs/{id}/pages/{n}``, ``image/png`` bytes)."""
-        return self._request_bytes("GET", f"/v1/jobs/{_q(job_id)}/pages/{_q(page_number)}", project_id=project_id)
+        return self._request_bytes(
+            "GET",
+            f"/v1/jobs/{_q(job_id)}/pages/{_q(page_number)}",
+            project_id=project_id,
+            omit_project_header=project_id is not None,
+        )
+
+    def get_classification_capabilities(
+        self, *, session_token: str, project_id: str | None = None
+    ) -> ClassificationCapabilities:
+        """List Pro classification providers for the project selected by a signed session."""
+        _check_session_token(session_token, required=True)
+        self._require_known_pro_tier("get_classification_capabilities")
+        if project_id is not None and not project_id.strip():
+            raise ValueError("project ID must not be blank")
+        payload = self._request_json(
+            "GET",
+            f"{_ENRICH_PATH}/classification-capabilities",
+            token=session_token,
+            params=_query_params(project_id=project_id),
+            omit_project_header=True,
+        )
+        return ClassificationCapabilities.from_dict(_expect_object(payload, "classification capabilities"))
 
     def get_text_redaction_capabilities(
         self, *, session_token: str, project_id: str | None = None
     ) -> TextRedactionCapabilities:
-        """Check standalone text redaction with a signed Enterprise session."""
+        """Check standalone text redaction with a signed Pro or Enterprise session."""
         _check_session_token(session_token, required=True)
-        self._require_enterprise_redaction()
         payload = self._request_json(
-            "GET", _REDACTION_PATH, token=session_token, extra_headers=_redaction_headers(project_id)
+            "GET", _REDACTION_PATH, token=session_token, extra_headers=_project_selection_header(project_id)
         )
         return TextRedactionCapabilities.from_dict(_expect_object(payload, "text redaction capabilities"))
 
@@ -2053,15 +2261,17 @@ class XbergClient(_BaseClient):
         session_token: str | None = None,
         project_id: str | None = None,
     ) -> RedactTextResponse:
-        """Redact text in Enterprise with the configured API key or an explicit signed session."""
+        """Redact text on Pro or Enterprise with the configured API key or a signed session."""
         _check_session_token(session_token)
-        self._require_enterprise_redaction()
+        headers = _project_selection_header(project_id)
+        if session_token is not None:
+            headers["X-Xberg-Redaction-Mode"] = "signed-session"
         payload = self._request_json(
             "POST",
             _REDACTION_PATH,
             json_body=_coerce_body(body),
             token=session_token,
-            extra_headers=_redaction_headers(project_id, signed=session_token is not None),
+            extra_headers=headers,
         )
         return RedactTextResponse.from_dict(_expect_object(payload, "redacted text"))
 
@@ -2115,7 +2325,7 @@ class XbergClient(_BaseClient):
         """Pro liveness and coarse license/capability state (``GET /healthz``), rather than dependency readiness."""
         self._require_tier("pro", "pro_healthz")
         payload = self._request_json("GET", "/healthz")
-        return ProHealthResponse.from_dict(_expect_object(payload, "Pro health"))
+        return _parse_pro_health(payload)
 
     def auth_config(self) -> Any:
         """Pro only: fetch the instance's accepted auth methods (unauthenticated ``GET /auth/config``)."""
@@ -2168,6 +2378,58 @@ class XbergClient(_BaseClient):
         self._require_tier("pro", "create_project")
         payload = self._request_json("POST", "/v1/projects", json_body=_coerce_body(body))
         return ProjectResponse.from_dict(_expect_object(payload, "project"))
+
+    def pro_invite_user(
+        self, project_id: str, body: ProCreateInvitationRequest | Mapping[str, Any], *, session_token: str
+    ) -> ProCreateInvitationResponse:
+        """Pro Standard: invite a verified email with a signed human session. Deliver the returned token privately."""
+        _check_session_token(session_token, required=True)
+        self._require_tier("pro", "pro_invite_user")
+        payload = self._request_json(
+            "POST",
+            f"/v1/projects/{_q(project_id)}/invitations",
+            json_body=_coerce_body(body),
+            token=session_token,
+            omit_project_header=True,
+            one_time_write=True,
+        )
+        return ProCreateInvitationResponse.from_dict(_expect_object(payload, "project invitation"))
+
+    def pro_revoke_invitation(self, project_id: str, invitation_id: str, *, session_token: str) -> None:
+        """Pro Standard: revoke a pending project invitation with a signed human session."""
+        _check_session_token(session_token, required=True)
+        self._require_tier("pro", "pro_revoke_invitation")
+        self._request_json(
+            "DELETE",
+            f"/v1/projects/{_q(project_id)}/invitations/{_q(invitation_id)}",
+            token=session_token,
+            omit_project_header=True,
+            one_time_write=True,
+        )
+
+    def pro_accept_invitation(
+        self,
+        body: ProAcceptInvitationRequest | Mapping[str, Any],
+        *,
+        session_token: str,
+        project_id: str | None = None,
+    ) -> ProMemberResponse:
+        """Pro Standard: accept an invitation with the recipient's verified human session.
+
+        Omit ``project_id`` to let the invitation select its project, even when the recipient has no membership yet.
+        """
+        _check_session_token(session_token, required=True)
+        self._require_tier("pro", "pro_accept_invitation")
+        payload = self._request_json(
+            "POST",
+            _PRO_ACCEPT_INVITATION_PATH,
+            json_body=_coerce_body(body),
+            token=session_token,
+            extra_headers=_project_selection_header(project_id),
+            omit_project_header=project_id is None,
+            one_time_write=True,
+        )
+        return ProMemberResponse.from_dict(_expect_object(payload, "project membership"))
 
     def pro_get_project(self, project_id: str) -> ProjectResponse:
         """Pro only: read a live project visible to the caller."""
@@ -3126,52 +3388,142 @@ class XbergClient(_BaseClient):
         )
 
     def list_room_members(
-        self, room_id: str, *, limit: int | None = None, offset: int | None = None
+        self,
+        room_id: str,
+        *,
+        limit: int | None = None,
+        offset: int | None = None,
+        project_id: str | None = None,
+        session_token: str | None = None,
     ) -> ListRoomMembersResponse:
-        """List the users holding a grant on a data room (``GET /v1/rooms/{id}/members``, paginated)."""
-        payload = self._request_json("GET", f"{_ROOMS_PATH}/{_q(room_id)}/members", params=_pagination(limit, offset))
+        """List the users holding a room grant. Supply a project selector for Pro."""
+        _check_session_token(session_token)
+        if project_id is not None:
+            self._require_tier("pro", "room project selection")
+        payload = self._request_json(
+            "GET",
+            f"{_ROOMS_PATH}/{_q(room_id)}/members",
+            params=_pagination(limit, offset),
+            token=session_token,
+            extra_headers=_project_selection_header(project_id),
+        )
         return ListRoomMembersResponse.from_dict(_expect_object(payload, "room member list"))
 
     def list_room_eligible_members(
-        self, room_id: str, *, limit: int | None = None, offset: int | None = None
+        self,
+        room_id: str,
+        *,
+        limit: int | None = None,
+        offset: int | None = None,
+        project_id: str | None = None,
+        session_token: str | None = None,
     ) -> ListRoomEligibleMembersResponse:
-        """Enterprise only: list project members who can receive a room grant."""
-        self._require_tier("enterprise", "list_room_eligible_members")
+        """List project members who can receive a room grant."""
+        _check_session_token(session_token)
+        if project_id is not None:
+            self._require_tier("pro", "room project selection")
         payload = self._request_json(
-            "GET", f"{_ROOMS_PATH}/{_q(room_id)}/eligible-members", params=_pagination(limit, offset)
+            "GET",
+            f"{_ROOMS_PATH}/{_q(room_id)}/eligible-members",
+            params=_pagination(limit, offset),
+            token=session_token,
+            extra_headers=_project_selection_header(project_id),
         )
         return ListRoomEligibleMembersResponse.from_dict(_expect_object(payload, "eligible room members"))
 
-    def add_room_member(self, room_id: str, body: AddMemberRequest | Mapping[str, Any]) -> RoomMemberResponse:
-        """Enterprise only: grant a project member a role on a data room (``POST /v1/rooms/{id}/members``, 201)."""
-        self._require_tier("enterprise", "add_room_member")
-        payload = self._request_json("POST", f"{_ROOMS_PATH}/{_q(room_id)}/members", json_body=_coerce_body(body))
-        return RoomMemberResponse.from_dict(_expect_object(payload, "room member"))
-
-    def change_room_member_role(
-        self, room_id: str, user_id: str, body: RoomChangeRoleRequest | Mapping[str, Any]
+    def add_room_member(
+        self,
+        room_id: str,
+        body: AddMemberRequest | Mapping[str, Any],
+        *,
+        project_id: str | None = None,
+        session_token: str | None = None,
     ) -> RoomMemberResponse:
-        """Enterprise only: change a room member's role (``PATCH /v1/rooms/{id}/members/{user_id}``)."""
-        self._require_tier("enterprise", "change_room_member_role")
+        """Grant a project member a role on a data room (``POST /v1/rooms/{id}/members``, 201)."""
+        _check_session_token(session_token)
+        if project_id is not None:
+            self._require_tier("pro", "room project selection")
         payload = self._request_json(
-            "PATCH", f"{_ROOMS_PATH}/{_q(room_id)}/members/{_q(user_id)}", json_body=_coerce_body(body)
+            "POST",
+            f"{_ROOMS_PATH}/{_q(room_id)}/members",
+            json_body=_coerce_body(body),
+            token=session_token,
+            extra_headers=_project_selection_header(project_id),
+            one_time_write=True,
         )
         return RoomMemberResponse.from_dict(_expect_object(payload, "room member"))
 
-    def remove_room_member(self, room_id: str, user_id: str) -> None:
-        """Enterprise only: remove a member's grant on a data room (``DELETE /v1/rooms/{id}/members/{user_id}``)."""
-        self._require_tier("enterprise", "remove_room_member")
-        self._request_json("DELETE", f"{_ROOMS_PATH}/{_q(room_id)}/members/{_q(user_id)}")
+    def change_room_member_role(
+        self,
+        room_id: str,
+        user_id: str,
+        body: RoomChangeRoleRequest | Mapping[str, Any],
+        *,
+        project_id: str | None = None,
+        session_token: str | None = None,
+    ) -> RoomMemberResponse:
+        """Change a room member's role (``PATCH /v1/rooms/{id}/members/{user_id}``)."""
+        _check_session_token(session_token)
+        if project_id is not None:
+            self._require_tier("pro", "room project selection")
+        payload = self._request_json(
+            "PATCH",
+            f"{_ROOMS_PATH}/{_q(room_id)}/members/{_q(user_id)}",
+            json_body=_coerce_body(body),
+            token=session_token,
+            extra_headers=_project_selection_header(project_id),
+            one_time_write=True,
+        )
+        return RoomMemberResponse.from_dict(_expect_object(payload, "room member"))
 
-    def transfer_room_ownership(self, room_id: str, body: RoomTransferOwnershipRequest | Mapping[str, Any]) -> None:
-        """Enterprise only: make another room member the owner (``POST /v1/rooms/{id}/ownership``, 204)."""
-        self._require_tier("enterprise", "transfer_room_ownership")
-        self._request_json("POST", f"{_ROOMS_PATH}/{_q(room_id)}/ownership", json_body=_coerce_body(body))
+    def remove_room_member(
+        self, room_id: str, user_id: str, *, project_id: str | None = None, session_token: str | None = None
+    ) -> None:
+        """Remove a member's grant on a data room (``DELETE /v1/rooms/{id}/members/{user_id}``)."""
+        _check_session_token(session_token)
+        if project_id is not None:
+            self._require_tier("pro", "room project selection")
+        self._request_json(
+            "DELETE",
+            f"{_ROOMS_PATH}/{_q(room_id)}/members/{_q(user_id)}",
+            token=session_token,
+            extra_headers=_project_selection_header(project_id),
+            one_time_write=True,
+        )
 
-    def leave_room(self, room_id: str) -> None:
-        """Enterprise only: drop the caller's own grant on a data room (``POST /v1/rooms/{id}/leave``, 204)."""
-        self._require_tier("enterprise", "leave_room")
-        self._request_json("POST", f"{_ROOMS_PATH}/{_q(room_id)}/leave")
+    def transfer_room_ownership(
+        self,
+        room_id: str,
+        body: RoomTransferOwnershipRequest | Mapping[str, Any],
+        *,
+        project_id: str | None = None,
+        session_token: str | None = None,
+    ) -> None:
+        """Make another room member the owner (``POST /v1/rooms/{id}/ownership``, 204)."""
+        _check_session_token(session_token)
+        if project_id is not None:
+            self._require_tier("pro", "room project selection")
+        self._request_json(
+            "POST",
+            f"{_ROOMS_PATH}/{_q(room_id)}/ownership",
+            json_body=_coerce_body(body),
+            token=session_token,
+            extra_headers=_project_selection_header(project_id),
+            one_time_write=True,
+        )
+
+    def leave_room(self, room_id: str, *, project_id: str | None = None, session_token: str | None = None) -> None:
+        """Drop the caller's own grant on a data room (``POST /v1/rooms/{id}/leave``, 204)."""
+        _check_session_token(session_token)
+        if project_id is not None:
+            self._require_tier("pro", "room project selection")
+        self._request_json(
+            "POST",
+            f"{_ROOMS_PATH}/{_q(room_id)}/leave",
+            token=session_token,
+            extra_headers=_project_selection_header(project_id),
+            one_time_write=True,
+        )
 
     def list_room_links(
         self, room_id: str, *, limit: int | None = None, offset: int | None = None
@@ -3268,6 +3620,86 @@ class XbergClient(_BaseClient):
             "POST", "/v1/room-invitations/accept", json_body=_coerce_body(body), token=session_token
         )
         return AcceptedInvitationResponse.from_dict(_expect_object(payload, "accepted room invitation"))
+
+    def get_pro_room_publication(
+        self, room_id: str, *, project_id: str | None = None, session_token: str | None = None
+    ) -> ProPublicationResponse:
+        """Pro: read settings and approval expiry for a metadata publication."""
+        _check_session_token(session_token)
+        self._require_tier("pro", "get_pro_room_publication")
+        payload = self._request_json(
+            "GET",
+            f"{_ROOMS_PATH}/{_q(room_id)}/publication",
+            token=session_token,
+            extra_headers=_project_selection_header(project_id),
+        )
+        return ProPublicationResponse.from_dict(_expect_object(payload, "room publication"))
+
+    def set_pro_room_publication(
+        self,
+        room_id: str,
+        body: ProSetPublicationRequest | Mapping[str, Any],
+        *,
+        if_match: RoomVersion,
+        project_id: str | None = None,
+        session_token: str | None = None,
+    ) -> ProPublicationResponse:
+        """Pro: stage reviewed metadata for separate approval, or withdraw it. Downloads and live mode are unavailable."""
+        _check_session_token(session_token)
+        self._require_tier("pro", "set_pro_room_publication")
+        payload = self._request_json(
+            "PUT",
+            f"{_ROOMS_PATH}/{_q(room_id)}/publication",
+            json_body=_coerce_body(body),
+            token=session_token,
+            extra_headers={**_project_selection_header(project_id), **_if_match(if_match)},
+        )
+        return ProPublicationResponse.from_dict(_expect_object(payload, "room publication"))
+
+    def approve_pro_room_publication(
+        self,
+        room_id: str,
+        body: ApprovePublicationRequest | Mapping[str, Any],
+        *,
+        if_match: RoomVersion,
+        project_id: str | None = None,
+        session_token: str | None = None,
+    ) -> ProPublicationResponse:
+        """Pro: explicitly approve the reviewed generation and revision for 24 hours using the exact room version."""
+        _check_session_token(session_token)
+        self._require_tier("pro", "approve_pro_room_publication")
+        payload = self._request_json(
+            "POST",
+            f"{_ROOMS_PATH}/{_q(room_id)}/publication/approval",
+            json_body=_coerce_body(body),
+            token=session_token,
+            extra_headers={**_project_selection_header(project_id), **_if_match(if_match)},
+        )
+        return ProPublicationResponse.from_dict(_expect_object(payload, "room publication"))
+
+    def get_pro_public_room(self, slug: str) -> ProPublicRoomMetadata[PublicRoomResponse]:
+        """Pro: read an approved room's public metadata without sending credentials."""
+        self._require_known_pro_tier("get_pro_public_room")
+        response = self._request("GET", f"{_PUBLIC_ROOMS_PATH}/{_q(slug)}", public=True, omit_project_header=True)
+        publication_id = _pro_publication_id(response)
+        metadata = PublicRoomResponse.from_dict(_expect_object(response.json(), "public room"))
+        return ProPublicRoomMetadata(publication_id, metadata)
+
+    def list_pro_public_room_items(
+        self, slug: str, *, limit: int | None = None, offset: int | None = None
+    ) -> ProPublicRoomMetadata[PublicItemsResponse]:
+        """Pro: read a public page without credentials. Compare publication IDs to detect changes across pages."""
+        self._require_known_pro_tier("list_pro_public_room_items")
+        response = self._request(
+            "GET",
+            f"{_PUBLIC_ROOMS_PATH}/{_q(slug)}/items",
+            params=_pagination(limit, offset),
+            public=True,
+            omit_project_header=True,
+        )
+        publication_id = _pro_publication_id(response)
+        metadata = PublicItemsResponse.from_dict(_expect_object(response.json(), "public room item list"))
+        return ProPublicRoomMetadata(publication_id, metadata)
 
     def get_room_publication(self, room_id: str) -> PublicationResponse:
         """Enterprise only: read a data room's publication settings (``GET /v1/rooms/{id}/publication``).
@@ -3410,10 +3842,12 @@ class AsyncXbergClient(_BaseClient):
         project_id: str | None = None,
         extra_headers: Mapping[str, str] | None = None,
         omit_project_header: bool = False,
+        one_time_write: bool = False,
         wait_deadline: float | None = None,
     ) -> httpx.Response:
         """Issue one HTTP request with the configured retry engine, returning the raw response."""
         retries = _RequestRetries(self._retry_backoff, self._job_cooldown(method, path, wait_deadline))
+        registration_attempt_write = _registration_attempt_write(method, path, extra_headers)
         # ~keep The only raw-body route either spec declares is the octet-stream
         # ~keep local upload, so `content` implies that media type; httpx sets no
         # ~keep Content-Type of its own for a bytes body and the route answers 415.
@@ -3428,7 +3862,9 @@ class AsyncXbergClient(_BaseClient):
                 params = {**(params or {}), "project_id": project_id}
         if extra_headers:
             headers = {**(headers or {}), **extra_headers}
-        conditional = "If-Match" in self._headers or any(name.lower() == "if-match" for name in headers or {})
+        uncertain_write = (
+            one_time_write or "If-Match" in self._headers or any(name.lower() == "if-match" for name in headers or {})
+        )
         if files and self._retries > 0:
             _reject_unretryable_files(files)
         while True:
@@ -3449,26 +3885,28 @@ class AsyncXbergClient(_BaseClient):
                     self._replace_credential(request, control_plane=control_plane, public=public, token=token)
                 if omit_project_header:
                     request.headers.pop("X-Project-ID", None)
+                if _omit_registration_attempt_header(path, extra_headers):
+                    request.headers.pop(_REGISTRATION_ATTEMPT_HEADER, None)
                 response = await self._send_job_request(request, wait_deadline, retries)
             except httpx.TransportError as exc:
                 _check_job_deadline(wait_deadline)
                 if (
                     retries.attempt < self._retries
                     and not _uncertain_submission(method, path)
-                    and self._allows_transport_retry(exc, uncertain_write=conditional)
+                    and self._allows_transport_retry(exc, uncertain_write=uncertain_write)
                 ):
                     await asyncio.sleep(_job_wait_delay(retries.next_attempt(), wait_deadline))
                     continue
                 raise XbergError(f"network error contacting {path}", status_code=None) from exc
             _check_job_deadline(wait_deadline)
-            if response.is_success:
+            if response.is_success or (registration_attempt_write and response.status_code != 429):
                 return response
             if self._should_retry_response(
                 attempt=retries.attempt,
                 method=method,
                 path=path,
                 status=response.status_code,
-                conditional=conditional,
+                conditional=uncertain_write,
                 wait_deadline=wait_deadline,
             ):
                 delay = retries.response_delay(response, wait_deadline)
@@ -3514,6 +3952,7 @@ class AsyncXbergClient(_BaseClient):
         token: str | None = None,
         extra_headers: Mapping[str, str] | None = None,
         omit_project_header: bool = False,
+        one_time_write: bool = False,
         wait_deadline: float | None = None,
     ) -> Any:
         """Issue a request, raise on non-2xx, and decode the JSON body (``None`` for empty bodies)."""
@@ -3530,6 +3969,7 @@ class AsyncXbergClient(_BaseClient):
             token=token,
             extra_headers=extra_headers,
             omit_project_header=omit_project_header,
+            one_time_write=one_time_write,
             wait_deadline=wait_deadline,
         )
         raise_for_status(response)
@@ -3545,9 +3985,12 @@ class AsyncXbergClient(_BaseClient):
         params: Mapping[str, Any] | None = None,
         project_id: str | None = None,
         public: bool = False,
+        omit_project_header: bool = False,
     ) -> bytes:
         """Issue a request, raise on non-2xx, and return the raw (non-JSON) response body."""
-        response = await self._request(method, path, params=params, project_id=project_id, public=public)
+        response = await self._request(
+            method, path, params=params, project_id=project_id, public=public, omit_project_header=omit_project_header
+        )
         raise_for_status(response)
         return response.content
 
@@ -3693,14 +4136,67 @@ class AsyncXbergClient(_BaseClient):
         ]
 
     async def register_extraction_document(
-        self, body: RegisteredDocumentRequest | Mapping[str, Any], *, project_id: str | None = None
+        self,
+        body: RegisteredDocumentRequest | Mapping[str, Any],
+        *,
+        project_id: str | None = None,
+        registration_attempt_id: str | UUID | None = None,
+        session_token: str | None = None,
     ) -> DocumentSubmission:
-        """Register a document using Pro's default extraction plan."""
-        await self._require_tier("pro", "register_extraction_document")
+        """Register a document using Pro's default extraction plan.
+
+        To bind the submission to a receipt, pass the reserved attempt ID with the
+        same signed session and project used for reservation. If the upload outcome
+        is unconfirmed, read its receipt with :meth:`get_registered_extraction_attempt`.
+        """
+        headers = _registration_headers(project_id, session_token, registration_attempt_id)
+        if session_token is None:
+            await self._require_tier("pro", "register_extraction_document")
+        else:
+            self._require_known_pro_tier("register_extraction_document")
         payload = await self._request_json(
-            "POST", "/v1/extract/registered", json_body=_coerce_body(body), project_id=project_id
+            "POST",
+            _REGISTERED_EXTRACT_PATH,
+            json_body=_coerce_body(body),
+            token=session_token,
+            extra_headers=headers,
+            omit_project_header=session_token is not None and project_id is None,
         )
         return DocumentSubmission.from_dict(_expect_object(payload, "registered extraction"))
+
+    async def reserve_registered_extraction_attempt(
+        self, *, session_token: str, project_id: str | None = None
+    ) -> RegistrationAttemptResponse:
+        """Reserve a Pro document registration attempt with a signed project session."""
+        _check_session_token(session_token, required=True)
+        self._require_known_pro_tier("reserve_registered_extraction_attempt")
+        payload = await self._request_json(
+            "POST",
+            _REGISTRATION_ATTEMPTS_PATH,
+            token=session_token,
+            extra_headers=_project_selection_header(project_id),
+            omit_project_header=project_id is None,
+        )
+        return _parse_registration_attempt(payload)
+
+    async def get_registered_extraction_attempt(
+        self, attempt_id: str | UUID, *, session_token: str, project_id: str | None = None
+    ) -> RegistrationAttemptResponse:
+        """Read a Pro receipt with its original signed session and project.
+
+        A pending receipt or a :class:`NotFoundError` leaves the upload outcome unconfirmed.
+        """
+        _check_session_token(session_token, required=True)
+        expected_id = _registration_attempt_id(attempt_id, "attempt_id")
+        self._require_known_pro_tier("get_registered_extraction_attempt")
+        payload = await self._request_json(
+            "GET",
+            f"{_REGISTRATION_ATTEMPTS_PATH}/{expected_id}",
+            token=session_token,
+            extra_headers=_project_selection_header(project_id),
+            omit_project_header=project_id is None,
+        )
+        return _parse_registration_attempt(payload, expected_id)
 
     async def get_job(self, job_id: str, *, project_id: str | None = None) -> GetJobResponse:
         """Async equivalent of :meth:`XbergClient.get_job`."""
@@ -3937,22 +4433,45 @@ class AsyncXbergClient(_BaseClient):
         """Async equivalent of :meth:`XbergClient.get_preset_sample`."""
         return await self._request_bytes("GET", f"/v1/presets/{_q(preset_id)}/sample/{_q(name)}")
 
-    async def list_preset_suggestion_models(self) -> SuggestionModelsResponse:
-        """Enterprise only: list models available for preset suggestions."""
-        await self._require_tier("enterprise", "list_preset_suggestion_models")
-        payload = await self._request_json("GET", "/v1/preset-suggestions")
+    async def list_preset_suggestion_models(
+        self, *, project_id: str | None = None, session_token: str | None = None
+    ) -> SuggestionModelsResponse:
+        """List models available for preset suggestions."""
+        _check_session_token(session_token)
+        payload = await self._request_json(
+            "GET", "/v1/preset-suggestions", token=session_token, extra_headers=_project_selection_header(project_id)
+        )
         return SuggestionModelsResponse.from_dict(_expect_object(payload, "preset suggestion models"))
 
-    async def get_saved_preset_suggestion_baseline(self, preset_id: str) -> SavedSuggestionBaselineResponse:
-        """Enterprise only: read a saved preset's revision and fingerprint for a suggestion."""
-        await self._require_tier("enterprise", "get_saved_preset_suggestion_baseline")
-        payload = await self._request_json("GET", f"/v1/preset-suggestions/saved-presets/{_q(preset_id)}")
+    async def get_saved_preset_suggestion_baseline(
+        self, preset_id: str, *, project_id: str | None = None, session_token: str | None = None
+    ) -> SavedSuggestionBaselineResponse:
+        """Read a saved preset's revision and fingerprint for a suggestion."""
+        _check_session_token(session_token)
+        payload = await self._request_json(
+            "GET",
+            f"/v1/preset-suggestions/saved-presets/{_q(preset_id)}",
+            token=session_token,
+            extra_headers=_project_selection_header(project_id),
+        )
         return SavedSuggestionBaselineResponse.from_dict(_expect_object(payload, "preset suggestion baseline"))
 
-    async def suggest_preset(self, body: PresetSuggestionRequest | Mapping[str, Any]) -> PresetSuggestionDraftResponse:
-        """Enterprise only: generate a validated preset draft from completed job samples."""
-        await self._require_tier("enterprise", "suggest_preset")
-        payload = await self._request_json("POST", "/v1/preset-suggestions", json_body=_coerce_body(body))
+    async def suggest_preset(
+        self,
+        body: PresetSuggestionRequest | Mapping[str, Any],
+        *,
+        project_id: str | None = None,
+        session_token: str | None = None,
+    ) -> PresetSuggestionDraftResponse:
+        """Generate a validated preset draft from completed job samples."""
+        _check_session_token(session_token)
+        payload = await self._request_json(
+            "POST",
+            "/v1/preset-suggestions",
+            json_body=_coerce_body(body),
+            token=session_token,
+            extra_headers=_project_selection_header(project_id),
+        )
         return PresetSuggestionDraftResponse.from_dict(_expect_object(payload, "preset suggestion"))
 
     async def list_saved_presets(
@@ -4106,16 +4625,37 @@ class AsyncXbergClient(_BaseClient):
 
     async def get_job_page(self, job_id: str, page_number: int, *, project_id: str | None = None) -> bytes:
         """Async equivalent of :meth:`XbergClient.get_job_page`."""
-        return await self._request_bytes("GET", f"/v1/jobs/{_q(job_id)}/pages/{_q(page_number)}", project_id=project_id)
+        return await self._request_bytes(
+            "GET",
+            f"/v1/jobs/{_q(job_id)}/pages/{_q(page_number)}",
+            project_id=project_id,
+            omit_project_header=project_id is not None,
+        )
+
+    async def get_classification_capabilities(
+        self, *, session_token: str, project_id: str | None = None
+    ) -> ClassificationCapabilities:
+        """List Pro classification providers for the project selected by a signed session."""
+        _check_session_token(session_token, required=True)
+        self._require_known_pro_tier("get_classification_capabilities")
+        if project_id is not None and not project_id.strip():
+            raise ValueError("project ID must not be blank")
+        payload = await self._request_json(
+            "GET",
+            f"{_ENRICH_PATH}/classification-capabilities",
+            token=session_token,
+            params=_query_params(project_id=project_id),
+            omit_project_header=True,
+        )
+        return ClassificationCapabilities.from_dict(_expect_object(payload, "classification capabilities"))
 
     async def get_text_redaction_capabilities(
         self, *, session_token: str, project_id: str | None = None
     ) -> TextRedactionCapabilities:
-        """Check standalone text redaction with a signed Enterprise session."""
+        """Check standalone text redaction with a signed Pro or Enterprise session."""
         _check_session_token(session_token, required=True)
-        self._require_enterprise_redaction()
         payload = await self._request_json(
-            "GET", _REDACTION_PATH, token=session_token, extra_headers=_redaction_headers(project_id)
+            "GET", _REDACTION_PATH, token=session_token, extra_headers=_project_selection_header(project_id)
         )
         return TextRedactionCapabilities.from_dict(_expect_object(payload, "text redaction capabilities"))
 
@@ -4126,15 +4666,17 @@ class AsyncXbergClient(_BaseClient):
         session_token: str | None = None,
         project_id: str | None = None,
     ) -> RedactTextResponse:
-        """Redact text in Enterprise with the configured API key or an explicit signed session."""
+        """Redact text on Pro or Enterprise with the configured API key or a signed session."""
         _check_session_token(session_token)
-        self._require_enterprise_redaction()
+        headers = _project_selection_header(project_id)
+        if session_token is not None:
+            headers["X-Xberg-Redaction-Mode"] = "signed-session"
         payload = await self._request_json(
             "POST",
             _REDACTION_PATH,
             json_body=_coerce_body(body),
             token=session_token,
-            extra_headers=_redaction_headers(project_id, signed=session_token is not None),
+            extra_headers=headers,
         )
         return RedactTextResponse.from_dict(_expect_object(payload, "redacted text"))
 
@@ -4180,7 +4722,7 @@ class AsyncXbergClient(_BaseClient):
         """Pro only: async equivalent of :meth:`XbergClient.pro_healthz`."""
         await self._require_tier("pro", "pro_healthz")
         payload = await self._request_json("GET", "/healthz")
-        return ProHealthResponse.from_dict(_expect_object(payload, "Pro health"))
+        return _parse_pro_health(payload)
 
     async def auth_config(self) -> Any:
         """Pro only: async equivalent of :meth:`XbergClient.auth_config`."""
@@ -4230,6 +4772,58 @@ class AsyncXbergClient(_BaseClient):
         await self._require_tier("pro", "create_project")
         payload = await self._request_json("POST", "/v1/projects", json_body=_coerce_body(body))
         return ProjectResponse.from_dict(_expect_object(payload, "project"))
+
+    async def pro_invite_user(
+        self, project_id: str, body: ProCreateInvitationRequest | Mapping[str, Any], *, session_token: str
+    ) -> ProCreateInvitationResponse:
+        """Pro Standard: invite a verified email with a signed human session. Deliver the returned token privately."""
+        _check_session_token(session_token, required=True)
+        await self._require_tier("pro", "pro_invite_user")
+        payload = await self._request_json(
+            "POST",
+            f"/v1/projects/{_q(project_id)}/invitations",
+            json_body=_coerce_body(body),
+            token=session_token,
+            omit_project_header=True,
+            one_time_write=True,
+        )
+        return ProCreateInvitationResponse.from_dict(_expect_object(payload, "project invitation"))
+
+    async def pro_revoke_invitation(self, project_id: str, invitation_id: str, *, session_token: str) -> None:
+        """Pro Standard: revoke a pending project invitation with a signed human session."""
+        _check_session_token(session_token, required=True)
+        await self._require_tier("pro", "pro_revoke_invitation")
+        await self._request_json(
+            "DELETE",
+            f"/v1/projects/{_q(project_id)}/invitations/{_q(invitation_id)}",
+            token=session_token,
+            omit_project_header=True,
+            one_time_write=True,
+        )
+
+    async def pro_accept_invitation(
+        self,
+        body: ProAcceptInvitationRequest | Mapping[str, Any],
+        *,
+        session_token: str,
+        project_id: str | None = None,
+    ) -> ProMemberResponse:
+        """Pro Standard: accept an invitation with the recipient's verified human session.
+
+        Omit ``project_id`` to let the invitation select its project, even when the recipient has no membership yet.
+        """
+        _check_session_token(session_token, required=True)
+        await self._require_tier("pro", "pro_accept_invitation")
+        payload = await self._request_json(
+            "POST",
+            _PRO_ACCEPT_INVITATION_PATH,
+            json_body=_coerce_body(body),
+            token=session_token,
+            extra_headers=_project_selection_header(project_id),
+            omit_project_header=project_id is None,
+            one_time_write=True,
+        )
+        return ProMemberResponse.from_dict(_expect_object(payload, "project membership"))
 
     async def pro_get_project(self, project_id: str) -> ProjectResponse:
         """Async equivalent of :meth:`XbergClient.pro_get_project`."""
@@ -5202,56 +5796,144 @@ class AsyncXbergClient(_BaseClient):
         )
 
     async def list_room_members(
-        self, room_id: str, *, limit: int | None = None, offset: int | None = None
+        self,
+        room_id: str,
+        *,
+        limit: int | None = None,
+        offset: int | None = None,
+        project_id: str | None = None,
+        session_token: str | None = None,
     ) -> ListRoomMembersResponse:
-        """List the users holding a grant on a data room (``GET /v1/rooms/{id}/members``, paginated)."""
+        """List the users holding a room grant. Supply a project selector for Pro."""
+        _check_session_token(session_token)
+        if project_id is not None:
+            await self._require_tier("pro", "room project selection")
         payload = await self._request_json(
-            "GET", f"{_ROOMS_PATH}/{_q(room_id)}/members", params=_pagination(limit, offset)
+            "GET",
+            f"{_ROOMS_PATH}/{_q(room_id)}/members",
+            params=_pagination(limit, offset),
+            token=session_token,
+            extra_headers=_project_selection_header(project_id),
         )
         return ListRoomMembersResponse.from_dict(_expect_object(payload, "room member list"))
 
     async def list_room_eligible_members(
-        self, room_id: str, *, limit: int | None = None, offset: int | None = None
+        self,
+        room_id: str,
+        *,
+        limit: int | None = None,
+        offset: int | None = None,
+        project_id: str | None = None,
+        session_token: str | None = None,
     ) -> ListRoomEligibleMembersResponse:
-        """Enterprise only: list project members who can receive a room grant."""
-        await self._require_tier("enterprise", "list_room_eligible_members")
+        """List project members who can receive a room grant."""
+        _check_session_token(session_token)
+        if project_id is not None:
+            await self._require_tier("pro", "room project selection")
         payload = await self._request_json(
-            "GET", f"{_ROOMS_PATH}/{_q(room_id)}/eligible-members", params=_pagination(limit, offset)
+            "GET",
+            f"{_ROOMS_PATH}/{_q(room_id)}/eligible-members",
+            params=_pagination(limit, offset),
+            token=session_token,
+            extra_headers=_project_selection_header(project_id),
         )
         return ListRoomEligibleMembersResponse.from_dict(_expect_object(payload, "eligible room members"))
 
-    async def add_room_member(self, room_id: str, body: AddMemberRequest | Mapping[str, Any]) -> RoomMemberResponse:
-        """Enterprise only: grant a project member a role on a data room (``POST /v1/rooms/{id}/members``, 201)."""
-        await self._require_tier("enterprise", "add_room_member")
-        payload = await self._request_json("POST", f"{_ROOMS_PATH}/{_q(room_id)}/members", json_body=_coerce_body(body))
-        return RoomMemberResponse.from_dict(_expect_object(payload, "room member"))
-
-    async def change_room_member_role(
-        self, room_id: str, user_id: str, body: RoomChangeRoleRequest | Mapping[str, Any]
+    async def add_room_member(
+        self,
+        room_id: str,
+        body: AddMemberRequest | Mapping[str, Any],
+        *,
+        project_id: str | None = None,
+        session_token: str | None = None,
     ) -> RoomMemberResponse:
-        """Enterprise only: change a room member's role (``PATCH /v1/rooms/{id}/members/{user_id}``)."""
-        await self._require_tier("enterprise", "change_room_member_role")
+        """Grant a project member a role on a data room (``POST /v1/rooms/{id}/members``, 201)."""
+        _check_session_token(session_token)
+        if project_id is not None:
+            await self._require_tier("pro", "room project selection")
         payload = await self._request_json(
-            "PATCH", f"{_ROOMS_PATH}/{_q(room_id)}/members/{_q(user_id)}", json_body=_coerce_body(body)
+            "POST",
+            f"{_ROOMS_PATH}/{_q(room_id)}/members",
+            json_body=_coerce_body(body),
+            token=session_token,
+            extra_headers=_project_selection_header(project_id),
+            one_time_write=True,
         )
         return RoomMemberResponse.from_dict(_expect_object(payload, "room member"))
 
-    async def remove_room_member(self, room_id: str, user_id: str) -> None:
-        """Enterprise only: remove a member's grant on a data room (``DELETE /v1/rooms/{id}/members/{user_id}``)."""
-        await self._require_tier("enterprise", "remove_room_member")
-        await self._request_json("DELETE", f"{_ROOMS_PATH}/{_q(room_id)}/members/{_q(user_id)}")
+    async def change_room_member_role(
+        self,
+        room_id: str,
+        user_id: str,
+        body: RoomChangeRoleRequest | Mapping[str, Any],
+        *,
+        project_id: str | None = None,
+        session_token: str | None = None,
+    ) -> RoomMemberResponse:
+        """Change a room member's role (``PATCH /v1/rooms/{id}/members/{user_id}``)."""
+        _check_session_token(session_token)
+        if project_id is not None:
+            await self._require_tier("pro", "room project selection")
+        payload = await self._request_json(
+            "PATCH",
+            f"{_ROOMS_PATH}/{_q(room_id)}/members/{_q(user_id)}",
+            json_body=_coerce_body(body),
+            token=session_token,
+            extra_headers=_project_selection_header(project_id),
+            one_time_write=True,
+        )
+        return RoomMemberResponse.from_dict(_expect_object(payload, "room member"))
+
+    async def remove_room_member(
+        self, room_id: str, user_id: str, *, project_id: str | None = None, session_token: str | None = None
+    ) -> None:
+        """Remove a member's grant on a data room (``DELETE /v1/rooms/{id}/members/{user_id}``)."""
+        _check_session_token(session_token)
+        if project_id is not None:
+            await self._require_tier("pro", "room project selection")
+        await self._request_json(
+            "DELETE",
+            f"{_ROOMS_PATH}/{_q(room_id)}/members/{_q(user_id)}",
+            token=session_token,
+            extra_headers=_project_selection_header(project_id),
+            one_time_write=True,
+        )
 
     async def transfer_room_ownership(
-        self, room_id: str, body: RoomTransferOwnershipRequest | Mapping[str, Any]
+        self,
+        room_id: str,
+        body: RoomTransferOwnershipRequest | Mapping[str, Any],
+        *,
+        project_id: str | None = None,
+        session_token: str | None = None,
     ) -> None:
-        """Enterprise only: make another room member the owner (``POST /v1/rooms/{id}/ownership``, 204)."""
-        await self._require_tier("enterprise", "transfer_room_ownership")
-        await self._request_json("POST", f"{_ROOMS_PATH}/{_q(room_id)}/ownership", json_body=_coerce_body(body))
+        """Make another room member the owner (``POST /v1/rooms/{id}/ownership``, 204)."""
+        _check_session_token(session_token)
+        if project_id is not None:
+            await self._require_tier("pro", "room project selection")
+        await self._request_json(
+            "POST",
+            f"{_ROOMS_PATH}/{_q(room_id)}/ownership",
+            json_body=_coerce_body(body),
+            token=session_token,
+            extra_headers=_project_selection_header(project_id),
+            one_time_write=True,
+        )
 
-    async def leave_room(self, room_id: str) -> None:
-        """Enterprise only: drop the caller's own grant on a data room (``POST /v1/rooms/{id}/leave``, 204)."""
-        await self._require_tier("enterprise", "leave_room")
-        await self._request_json("POST", f"{_ROOMS_PATH}/{_q(room_id)}/leave")
+    async def leave_room(
+        self, room_id: str, *, project_id: str | None = None, session_token: str | None = None
+    ) -> None:
+        """Drop the caller's own grant on a data room (``POST /v1/rooms/{id}/leave``, 204)."""
+        _check_session_token(session_token)
+        if project_id is not None:
+            await self._require_tier("pro", "room project selection")
+        await self._request_json(
+            "POST",
+            f"{_ROOMS_PATH}/{_q(room_id)}/leave",
+            token=session_token,
+            extra_headers=_project_selection_header(project_id),
+            one_time_write=True,
+        )
 
     async def list_room_links(
         self, room_id: str, *, limit: int | None = None, offset: int | None = None
@@ -5354,6 +6036,86 @@ class AsyncXbergClient(_BaseClient):
             "POST", "/v1/room-invitations/accept", json_body=_coerce_body(body), token=session_token
         )
         return AcceptedInvitationResponse.from_dict(_expect_object(payload, "accepted room invitation"))
+
+    async def get_pro_room_publication(
+        self, room_id: str, *, project_id: str | None = None, session_token: str | None = None
+    ) -> ProPublicationResponse:
+        """Pro: read settings and approval expiry for a metadata publication."""
+        _check_session_token(session_token)
+        await self._require_tier("pro", "get_pro_room_publication")
+        payload = await self._request_json(
+            "GET",
+            f"{_ROOMS_PATH}/{_q(room_id)}/publication",
+            token=session_token,
+            extra_headers=_project_selection_header(project_id),
+        )
+        return ProPublicationResponse.from_dict(_expect_object(payload, "room publication"))
+
+    async def set_pro_room_publication(
+        self,
+        room_id: str,
+        body: ProSetPublicationRequest | Mapping[str, Any],
+        *,
+        if_match: RoomVersion,
+        project_id: str | None = None,
+        session_token: str | None = None,
+    ) -> ProPublicationResponse:
+        """Pro: stage reviewed metadata for separate approval, or withdraw it. Downloads and live mode are unavailable."""
+        _check_session_token(session_token)
+        await self._require_tier("pro", "set_pro_room_publication")
+        payload = await self._request_json(
+            "PUT",
+            f"{_ROOMS_PATH}/{_q(room_id)}/publication",
+            json_body=_coerce_body(body),
+            token=session_token,
+            extra_headers={**_project_selection_header(project_id), **_if_match(if_match)},
+        )
+        return ProPublicationResponse.from_dict(_expect_object(payload, "room publication"))
+
+    async def approve_pro_room_publication(
+        self,
+        room_id: str,
+        body: ApprovePublicationRequest | Mapping[str, Any],
+        *,
+        if_match: RoomVersion,
+        project_id: str | None = None,
+        session_token: str | None = None,
+    ) -> ProPublicationResponse:
+        """Pro: explicitly approve the reviewed generation and revision for 24 hours using the exact room version."""
+        _check_session_token(session_token)
+        await self._require_tier("pro", "approve_pro_room_publication")
+        payload = await self._request_json(
+            "POST",
+            f"{_ROOMS_PATH}/{_q(room_id)}/publication/approval",
+            json_body=_coerce_body(body),
+            token=session_token,
+            extra_headers={**_project_selection_header(project_id), **_if_match(if_match)},
+        )
+        return ProPublicationResponse.from_dict(_expect_object(payload, "room publication"))
+
+    async def get_pro_public_room(self, slug: str) -> ProPublicRoomMetadata[PublicRoomResponse]:
+        """Pro: read an approved room's public metadata without sending credentials."""
+        self._require_known_pro_tier("get_pro_public_room")
+        response = await self._request("GET", f"{_PUBLIC_ROOMS_PATH}/{_q(slug)}", public=True, omit_project_header=True)
+        publication_id = _pro_publication_id(response)
+        metadata = PublicRoomResponse.from_dict(_expect_object(response.json(), "public room"))
+        return ProPublicRoomMetadata(publication_id, metadata)
+
+    async def list_pro_public_room_items(
+        self, slug: str, *, limit: int | None = None, offset: int | None = None
+    ) -> ProPublicRoomMetadata[PublicItemsResponse]:
+        """Pro: read a public page without credentials. Compare publication IDs to detect changes across pages."""
+        self._require_known_pro_tier("list_pro_public_room_items")
+        response = await self._request(
+            "GET",
+            f"{_PUBLIC_ROOMS_PATH}/{_q(slug)}/items",
+            params=_pagination(limit, offset),
+            public=True,
+            omit_project_header=True,
+        )
+        publication_id = _pro_publication_id(response)
+        metadata = PublicItemsResponse.from_dict(_expect_object(response.json(), "public room item list"))
+        return ProPublicRoomMetadata(publication_id, metadata)
 
     async def get_room_publication(self, room_id: str) -> PublicationResponse:
         """Enterprise only: read a data room's publication settings (``GET /v1/rooms/{id}/publication``).

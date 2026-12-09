@@ -36,6 +36,19 @@ err = client.DeleteSavedPreset(ctx, created.Id.String())
 Reference a saved preset from an extraction with `options.saved_preset_id`; it is mutually
 exclusive with `options.preset` (a curated preset id).
 
+## Preset suggestions
+
+A deployment with preset suggestions enabled can propose a draft from completed extraction jobs.
+Use the original signed human session for the selected project.
+Choose a model returned by `list_preset_suggestion_models` / `listPresetSuggestionModels` /
+`ListPresetSuggestionModels`. For an existing saved preset, read its current revision and fingerprint
+with `get_saved_preset_suggestion_baseline` / `getSavedPresetSuggestionBaseline` /
+`GetSavedPresetSuggestionBaseline`. Then pass the model, baseline and the job IDs and pages to
+`suggest_preset` / `suggestPreset` / `SuggestPreset`. Review the returned draft before saving it.
+
+The suggestion calls support an authorized project selector. Baselines and selected job samples must
+belong to the same project.
+
 ## Auto-tune
 
 Auto-tune searches for an extraction configuration that best matches ground truth you supply,

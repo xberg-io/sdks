@@ -16,30 +16,33 @@ The control-plane origin defaults to the data-plane origin.
 | RAG, auto-tune, tuning profiles | Yes | Yes | Shared methods. On Pro these are operator switches (`PRO_RAG_ENABLED`, `PRO_AUTO_TUNE_ENABLED`), both on by default — not licence entitlements. |
 | Inline extraction webhooks | Yes | Yes | Supplied on the extraction request. |
 | Projects, API keys, integrations, project RAG configuration | Yes | Yes | Existing Pro methods use `base_url`; Enterprise uses dedicated backend methods. |
-| Members, invitations, managed webhook subscriptions, analytics | No | Yes | Dedicated Enterprise backend methods use `control_plane_base_url`. |
+| Project invitations | Yes | Yes | Pro uses the data origin and a human session. Enterprise uses its backend. |
+| Managed webhook subscriptions and analytics | No | Yes | Dedicated Enterprise backend methods use `control_plane_base_url`. |
 | Enrichment, upload staging, page images and page inventory | Yes | Yes | Data-plane methods use `base_url`. |
-| Standalone text redaction | No | Yes | Requires an admitted Standard deployment using the legacy data plane. |
+| Standalone text redaction | Yes | Yes | Requires an admitted Standard deployment. See [Extraction](/guides/extraction/). |
+| Signed classification capability | Yes | No | Pro uses an explicit human session. |
 | Session project rebinding | No | Yes | Use the original human session with the control-plane origin. |
 | Register a document with default extraction settings | Yes | No | Pro data-plane method uses `base_url`. |
 | Document version history, diff and extraction telemetry | No | Yes | Enterprise data-plane methods use `base_url`. |
-| Preset suggestions | No | Yes | Requires a deployment with suggestions enabled. |
+| Preset suggestions | Yes | Yes | Requires a deployment with suggestions enabled. |
 | Ranked full-text retrieval | Yes | Yes | Check the collection's availability before retrieving. |
-| Data rooms: room management, item ordering, read-only member list and project document list | Yes | Yes | The data-plane methods use `base_url`. See [Data rooms](/guides/data-rooms/). |
-| Data rooms: content, member grants, invitations, publication and public view | No | Yes | Enterprise data-plane methods use `base_url`. |
+| Data rooms: room management, item ordering, member grants and project document list | Yes | Yes | The data-plane methods use `base_url`. See [Data rooms](/guides/data-rooms/). |
+| Data rooms: Pro reviewed publication and public metadata | Yes | No | Pro metadata endpoints expose the approved public revision. |
+| Data rooms: content, guest invitations, publication and public content | No | Yes | Enterprise data-plane methods use `base_url`. |
 | Crawl event stream | Yes | Yes | Data-plane stream; supply caller cancellation. |
 
-## Released OpenAPI baselines
+## OpenAPI baselines
 
-| API plane | Product release | Operations | Reached by SDK | Deliberate exclusions |
+| API plane | Product release | Operations | Reached by the Python sync client | Deliberate exclusions |
 | --- | --- | ---: | ---: | ---: |
-| Pro | 0.8.7 | 92 | 88 | 4 |
+| Pro | 0.8.10 | 115 | 111 | 4 |
 | Enterprise data plane | 0.8.10 | 103 | 102 | 1 |
 | Enterprise control plane | 0.8.10 | 94 | 74 | 20 |
 
-The totals are for normalized vendor specs. They exclude three retired billing operations from the
-Enterprise control plane while retaining the existing response types. Remaining deliberate
-exclusions cover infrastructure probes, browser-only authentication and account flows, and
-SCIM routes used by identity providers. Run `mise run spec:coverage` for the individual exclusions.
+The totals are for normalized vendor specs. They omit three retired Enterprise control-plane billing
+operations while retaining their response types. The coverage command reports totals by API plane.
+The deliberate exclusions cover infrastructure probes, browser authentication, console account erasure,
+and identity-provider routes. [Coverage exclusion list and reasons](https://github.com/xberg-io/sdks/blob/main/scripts/spec-coverage.py#L37-L66)
 
 See the [method references](/reference/api-python/) and [OpenAPI reference](/reference/openapi/)
 for request and response schemas.
@@ -58,7 +61,7 @@ Existing tier-specific methods use an explicit target or lazily discover the tie
 Dedicated backend methods reject an explicit or already detected Pro target. They do not contact the
 data plane merely to discover the tier: they call the configured backend directly.
 
-The Pro readiness probe, browser OAuth callback, and account-erasure route remain outside the
+The Pro readiness and model warmup probes, browser OAuth callback, and account-erasure route remain outside the
 high-level Pro client. Backend methods with those routes do not provide Pro aliases.
 
 ## Credentials

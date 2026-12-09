@@ -24,7 +24,7 @@ function transport(statuses: number[] = [200], body: unknown = HEALTH) {
 }
 
 describe("typed Pro health", () => {
-  it("decodes all five fields on the data origin with its credential", async () => {
+  it("decodes legacy health with safe defaults for newer fields", async () => {
     const wire = transport();
     const client = new XbergClient({
       baseUrl: BASE_URL,
@@ -41,8 +41,29 @@ describe("typed Pro health", () => {
     expect(result.license.state).toBe("grace");
     expect(result.rag.enabled).toBe(false);
     expect(result.auto_tune.enabled).toBe(true);
-    expect(result).toEqual(HEALTH);
+    expect(result).toEqual({
+      ...HEALTH,
+      dashboard_classification_configured: false,
+      room_membership_lifecycle_available: false,
+      room_public_metadata_available: false,
+      self_hosted_structured_extraction_providers: [],
+      structured_extraction: { model_configured: false, preset_pipeline_configured: false },
+    });
     expect(wire.requests).toEqual([{ url: `${BASE_URL}/healthz`, authorization: "Bearer data-key" }]);
+  });
+
+  it("preserves the capabilities and providers advertised by a current Pro server", async () => {
+    const current = {
+      ...HEALTH,
+      dashboard_classification_configured: true,
+      room_membership_lifecycle_available: true,
+      room_public_metadata_available: true,
+      self_hosted_structured_extraction_providers: ["ollama", "vllm"],
+      structured_extraction: { model_configured: true, preset_pipeline_configured: true },
+    };
+    const wire = transport([200], current);
+    const client = new XbergClient({ baseUrl: BASE_URL, target: "pro", fetch: wire.fetchImpl });
+    expect(await client.proHealthz()).toEqual(current);
   });
 
   it("permits an unauthenticated probe without selecting backend credentials", async () => {

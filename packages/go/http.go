@@ -52,15 +52,21 @@ type requestSpec struct {
 	// ifMatch, when set, is sent verbatim as the If-Match header.
 	ifMatch string
 	// idempotencyKey, when set, is sent verbatim as the Idempotency-Key header.
-	idempotencyKey string
+	idempotencyKey        string
+	registrationAttemptID string
 	// anonymous sends no credential header and no cookie for routes that take no credential.
 	anonymous      bool
 	bearerOverride string
 	redactionMode  string
+	responseHeader *http.Header
 	// isolateSession keeps signed routes on the configured origin without using ambient cookies.
 	isolateSession bool
 	// noConnectionRetry preserves an ambiguous write outcome when the response was lost.
 	noConnectionRetry bool
+	// noUncertainRetry allows retries only when the server rejected the write before admission.
+	noUncertainRetry bool
+	// retryRequiresOptIn prevents a one-time mutation from inheriting gateway retries for its method.
+	retryRequiresOptIn bool
 }
 
 // doJSON executes spec, decodes a 2xx JSON response into out, and maps
@@ -266,26 +272,7 @@ func (c *Client) doOnceWithCancel(
 		cancel()
 		return nil, 0, fmt.Errorf("xberg: building request: %w", err)
 	}
-	if spec.bodyContentType != "" {
-		req.Header.Set("Content-Type", spec.bodyContentType)
-	}
-	accept := spec.accept
-	if accept == "" {
-		accept = contentTypeJSON
-	}
-	req.Header.Set("Accept", accept)
-	if spec.projectID != "" {
-		req.Header.Set("X-Project-ID", spec.projectID)
-	}
-	if spec.redactionMode != "" {
-		req.Header.Set("X-Xberg-Redaction-Mode", spec.redactionMode)
-	}
-	if spec.ifMatch != "" {
-		req.Header.Set("If-Match", spec.ifMatch)
-	}
-	if spec.idempotencyKey != "" {
-		req.Header.Set("Idempotency-Key", spec.idempotencyKey)
-	}
+	setRequestHeaders(req, spec)
 	if err := c.authorize(ctx, req); err != nil {
 		cancel()
 		return nil, 0, err
@@ -306,6 +293,9 @@ func (c *Client) doOnceWithCancel(
 		return nil, 0, &ConnectionError{Method: spec.method, URL: url, Cause: err}
 	}
 	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
+		if spec.responseHeader != nil {
+			*spec.responseHeader = resp.Header.Clone()
+		}
 		return &cancellingReadCloser{rc: resp.Body, cancel: cancel}, 0, nil
 	}
 	defer closeQuietly(resp.Body)
@@ -324,6 +314,32 @@ func (c *Client) doOnceWithCancel(
 		return nil, 0, readErr
 	}
 	return nil, parseRetryAfter(resp.Header), classifyHTTPError(resp.StatusCode, body, resp.Header)
+}
+
+func setRequestHeaders(req *http.Request, spec requestSpec) {
+	if spec.bodyContentType != "" {
+		req.Header.Set("Content-Type", spec.bodyContentType)
+	}
+	accept := spec.accept
+	if accept == "" {
+		accept = contentTypeJSON
+	}
+	req.Header.Set("Accept", accept)
+	if spec.projectID != "" {
+		req.Header.Set("X-Project-ID", spec.projectID)
+	}
+	if spec.redactionMode != "" {
+		req.Header.Set("X-Xberg-Redaction-Mode", spec.redactionMode)
+	}
+	if spec.ifMatch != "" {
+		req.Header.Set("If-Match", spec.ifMatch)
+	}
+	if spec.idempotencyKey != "" {
+		req.Header.Set("Idempotency-Key", spec.idempotencyKey)
+	}
+	if spec.registrationAttemptID != "" {
+		req.Header.Set("X-Xberg-Registration-Attempt", spec.registrationAttemptID)
+	}
 }
 
 func isolatedSessionHTTPClient(httpClient *http.Client) *http.Client {
@@ -363,12 +379,15 @@ func (c *Client) shouldRetry(spec requestSpec, err error) bool {
 	if errors.As(err, &rate) {
 		return true
 	}
+	if spec.noUncertainRetry {
+		return false
+	}
 	var conn *ConnectionError
 	if errors.As(err, &conn) {
 		return !spec.noConnectionRetry && (spec.method != methodPost || !isExtractionSubmission(spec.path) || spec.idempotencyKey != "")
 	}
 	return spec.retrySafe || spec.idempotencyKey != "" || c.cfg.retryNonIdempotent ||
-		(spec.ifMatch == "" && isIdempotentMethod(spec.method))
+		(!spec.retryRequiresOptIn && spec.ifMatch == "" && isIdempotentMethod(spec.method))
 }
 
 // isIdempotentMethod reports whether repeating method is safe by HTTP

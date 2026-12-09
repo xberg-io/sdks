@@ -48,6 +48,24 @@ func (e AuthMode) Valid() bool {
 	}
 }
 
+// Defines values for ClassificationCapabilitiesProviders.
+const (
+	ClassificationCapabilitiesProvidersOllama ClassificationCapabilitiesProviders = "ollama"
+	ClassificationCapabilitiesProvidersVllm   ClassificationCapabilitiesProviders = "vllm"
+)
+
+// Valid indicates whether the value is a known member of the ClassificationCapabilitiesProviders enum.
+func (e ClassificationCapabilitiesProviders) Valid() bool {
+	switch e {
+	case ClassificationCapabilitiesProvidersOllama:
+		return true
+	case ClassificationCapabilitiesProvidersVllm:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ProGetJobResponse0JobType.
 const (
 	ProGetJobResponse0JobTypeExtraction ProGetJobResponse0JobType = "extraction"
@@ -72,6 +90,24 @@ const (
 func (e ProGetJobResponse1JobType) Valid() bool {
 	switch e {
 	case ProGetJobResponse1JobTypeCrawl:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ProHealthResponseSelfHostedStructuredExtractionProviders.
+const (
+	ProHealthResponseSelfHostedStructuredExtractionProvidersOllama ProHealthResponseSelfHostedStructuredExtractionProviders = "ollama"
+	ProHealthResponseSelfHostedStructuredExtractionProvidersVllm   ProHealthResponseSelfHostedStructuredExtractionProviders = "vllm"
+)
+
+// Valid indicates whether the value is a known member of the ProHealthResponseSelfHostedStructuredExtractionProviders enum.
+func (e ProHealthResponseSelfHostedStructuredExtractionProviders) Valid() bool {
+	switch e {
+	case ProHealthResponseSelfHostedStructuredExtractionProvidersOllama:
+		return true
+	case ProHealthResponseSelfHostedStructuredExtractionProvidersVllm:
 		return true
 	default:
 		return false
@@ -106,6 +142,33 @@ func (e ProJobStatus) Valid() bool {
 	default:
 		return false
 	}
+}
+
+// Defines values for ReceiptState.
+const (
+	ReceiptStateAccepted            ReceiptState = "accepted"
+	ReceiptStateAcceptedUnavailable ReceiptState = "accepted_unavailable"
+	ReceiptStatePending             ReceiptState = "pending"
+)
+
+// Valid indicates whether the value is a known member of the ReceiptState enum.
+func (e ReceiptState) Valid() bool {
+	switch e {
+	case ReceiptStateAccepted:
+		return true
+	case ReceiptStateAcceptedUnavailable:
+		return true
+	case ReceiptStatePending:
+		return true
+	default:
+		return false
+	}
+}
+
+// AcceptInvitationRequest Request to accept an invitation using its token.
+type AcceptInvitationRequest struct {
+	// Token Invitation token received via email.
+	Token string `json:"token"`
 }
 
 // ApiKeyResponse API key details for list operations. Never includes the full key, only
@@ -155,6 +218,12 @@ type ApiKeyRoleBinding struct {
 // carried on the wire in lowercase.
 type ApiKeyScope string
 
+// ApprovePublicationRequest defines model for ApprovePublicationRequest.
+type ApprovePublicationRequest struct {
+	Generation        int64 `json:"generation"`
+	PublishedRevision int64 `json:"published_revision"`
+}
+
 // AuthConfigResponse `GET /auth/config` response: which auth methods this instance accepts.
 type AuthConfigResponse struct {
 	// Identity Local operator identity when authentication is disabled.
@@ -186,6 +255,15 @@ type BindIntegrationRagTargetRequest struct {
 	// CollectionId Existing same-project collection that uses a managed local embedding preset.
 	CollectionId openapi_types.UUID `json:"collection_id"`
 }
+
+// ClassificationCapabilities defines model for ClassificationCapabilities.
+type ClassificationCapabilities struct {
+	// Providers Keyless providers for the admitted project, subject to model endpoint policy.
+	Providers []ClassificationCapabilitiesProviders `json:"providers"`
+}
+
+// ClassificationCapabilitiesProviders Explicit local model providers supported by the structured extraction API.
+type ClassificationCapabilitiesProviders string
 
 // CreateApiKeyRequest Request to create a new API key.
 type CreateApiKeyRequest struct {
@@ -254,6 +332,48 @@ type CreateIntegrationRequest struct {
 	Credentials map[string]interface{} `json:"credentials"`
 	Kind        string                 `json:"kind"`
 	Name        string                 `json:"name"`
+}
+
+// CreateInvitationRequest Request to create a project invitation.
+type CreateInvitationRequest struct {
+	// CustomRoleId Legacy singular custom role. Only valid with `MEMBER`.
+	CustomRoleId *openapi_types.UUID `json:"custom_role_id,omitempty"`
+
+	// CustomRoleIds Additive custom roles. Only valid with `MEMBER`.
+	CustomRoleIds *[]openapi_types.UUID `json:"custom_role_ids,omitempty"`
+
+	// Email Email address to invite.
+	Email string `json:"email"`
+
+	// Role Role to assign: `"OWNER"` or `"MEMBER"`.
+	Role string `json:"role"`
+}
+
+// CreateInvitationResponse Response returned when creating an invitation. Includes the plaintext
+// token (for email delivery by the caller) and omits `status`/`created_at`,
+// which are implicit (`PENDING`, "now") at creation time.
+type CreateInvitationResponse struct {
+	// CustomRoleId First custom role for compatibility with singular-role clients.
+	CustomRoleId *openapi_types.UUID `json:"custom_role_id,omitempty"`
+
+	// CustomRoleIds Additive custom roles assigned on acceptance.
+	CustomRoleIds *[]openapi_types.UUID `json:"custom_role_ids,omitempty"`
+
+	// Email Invited email address.
+	Email string `json:"email"`
+
+	// ExpiresAt ISO 8601 expiration timestamp.
+	ExpiresAt string `json:"expires_at"`
+
+	// Id Unique invitation identifier.
+	Id string `json:"id"`
+
+	// Role Assigned role.
+	Role string `json:"role"`
+
+	// Token Invitation token to include in the invitation email link. Only
+	// returned once, at creation time.
+	Token string `json:"token"`
 }
 
 // CreateProjectRequest Create a Pro project with a name, a required URL-safe slug and optional quota overrides.
@@ -482,6 +602,36 @@ type LoginResponse struct {
 	User UserInfo `json:"user"`
 }
 
+// MemberResponse Project member details.
+type MemberResponse struct {
+	// CreatedAt ISO 8601 creation timestamp.
+	CreatedAt string `json:"created_at"`
+
+	// CustomRoleId First custom role for compatibility with singular-role clients.
+	CustomRoleId *openapi_types.UUID `json:"custom_role_id,omitempty"`
+
+	// CustomRoleIds Additive custom roles for a `MEMBER`.
+	CustomRoleIds *[]openapi_types.UUID `json:"custom_role_ids,omitempty"`
+
+	// DisplayName Member's display name, when known.
+	DisplayName *string `json:"display_name,omitempty"`
+
+	// Email Member's email address, when known.
+	Email *string `json:"email,omitempty"`
+
+	// Id Unique member identifier.
+	Id string `json:"id"`
+
+	// ProvisioningSource Membership authority: `manual` or `scim`.
+	ProvisioningSource string `json:"provisioning_source"`
+
+	// Role Member's role in the project (e.g. `"OWNER"`, `"MEMBER"`).
+	Role string `json:"role"`
+
+	// UserId User ID of the member.
+	UserId string `json:"user_id"`
+}
+
 // OidcInfo OIDC login configuration, as visible to an unauthenticated caller.
 type OidcInfo struct {
 	// Enabled Whether OIDC login is enabled at all.
@@ -494,6 +644,19 @@ type OidcInfo struct {
 	// `"github"`, `"firebase"`, `"oidc"`), or `None` when disabled or running
 	// in mock mode without a configured issuer.
 	Provider *string `json:"provider,omitempty"`
+}
+
+// ProBatchJobStatusEntry One requested extraction job's current lifecycle state.
+type ProBatchJobStatusEntry struct {
+	// Id Requested extraction job UUID.
+	Id     openapi_types.UUID `json:"id"`
+	Status *ProJobStatus      `json:"status"`
+}
+
+// ProBatchJobStatusResponse Statuses in first-occurrence request order, with duplicate IDs omitted.
+type ProBatchJobStatusResponse struct {
+	// Jobs One entry for each distinct requested UUID, including unavailable ones.
+	Jobs []ProBatchJobStatusEntry `json:"jobs"`
 }
 
 // ProDocumentInput A single document to extract.
@@ -844,6 +1007,10 @@ type ProHealthResponse struct {
 	// AutoTune Auto-tune readiness summary for the health response.
 	AutoTune AutoTuneHealth `json:"auto_tune"`
 
+	// DashboardClassificationConfigured Whether this profile can support signed dashboard classification.
+	// Use the authenticated classification-capabilities endpoint to check live project admission.
+	DashboardClassificationConfigured bool `json:"dashboard_classification_configured"`
+
 	// License Coarse license state for the unauthenticated health probe.
 	//
 	// Deliberately minimal: `/healthz` is reachable by anyone who can reach the
@@ -859,16 +1026,31 @@ type ProHealthResponse struct {
 	// RoomCatalogEnabled Whether signed-in sessions can use the private room catalog on this profile.
 	RoomCatalogEnabled bool `json:"room_catalog_enabled"`
 
+	// RoomMembershipLifecycleAvailable Whether this runtime supports signed private room leave and ownership transfer.
+	RoomMembershipLifecycleAvailable bool `json:"room_membership_lifecycle_available"`
+
+	// RoomPublicMetadataAvailable Whether this opted-in profile can serve explicitly approved public room metadata.
+	RoomPublicMetadataAvailable bool `json:"room_public_metadata_available"`
+
 	// SelfHostedStructuredExtractionAvailable Whether this deployment accepts explicit self-hosted structured extraction endpoints.
 	// Project authorization and endpoint policy still apply to every request.
 	SelfHostedStructuredExtractionAvailable bool `json:"self_hosted_structured_extraction_available"`
+
+	// SelfHostedStructuredExtractionProviders Local providers currently enabled for new jobs.
+	SelfHostedStructuredExtractionProviders []ProHealthResponseSelfHostedStructuredExtractionProviders `json:"self_hosted_structured_extraction_providers"`
 
 	// StandaloneTextrankAvailable Whether this Standard singleton deployment accepts standalone TextRank.
 	// Authentication, project authorization and input limits still apply to every request.
 	StandaloneTextrankAvailable bool   `json:"standalone_textrank_available"`
 	Status                      string `json:"status"`
-	Tier                        string `json:"tier"`
+
+	// StructuredExtraction Whether structured extraction can run on this deployment without a model in the request.
+	StructuredExtraction StructuredExtractionHealth `json:"structured_extraction"`
+	Tier                 string                     `json:"tier"`
 }
+
+// ProHealthResponseSelfHostedStructuredExtractionProviders Explicit local model providers supported by the structured extraction API.
+type ProHealthResponseSelfHostedStructuredExtractionProviders string
 
 // ProIntegrationListResponse Pro integration page and the instance's OAuth connection capability.
 type ProIntegrationListResponse struct {
@@ -1047,6 +1229,22 @@ type ProPresignUploadRequest struct {
 	Webhook *WebhookConfig `json:"webhook,omitempty"`
 }
 
+// ProPublicationResponse defines model for ProPublicationResponse.
+type ProPublicationResponse struct {
+	ApprovalExpiresAt *time.Time          `json:"approval_expires_at,omitempty"`
+	DownloadAllowed   bool                `json:"download_allowed"`
+	Generation        int64               `json:"generation"`
+	Mode              PublicationModeName `json:"mode"`
+
+	// PendingChanges The documents that differ from the pinned revision. Null unless the room is reviewed and published.
+	PendingChanges    *int64               `json:"pending_changes,omitempty"`
+	PublishedAt       *time.Time           `json:"published_at,omitempty"`
+	PublishedRevision *int64               `json:"published_revision,omitempty"`
+	RoomVersion       int64                `json:"room_version"`
+	Slug              *string              `json:"slug,omitempty"`
+	State             PublicationStateName `json:"state"`
+}
+
 // ProReadinessChecks Per-dependency readiness results.
 type ProReadinessChecks struct {
 	// Database `ok` or `unhealthy`: a connection was checked out of the pool.
@@ -1218,6 +1416,9 @@ type RagHealth struct {
 	Enabled bool `json:"enabled"`
 }
 
+// ReceiptState defines model for ReceiptState.
+type ReceiptState string
+
 // RegisteredDocumentRequest An inline file to register through the default extraction plan.
 type RegisteredDocumentRequest struct {
 	// Data Standard base64-encoded nonempty file contents.
@@ -1228,6 +1429,15 @@ type RegisteredDocumentRequest struct {
 
 	// MimeType Declared input MIME type. Detection can use the bytes and filename.
 	MimeType string `json:"mime_type"`
+}
+
+// RegistrationAttemptResponse defines model for RegistrationAttemptResponse.
+type RegistrationAttemptResponse struct {
+	AttemptId  openapi_types.UUID  `json:"attempt_id"`
+	DocumentId *openapi_types.UUID `json:"document_id,omitempty"`
+	ExpiresAt  time.Time           `json:"expires_at"`
+	JobId      openapi_types.UUID  `json:"job_id"`
+	Status     ReceiptState        `json:"status"`
 }
 
 // SamlInfo SAML login configuration visible before authentication.
@@ -1251,6 +1461,19 @@ type SetRagConfigRequest struct {
 	Enabled bool `json:"enabled"`
 }
 
+// StructuredExtractionHealth Whether structured extraction can run on this deployment without a model in the request.
+type StructuredExtractionHealth struct {
+	// ModelConfigured Whether this deployment has a structured-extraction model a request that pins none runs
+	// on: `XBERG_STRUCTURED_DEFAULT_MODEL`, or its fallback, with a provider that
+	// authenticates from the environment. `false` means an inline schema or a saved preset
+	// without `structured_extraction.llm` is refused with `400`.
+	ModelConfigured bool `json:"model_configured"`
+
+	// PresetPipelineConfigured Whether a curated preset runs on this deployment's vision pipeline. A curated preset
+	// then needs no structured-extraction model of its own.
+	PresetPipelineConfigured bool `json:"preset_pipeline_configured"`
+}
+
 // UpdateProjectRequest Request to rename an existing project.
 type UpdateProjectRequest struct {
 	// Name Updated project name.
@@ -1272,6 +1495,15 @@ type UserInfo struct {
 	UserId string `json:"user_id"`
 }
 
+// GetClassificationCapabilitiesParams defines parameters for GetClassificationCapabilities.
+type GetClassificationCapabilitiesParams struct {
+	// ProjectId Selected project; defaults to the project in the signed session
+	ProjectId *openapi_types.UUID `form:"project_id,omitempty" json:"project_id,omitempty"`
+
+	// XProjectID Optional authorized project UUID; must match project_id if both are supplied
+	XProjectID *openapi_types.UUID `json:"X-Project-ID,omitempty"`
+}
+
 // ExtractKeyedParams defines parameters for ExtractKeyed.
 type ExtractKeyedParams struct {
 	// IdempotencyKey Required project-scoped retry key; reuse it only with the same input and effective configuration.
@@ -1285,6 +1517,26 @@ type ExtractKeyedParams struct {
 type RegisterExtractionDocumentParams struct {
 	// XProjectID Optional authorized project UUID. Project API keys cannot select another project.
 	XProjectID *openapi_types.UUID `json:"X-Project-ID,omitempty"`
+
+	// XXbergRegistrationAttempt Preallocated attempt for the original signed human project session.
+	XXbergRegistrationAttempt *openapi_types.UUID `json:"X-Xberg-Registration-Attempt,omitempty"`
+}
+
+// ReserveRegisteredExtractionAttemptParams defines parameters for ReserveRegisteredExtractionAttempt.
+type ReserveRegisteredExtractionAttemptParams struct {
+	// XProjectID Authorized selected project
+	XProjectID *openapi_types.UUID `json:"X-Project-ID,omitempty"`
+}
+
+// GetRegisteredExtractionAttemptParams defines parameters for GetRegisteredExtractionAttempt.
+type GetRegisteredExtractionAttemptParams struct {
+	XProjectID *openapi_types.UUID `json:"X-Project-ID,omitempty"`
+}
+
+// AcceptInvitationParams defines parameters for AcceptInvitation.
+type AcceptInvitationParams struct {
+	// XProjectID Optional selection that must match the token's project. The token selects its own project when omitted. Repeated headers are rejected.
+	XProjectID *openapi_types.UUID `json:"X-Project-ID,omitempty"`
 }
 
 // OauthCallbackParams defines parameters for OauthCallback.
@@ -1297,6 +1549,18 @@ type OauthCallbackParams struct {
 
 	// Error Provider error code when the user denied access
 	Error *string `form:"error,omitempty" json:"error,omitempty"`
+}
+
+// ListPresetSuggestionModelsParams defines parameters for ListPresetSuggestionModels.
+type ListPresetSuggestionModelsParams struct {
+	// XProjectID Authorized project UUID. Defaults to the session project.
+	XProjectID *openapi_types.UUID `json:"X-Project-ID,omitempty"`
+}
+
+// GetPresetSuggestionBaselineParams defines parameters for GetPresetSuggestionBaseline.
+type GetPresetSuggestionBaselineParams struct {
+	// XProjectID Authorized project UUID. Defaults to the session project.
+	XProjectID *openapi_types.UUID `json:"X-Project-ID,omitempty"`
 }
 
 // ListProjectsParams defines parameters for ListProjects.
@@ -1350,6 +1614,27 @@ type ListIntegrationDocumentsParams struct {
 	Offset *int64 `form:"offset,omitempty" json:"offset,omitempty"`
 }
 
+// InviteUserParams defines parameters for InviteUser.
+type InviteUserParams struct {
+	// XProjectID Optional selection that must match the path project. Repeated headers are rejected.
+	XProjectID *openapi_types.UUID `json:"X-Project-ID,omitempty"`
+}
+
+// RevokeInvitationParams defines parameters for RevokeInvitation.
+type RevokeInvitationParams struct {
+	// XProjectID Optional selection that must match the path project. Repeated headers are rejected.
+	XProjectID *openapi_types.UUID `json:"X-Project-ID,omitempty"`
+}
+
+// ApproveRoomPublicationParams defines parameters for ApproveRoomPublication.
+type ApproveRoomPublicationParams struct {
+	// XProjectID Optional authorized project UUID. Defaults to the project in the session.
+	XProjectID *openapi_types.UUID `json:"X-Project-ID,omitempty"`
+
+	// IfMatch Room version shown by the publication settings
+	IfMatch string `json:"If-Match"`
+}
+
 // LoginJSONRequestBody defines body for Login for application/json ContentType.
 type LoginJSONRequestBody = LoginRequest
 
@@ -1361,6 +1646,9 @@ type ExtractKeyedMultipartRequestBody = KeyedExtractMultipartForm
 
 // RegisterExtractionDocumentJSONRequestBody defines body for RegisterExtractionDocument for application/json ContentType.
 type RegisterExtractionDocumentJSONRequestBody = RegisteredDocumentRequest
+
+// AcceptInvitationJSONRequestBody defines body for AcceptInvitation for application/json ContentType.
+type AcceptInvitationJSONRequestBody = AcceptInvitationRequest
 
 // CreateProjectJSONRequestBody defines body for CreateProject for application/json ContentType.
 type CreateProjectJSONRequestBody = CreateProjectRequest
@@ -1380,8 +1668,14 @@ type SetIntegrationSyncJSONRequestBody = SetIntegrationSyncRequest
 // BindIntegrationRagTargetJSONRequestBody defines body for BindIntegrationRagTarget for application/json ContentType.
 type BindIntegrationRagTargetJSONRequestBody = BindIntegrationRagTargetRequest
 
+// InviteUserJSONRequestBody defines body for InviteUser for application/json ContentType.
+type InviteUserJSONRequestBody = CreateInvitationRequest
+
 // SetRagConfigJSONRequestBody defines body for SetRagConfig for application/json ContentType.
 type SetRagConfigJSONRequestBody = SetRagConfigRequest
+
+// ApproveRoomPublicationJSONRequestBody defines body for ApproveRoomPublication for application/json ContentType.
+type ApproveRoomPublicationJSONRequestBody = ApprovePublicationRequest
 
 // AsProExtractRequest0 returns the union data inside the ProExtractRequest as a ProExtractRequest0
 func (t ProExtractRequest) AsProExtractRequest0() (ProExtractRequest0, error) {

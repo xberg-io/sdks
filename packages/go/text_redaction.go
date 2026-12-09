@@ -11,7 +11,7 @@ type TextRedactionOptions struct {
 	SessionToken string
 }
 
-// GetTextRedactionCapabilities checks whether an Enterprise project accepts standalone
+// GetTextRedactionCapabilities checks whether a project on Pro or Enterprise accepts standalone
 // text redaction. It requires an explicit signed human session. Pass an empty projectID
 // to use the session's default project.
 func (c *Client) GetTextRedactionCapabilities(
@@ -19,9 +19,6 @@ func (c *Client) GetTextRedactionCapabilities(
 	sessionToken string,
 	projectID string,
 ) (*TextRedactionCapabilities, error) {
-	if err := c.requireKnownTier(TargetEnterprise, "GetTextRedactionCapabilities"); err != nil {
-		return nil, err
-	}
 	var out TextRedactionCapabilities
 	spec := requestSpec{method: methodGet, path: textRedactionPath, projectID: projectID}
 	if err := c.callSessionJSON(ctx, sessionToken, spec, nil, &out); err != nil {
@@ -31,16 +28,13 @@ func (c *Client) GetTextRedactionCapabilities(
 }
 
 // RedactText synchronously redacts plain text using local patterns and optional
-// literal terms on a supported Enterprise deployment. Pass nil options to use
+// literal terms on a supported Pro or Enterprise deployment. Pass nil options to use
 // the client's project API key. Inspect the result before sharing it.
 func (c *Client) RedactText(
 	ctx context.Context,
 	body RedactTextRequest,
 	opts *TextRedactionOptions,
 ) (*RedactTextResponse, error) {
-	if err := c.requireKnownTier(TargetEnterprise, "RedactText"); err != nil {
-		return nil, err
-	}
 	var out RedactTextResponse
 	spec := requestSpec{method: methodPost, path: textRedactionPath, isolateSession: true, noConnectionRetry: true}
 	if opts != nil {

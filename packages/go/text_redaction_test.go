@@ -24,6 +24,15 @@ const (
 )
 
 func TestTextRedactionMethodsSelectAndIsolateCredentials(t *testing.T) {
+	for _, tier := range []xberg.Target{xberg.TargetEnterprise, xberg.TargetPro} {
+		t.Run(string(tier), func(t *testing.T) {
+			checkTextRedactionCredentials(t, tier)
+		})
+	}
+}
+
+func checkTextRedactionCredentials(t *testing.T, tier xberg.Target) {
+	t.Helper()
 	var calls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		call := calls.Add(1)
@@ -59,7 +68,7 @@ func TestTextRedactionMethodsSelectAndIsolateCredentials(t *testing.T) {
 		t.Fatal(err)
 	}
 	jar.SetCookies(origin, []*http.Cookie{{Name: "ambient", Value: "test-cookie"}})
-	client := mustClient(t, xberg.WithTarget(xberg.TargetEnterprise), xberg.WithBaseURL(server.URL),
+	client := mustClient(t, xberg.WithTarget(tier), xberg.WithBaseURL(server.URL),
 		xberg.WithAPIKey("project-key"), xberg.WithHTTPClient(&http.Client{Jar: jar}))
 
 	ctx := xberg.WithProProject(context.Background(), "irrelevant-pro-project")
@@ -81,15 +90,10 @@ func TestTextRedactionMethodsSelectAndIsolateCredentials(t *testing.T) {
 	}
 }
 
-func TestTextRedactionRejectsWrongTierAndBlankSignedCapability(t *testing.T) {
-	ctx := context.Background()
-	pro := mustClient(t, xberg.WithTarget(xberg.TargetPro), xberg.WithBaseURL(newRefusingServer(t)))
-	var tierErr *xberg.TierError
-	if _, err := pro.RedactText(ctx, xberg.RedactTextRequest{}, nil); !errors.As(err, &tierErr) {
-		t.Fatalf("Pro redaction returned %v, want tier error", err)
-	}
-	enterprise := mustClient(t, xberg.WithTarget(xberg.TargetEnterprise), xberg.WithBaseURL(newRefusingServer(t)))
-	if _, err := enterprise.GetTextRedactionCapabilities(ctx, " ", ""); err == nil || !strings.Contains(err.Error(), "session token") {
+func TestTextRedactionRejectsBlankSignedCapability(t *testing.T) {
+	client := mustClient(t, xberg.WithTarget(xberg.TargetPro), xberg.WithBaseURL(newRefusingServer(t)))
+	if _, err := client.GetTextRedactionCapabilities(context.Background(), " ", ""); err == nil ||
+		!strings.Contains(err.Error(), "session token") {
 		t.Fatalf("redaction capability with blank bearer returned %v", err)
 	}
 }

@@ -10,6 +10,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-09
+
+### Added
+
+- Support signed Pro project invitations, reviewed room publishing and anonymous room metadata.
+- Look up Pro classification providers and use text redaction on supported deployments of both editions.
+- Reserve and check durable Pro registration receipts around an inline upload.
+- Use batched job status on Pro servers that support it, with paced polling on older Pro releases.
+
+### Changed
+
+- Align Go, Python and TypeScript with the Pro and Enterprise 0.8.10 APIs.
+- Support shared room grants and preset suggestions on deployments of both editions that enable them.
+
 ## [0.14.0] - 2026-12-09
 
 ### Added
@@ -628,7 +642,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - All three packages generated from `services/api`'s public extraction OpenAPI spec.
 - Comprehensive test coverage: 53 tests (Python), 57 tests (TypeScript), ~44 tests (Go).
 
-[Unreleased]: https://github.com/xberg-io/sdks/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/xberg-io/sdks/compare/v0.15.0...HEAD
+[0.15.0]: https://github.com/xberg-io/sdks/compare/v0.14.0...v0.15.0
+[0.14.0]: https://github.com/xberg-io/sdks/compare/v0.13.0...v0.14.0
 [0.11.0]: https://github.com/xberg-io/sdks/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/xberg-io/sdks/compare/v0.9.0...v0.10.0
 [0.8.0]: https://github.com/xberg-io/sdks/compare/v0.7.0...v0.8.0

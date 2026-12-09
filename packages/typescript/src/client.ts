@@ -124,6 +124,7 @@ import type {
   RankedAvailability,
   RankedRequest,
   RegisteredDocumentRequest,
+  RegistrationAttemptResponse,
   RetrieveResponse,
   SavedSuggestionBaselineResponse,
   SuggestionModelsResponse,
@@ -136,6 +137,7 @@ import type {
   RedactTextRequest,
   RedactTextResponse,
   TextRedactionCapabilities,
+  ClassificationCapabilities,
   ExtractResponse,
   ExtractionOptions,
   FileExtractionConfig,
@@ -215,6 +217,14 @@ import type {
   RoomTransferOwnershipRequest,
   SetRoomPublicationRequest,
   UpdateRoomRequest,
+  ProAcceptInvitationRequest,
+  ProCreateInvitationRequest,
+  ProCreateInvitationResponse,
+  ProMemberResponse,
+  ProRoomPublicationResponse,
+  ProSetRoomPublicationRequest,
+  ProApproveRoomPublicationRequest,
+  ProPublicRoomMetadata,
 } from "./types.js";
 import { SUCCESS_JOB_STATUSES, TERMINAL_JOB_STATUSES } from "./types.js";
 import { VERSION } from "./version.js";
@@ -246,7 +256,10 @@ const SAVED_PRESETS_PATH = "/v1/saved_presets";
 const AUTO_TUNE_PATH = "/v1/auto-tune";
 const TUNING_PROFILES_PATH = "/v1/tuning-profiles";
 const ENRICH_PATH = "/v1/enrich";
+const REGISTERED_EXTRACTION_PATH = "/v1/extract/registered";
+const REGISTRATION_ATTEMPT_HEADER = "X-Xberg-Registration-Attempt";
 const TEXT_REDACTION_PATH = "/v1/enrich/redact";
+const CLASSIFICATION_CAPABILITIES_PATH = "/v1/enrich/classification-capabilities";
 const EXTRACTIONS_PATH = "/v1/extractions";
 const DOCUMENTS_PATH = "/v1/documents";
 const JOBS_PATH = "/v1/jobs";
@@ -323,6 +336,12 @@ export interface XbergClientOptions {
 export interface JobScopeParams {
   /** ~keep Pro only: select a visible project instead of the credential's default project. */
   projectId?: string;
+}
+
+/** Opt in to a reserved upload attempt using the same signed project session. */
+export interface RegisteredExtractionOptions extends JobScopeParams {
+  registrationAttemptId?: string;
+  sessionToken?: string;
 }
 
 export interface ExtractParams extends JobScopeParams {
@@ -451,6 +470,19 @@ export interface RoomInvitationOptions {
 export interface TextRedactionOptions {
   projectId?: string;
   sessionToken?: string;
+}
+
+/** An explicit project selector for routes that accept X-Project-ID. */
+export interface ProjectSelection {
+  projectId?: string;
+}
+
+/** Project and signed-in session overrides for supported operations. */
+export interface ProjectSessionOptions extends RoomInvitationOptions, ProjectSelection {}
+
+/** A verified human session for Pro project invitations. */
+export interface ProInvitationOptions extends ProjectSessionOptions {
+  sessionToken: string;
 }
 
 /** Filters accepted by `listIntegrationDocuments`. */
@@ -805,6 +837,52 @@ export class XbergClient {
       { json: body },
     );
   }
+  /** Pro only: create a single-use project invitation for a verified email. */
+  public async proInviteUser(
+    projectId: string,
+    body: ProCreateInvitationRequest,
+    options: ProInvitationOptions,
+  ): Promise<ProCreateInvitationResponse> {
+    await this.requireTier("pro", "proInviteUser");
+    return this.requestJson("POST", `${this.projectPath(projectId)}/invitations`, {
+      json: body,
+      headers: this.projectSelection(options),
+      omitProjectHeader: options.projectId === undefined,
+      bearerToken: requiredSessionToken(options.sessionToken),
+      retryUncertainWrite: false,
+    });
+  }
+
+  /** Pro only: revoke a pending project invitation. */
+  public async proRevokeInvitation(
+    projectId: string,
+    invitationId: string,
+    options: ProInvitationOptions,
+  ): Promise<void> {
+    await this.requireTier("pro", "proRevokeInvitation");
+    return this.requestJson("DELETE", `${this.projectPath(projectId)}/invitations/${encodePathSegment(invitationId)}`, {
+      headers: this.projectSelection(options),
+      omitProjectHeader: options.projectId === undefined,
+      bearerToken: requiredSessionToken(options.sessionToken),
+      retryUncertainWrite: false,
+    });
+  }
+
+  /** Pro only: join the project selected by the single-use token and the verified email on the session. */
+  public async proAcceptInvitation(
+    body: ProAcceptInvitationRequest,
+    options: ProInvitationOptions,
+  ): Promise<ProMemberResponse> {
+    await this.requireTier("pro", "proAcceptInvitation");
+    return this.requestJson("POST", "/v1/invitations/accept", {
+      json: body,
+      headers: this.projectSelection(options),
+      bearerToken: requiredSessionToken(options.sessionToken),
+      retryUncertainWrite: false,
+      omitProjectHeader: options.projectId === undefined,
+    });
+  }
+
   /** Enterprise backend `GET /v1/projects/{id}/invitations`. */
   public async listInvitations(
     projectId: string,
@@ -1332,16 +1410,73 @@ export class XbergClient {
     });
   }
 
-  /** Register a document using Pro's default extraction plan. */
+  /** Register a document. Pass the original signed session when submitting a reserved attempt. */
   public async registerExtractionDocument(
     body: RegisteredDocumentRequest,
-    scope: JobScopeParams = {},
+    scope: RegisteredExtractionOptions = {},
   ): Promise<DocumentSubmission> {
-    await this.requireTier("pro", "registerExtractionDocument");
-    return this.requestJson("POST", "/v1/extract/registered", {
+    const { projectId, registrationAttemptId, sessionToken } = scope;
+    if (registrationAttemptId === undefined && sessionToken === undefined) {
+      await this.requireTier("pro", "registerExtractionDocument");
+      return this.requestJson("POST", REGISTERED_EXTRACTION_PATH, {
+        json: body,
+        registrationAttemptId: null,
+        ...(projectId === undefined ? {} : { headers: { [this.projectHeaderName()]: projectId } }),
+      });
+    }
+    if (!registrationAttemptId?.trim() || !sessionToken?.trim()) {
+      throw new ValidationError("registrationAttemptId and sessionToken are required for an attempt", {
+        status: 0,
+        body: null,
+      });
+    }
+    this.checkTier(this.target ?? this.probedTier, "pro", "registerExtractionDocument");
+    return this.requestJson("POST", REGISTERED_EXTRACTION_PATH, {
       json: body,
-      ...(scope.projectId === undefined ? {} : { headers: { [this.projectHeaderName()]: scope.projectId } }),
+      headers: this.explicitProjectHeaders(projectId),
+      registrationAttemptId: requiredAttemptId(registrationAttemptId),
+      bearerToken: requiredSessionToken(sessionToken),
+      omitProjectHeader: projectId === undefined,
+      retryOnlyRateLimit: true,
     });
+  }
+
+  /** Reserve a Pro upload attempt with a signed human session. */
+  public async reserveRegisteredExtractionAttempt(
+    sessionToken: string,
+    projectId?: string,
+  ): Promise<RegistrationAttemptResponse> {
+    this.checkTier(this.target ?? this.probedTier, "pro", "reserveRegisteredExtractionAttempt");
+    const receipt = await this.requestJson<RegistrationAttemptResponse>(
+      "POST",
+      `${REGISTERED_EXTRACTION_PATH}/attempts`,
+      {
+        headers: this.explicitProjectHeaders(projectId),
+        registrationAttemptId: null,
+        bearerToken: requiredSessionToken(sessionToken),
+        omitProjectHeader: projectId === undefined,
+        retryOnlyRateLimit: true,
+      },
+    );
+    return checkedRegistrationReceipt(receipt);
+  }
+
+  /** Read a Pro upload receipt. A pending receipt or a 404 leaves the upload outcome unconfirmed. */
+  public async getRegisteredExtractionAttempt(
+    attemptId: string,
+    sessionToken: string,
+    projectId?: string,
+  ): Promise<RegistrationAttemptResponse> {
+    this.checkTier(this.target ?? this.probedTier, "pro", "getRegisteredExtractionAttempt");
+    const expectedId = requiredAttemptId(attemptId);
+    const path = `${REGISTERED_EXTRACTION_PATH}/attempts/${expectedId}`;
+    const receipt = await this.requestJson<RegistrationAttemptResponse>("GET", path, {
+      headers: this.explicitProjectHeaders(projectId),
+      registrationAttemptId: null,
+      bearerToken: requiredSessionToken(sessionToken),
+      omitProjectHeader: projectId === undefined,
+    });
+    return checkedRegistrationReceipt(receipt, expectedId);
   }
 
   /**
@@ -1429,22 +1564,32 @@ export class XbergClient {
 
   // -- Shared preset catalogue -------------------------------------------
 
-  /** Enterprise only: list models available for preset suggestions. */
-  public async listPresetSuggestionModels(): Promise<SuggestionModelsResponse> {
-    await this.requireTier("enterprise", "listPresetSuggestionModels");
-    return this.requestJson("GET", "/v1/preset-suggestions");
+  /** List models available for preset suggestions. */
+  public async listPresetSuggestionModels(options: ProjectSessionOptions = {}): Promise<SuggestionModelsResponse> {
+    return this.requestJson("GET", "/v1/preset-suggestions", {
+      ...this.projectSession(options),
+    });
   }
 
-  /** Enterprise only: read a saved preset's revision and fingerprint for a suggestion. */
-  public async getSavedPresetSuggestionBaseline(presetId: string): Promise<SavedSuggestionBaselineResponse> {
-    await this.requireTier("enterprise", "getSavedPresetSuggestionBaseline");
-    return this.requestJson("GET", `/v1/preset-suggestions/saved-presets/${encodePathSegment(presetId)}`);
+  /** Read a saved preset's revision and fingerprint for a suggestion. */
+  public async getSavedPresetSuggestionBaseline(
+    presetId: string,
+    options: ProjectSessionOptions = {},
+  ): Promise<SavedSuggestionBaselineResponse> {
+    return this.requestJson("GET", `/v1/preset-suggestions/saved-presets/${encodePathSegment(presetId)}`, {
+      ...this.projectSession(options),
+    });
   }
 
-  /** Enterprise only: generate a validated preset draft from completed job samples. */
-  public async suggestPreset(body: PresetSuggestionRequest): Promise<PresetSuggestionDraftResponse> {
-    await this.requireTier("enterprise", "suggestPreset");
-    return this.requestJson("POST", "/v1/preset-suggestions", { json: body });
+  /** Generate a validated preset draft from completed job samples. */
+  public async suggestPreset(
+    body: PresetSuggestionRequest,
+    options: ProjectSessionOptions = {},
+  ): Promise<PresetSuggestionDraftResponse> {
+    return this.requestJson("POST", "/v1/preset-suggestions", {
+      json: body,
+      ...this.projectSession(options),
+    });
   }
 
   /** List the read-only curated presets (`GET /v1/presets`). */
@@ -1736,22 +1881,33 @@ export class XbergClient {
     });
   }
 
-  /** Check redaction capability with an explicit signed Enterprise session. */
-  public async getTextRedactionCapabilities(
+  /** List Pro classification providers for an authorized project using a signed human session. */
+  public async getClassificationCapabilities(
     sessionToken: string,
     projectId?: string,
-  ): Promise<TextRedactionCapabilities> {
-    this.checkTier(this.target ?? this.probedTier, "enterprise", "getTextRedactionCapabilities");
-    return this.requestJson("GET", TEXT_REDACTION_PATH, {
-      headers: this.textRedactionHeaders(projectId),
+  ): Promise<ClassificationCapabilities> {
+    this.checkTier(this.target ?? this.probedTier, "pro", "getClassificationCapabilities");
+    return this.requestJson("GET", CLASSIFICATION_CAPABILITIES_PATH, {
+      headers: this.explicitProjectHeaders(projectId),
+      omitProjectHeader: projectId === undefined,
       bearerToken: requiredSessionToken(sessionToken),
     });
   }
 
-  /** Redact text synchronously using a write API key or a signed Enterprise session. */
+  /** Check text redaction capability with an explicit signed human session. */
+  public async getTextRedactionCapabilities(
+    sessionToken: string,
+    projectId?: string,
+  ): Promise<TextRedactionCapabilities> {
+    return this.requestJson("GET", TEXT_REDACTION_PATH, {
+      headers: this.explicitProjectHeaders(projectId),
+      bearerToken: requiredSessionToken(sessionToken),
+    });
+  }
+
+  /** Redact text synchronously using a write API key or a signed human session. */
   public async redactText(body: RedactTextRequest, options: TextRedactionOptions = {}): Promise<RedactTextResponse> {
-    this.checkTier(this.target ?? this.probedTier, "enterprise", "redactText");
-    const headers = this.textRedactionHeaders(options.projectId);
+    const headers = this.explicitProjectHeaders(options.projectId);
     const token = options.sessionToken;
     if (token !== undefined) {
       const modeHeader = "X-Xberg-Redaction-Mode";
@@ -1767,7 +1923,7 @@ export class XbergClient {
     });
   }
 
-  private textRedactionHeaders(projectId?: string): Record<string, string> {
+  private explicitProjectHeaders(projectId?: string): Record<string, string> {
     if (projectId === undefined) return {};
     if (projectId.trim().length === 0) {
       throw new ValidationError("projectId must not be blank", { status: 0, body: null });
@@ -1838,7 +1994,18 @@ export class XbergClient {
    */
   public async proHealthz(): Promise<ProHealthResponse> {
     await this.requireTier("pro", "proHealthz");
-    return this.requestJson<ProHealthResponse>("GET", "/healthz");
+    const health = await this.requestJson<ProHealthResponse>("GET", "/healthz");
+    return {
+      ...health,
+      dashboard_classification_configured: health.dashboard_classification_configured ?? false,
+      room_membership_lifecycle_available: health.room_membership_lifecycle_available ?? false,
+      room_public_metadata_available: health.room_public_metadata_available ?? false,
+      self_hosted_structured_extraction_providers: health.self_hosted_structured_extraction_providers ?? [],
+      structured_extraction: health.structured_extraction ?? {
+        model_configured: false,
+        preset_pipeline_configured: false,
+      },
+    };
   }
 
   /** Pro only: fetch the instance's accepted auth methods (`GET /auth/config`). */
@@ -2351,73 +2518,81 @@ export class XbergClient {
   }
 
   /** list the users holding a grant on a room (`GET /v1/rooms/{id}/members`). */
-  public async listRoomMembers(roomId: string, params: PaginationParams = {}): Promise<ListRoomMembersResponse> {
+  public async listRoomMembers(
+    roomId: string,
+    params: PaginationParams & ProjectSessionOptions = {},
+  ): Promise<ListRoomMembersResponse> {
     return await this.requestJson<ListRoomMembersResponse>("GET", `${this.roomPath(roomId)}/members`, {
+      ...this.projectSession(params),
       params: { limit: params.limit, offset: params.offset },
     });
   }
 
-  /** Enterprise only: list project members who can receive a room grant. */
+  /** List project members who can receive a room grant. */
   public async listRoomEligibleMembers(
     roomId: string,
-    params: PaginationParams = {},
+    params: PaginationParams & ProjectSessionOptions = {},
   ): Promise<ListRoomEligibleMembersResponse> {
-    await this.requireTier("enterprise", "listRoomEligibleMembers");
     return this.requestJson("GET", `${this.roomPath(roomId)}/eligible-members`, {
+      ...this.projectSession(params),
       params: { limit: params.limit, offset: params.offset },
     });
   }
 
-  /**
-   * Enterprise only: give a project member a grant on a room
-   * (`POST /v1/rooms/{id}/members`). Anyone outside the project joins by
-   * {@link createRoomInvitation} instead.
-   */
-  public async addRoomMember(roomId: string, body: AddRoomMemberRequest): Promise<RoomMemberResponse> {
-    await this.requireTier("enterprise", "addRoomMember");
-    return this.requestJson<RoomMemberResponse>("POST", `${this.roomPath(roomId)}/members`, { json: body });
+  /** Give a project member a grant on a room. */
+  public async addRoomMember(
+    roomId: string,
+    body: AddRoomMemberRequest,
+    options: ProjectSessionOptions = {},
+  ): Promise<RoomMemberResponse> {
+    return this.requestJson("POST", `${this.roomPath(roomId)}/members`, {
+      ...this.projectSession(options),
+      retryUncertainWrite: false,
+      json: body,
+    });
   }
 
-  /**
-   * Enterprise only: remove a member's grant on a room
-   * (`DELETE /v1/rooms/{id}/members/{user_id}`). The owner answers 409; transfer
-   * ownership first.
-   */
-  public async removeRoomMember(roomId: string, userId: string): Promise<void> {
-    await this.requireTier("enterprise", "removeRoomMember");
-    await this.requestJson("DELETE", this.roomMemberPath(roomId, userId));
+  /** Remove a member's grant. Transfer ownership before removing the owner. */
+  public async removeRoomMember(roomId: string, userId: string, options: ProjectSessionOptions = {}): Promise<void> {
+    await this.requestJson("DELETE", this.roomMemberPath(roomId, userId), {
+      ...this.projectSession(options),
+      retryUncertainWrite: false,
+    });
   }
 
-  /**
-   * Enterprise only: change a room member's role to an editor or a viewer
-   * (`PATCH /v1/rooms/{id}/members/{user_id}`).
-   */
+  /** Change a room member's grant to editor or viewer. */
   public async changeRoomMemberRole(
     roomId: string,
     userId: string,
     body: RoomChangeRoleRequest,
+    options: ProjectSessionOptions = {},
   ): Promise<RoomMemberResponse> {
-    await this.requireTier("enterprise", "changeRoomMemberRole");
-    return this.requestJson<RoomMemberResponse>("PATCH", this.roomMemberPath(roomId, userId), { json: body });
+    return this.requestJson("PATCH", this.roomMemberPath(roomId, userId), {
+      ...this.projectSession(options),
+      retryUncertainWrite: false,
+      json: body,
+    });
   }
 
-  /**
-   * Enterprise only: remove the caller's own grant on a room
-   * (`POST /v1/rooms/{id}/leave`). The owner answers 409.
-   */
-  public async leaveRoom(roomId: string): Promise<void> {
-    await this.requireTier("enterprise", "leaveRoom");
-    await this.requestJson("POST", `${this.roomPath(roomId)}/leave`);
+  /** Remove the caller's own grant on a room. The owner must first transfer ownership. */
+  public async leaveRoom(roomId: string, options: ProjectSessionOptions = {}): Promise<void> {
+    await this.requestJson("POST", `${this.roomPath(roomId)}/leave`, {
+      ...this.projectSession(options),
+      retryUncertainWrite: false,
+    });
   }
 
-  /**
-   * Enterprise only: make another room member the owner
-   * (`POST /v1/rooms/{id}/ownership`). The new owner must be a project member
-   * who already holds a grant on the room.
-   */
-  public async transferRoomOwnership(roomId: string, body: RoomTransferOwnershipRequest): Promise<void> {
-    await this.requireTier("enterprise", "transferRoomOwnership");
-    await this.requestJson("POST", `${this.roomPath(roomId)}/ownership`, { json: body });
+  /** Make a project member who already holds a room grant the owner. */
+  public async transferRoomOwnership(
+    roomId: string,
+    body: RoomTransferOwnershipRequest,
+    options: ProjectSessionOptions = {},
+  ): Promise<void> {
+    await this.requestJson("POST", `${this.roomPath(roomId)}/ownership`, {
+      ...this.projectSession(options),
+      retryUncertainWrite: false,
+      json: body,
+    });
   }
 
   /** Enterprise only: list a data room's share links. */
@@ -2570,6 +2745,70 @@ export class XbergClient {
     });
   }
 
+  /** Pro only: read reviewed public metadata settings and the current approval expiry. */
+  public async getProRoomPublication(
+    roomId: string,
+    options: ProjectSessionOptions = {},
+  ): Promise<ProRoomPublicationResponse> {
+    await this.requireTier("pro", "getProRoomPublication");
+    return this.requestJson("GET", `${this.roomPath(roomId)}/publication`, {
+      ...this.projectSession(options),
+      isolateTransport: true,
+    });
+  }
+
+  /** Pro only: stage a reviewed metadata revision for approval, or withdraw publication. */
+  public async setProRoomPublication(
+    roomId: string,
+    body: ProSetRoomPublicationRequest,
+    version: number,
+    options: ProjectSessionOptions = {},
+  ): Promise<ProRoomPublicationResponse> {
+    await this.requireTier("pro", "setProRoomPublication");
+    return this.requestJson("PUT", `${this.roomPath(roomId)}/publication`, {
+      ...sessionBearer(options),
+      isolateTransport: true,
+      retryUncertainWrite: false,
+      headers: { ...this.projectSelection(options), ...ifMatch(version) },
+      json: body,
+    });
+  }
+
+  /** Pro only: approve exactly the staged generation and revision for 24 hours. */
+  public async approveProRoomPublication(
+    roomId: string,
+    body: ProApproveRoomPublicationRequest,
+    version: number,
+    options: ProjectSessionOptions = {},
+  ): Promise<ProRoomPublicationResponse> {
+    await this.requireTier("pro", "approveProRoomPublication");
+    return this.requestJson("POST", `${this.roomPath(roomId)}/publication/approval`, {
+      ...sessionBearer(options),
+      isolateTransport: true,
+      retryUncertainWrite: false,
+      headers: { ...this.projectSelection(options), ...ifMatch(version) },
+      json: body,
+    });
+  }
+
+  /** Pro only: read anonymous metadata and its approved publication identity. */
+  public async getProPublicRoom(slug: string): Promise<ProPublicRoomMetadata<PublicRoomResponse>> {
+    this.checkTier(this.target ?? this.probedTier, "pro", "getProPublicRoom");
+    return this.proPublicMetadata(this.publicRoomPath(slug));
+  }
+
+  /** Pro only: list anonymous item metadata and its approved publication identity. */
+  public async listProPublicRoomItems(
+    slug: string,
+    params: PaginationParams = {},
+  ): Promise<ProPublicRoomMetadata<PublicRoomItemsResponse>> {
+    this.checkTier(this.target ?? this.probedTier, "pro", "listProPublicRoomItems");
+    return this.proPublicMetadata(`${this.publicRoomPath(slug)}/items`, {
+      limit: params.limit,
+      offset: params.offset,
+    });
+  }
+
   /**
    * Enterprise only: read a published room by its slug (`GET /public/rooms/{slug}`).
    *
@@ -2706,6 +2945,31 @@ export class XbergClient {
 
   private projectHeaderName(): string {
     return Object.keys(this.headers).find((name) => name.toLowerCase() === "x-project-id") ?? "X-Project-ID";
+  }
+
+  private projectSelection(options: ProjectSelection): Record<string, string> {
+    return options.projectId === undefined ? {} : { [this.projectHeaderName()]: options.projectId };
+  }
+
+  private projectSession(options: ProjectSessionOptions): Pick<RequestParts, "headers" | "bearerToken"> {
+    return { headers: this.projectSelection(options), ...sessionBearer(options) };
+  }
+
+  private async proPublicMetadata<T>(path: string, params: QueryParams = {}): Promise<ProPublicRoomMetadata<T>> {
+    const { body, headers, status } = await this.requestJsonWithStatus<T>("GET", path, {
+      anonymous: true,
+      isolateTransport: true,
+      omitProjectHeader: true,
+      params,
+    });
+    const publicationId = headers.get("x-xberg-room-publication");
+    if (publicationId === null || !/^[0-9a-f]{64}$/.test(publicationId)) {
+      throw new ValidationError("invalid or missing X-Xberg-Room-Publication response header", {
+        status,
+        body,
+      });
+    }
+    return { metadata: body, publicationId };
   }
 
   /** Build `/v1/projects/{projectId}` with the id percent-encoded. */
@@ -2846,13 +3110,21 @@ export class XbergClient {
    */
   private dataPlaneHeaders(init: RequestParts): Record<string, string> {
     const merged = { ...this.headers, ...init.headers };
-    if (!init.anonymous && !init.isolateTransport && !init.omitProjectHeader && init.bearerToken === undefined) {
+    if (
+      !init.anonymous &&
+      !init.isolateTransport &&
+      !init.omitProjectHeader &&
+      init.bearerToken === undefined &&
+      init.registrationAttemptId === undefined
+    ) {
       return merged;
     }
     const headers = new Headers(merged);
-    if (init.isolateTransport) {
-      headers.delete("Cookie");
-      if (init.json !== undefined) headers.delete("Content-Type");
+    if (init.isolateTransport) headers.delete("Cookie");
+    if (init.json !== undefined) headers.delete("Content-Type");
+    if (init.registrationAttemptId === null) headers.delete(REGISTRATION_ATTEMPT_HEADER);
+    if (typeof init.registrationAttemptId === "string") {
+      headers.set(REGISTRATION_ATTEMPT_HEADER, init.registrationAttemptId);
     }
     if (init.anonymous || init.bearerToken !== undefined) {
       for (const name of CREDENTIAL_HEADERS) headers.delete(name);
@@ -3039,7 +3311,12 @@ export class XbergClient {
         response = await beforeJobDeadline(observed, wait);
       } catch (cause) {
         remainingJobWait(init.wait);
-        if (attempt < this.retries && init.retryUncertainWrite !== false && !isUncertainSubmission(method, path)) {
+        if (
+          attempt < this.retries &&
+          init.retryUncertainWrite !== false &&
+          !init.retryOnlyRateLimit &&
+          !isUncertainSubmission(method, path)
+        ) {
           attempt += 1;
           await this.sleepBeforeRetry(interval, init.wait);
           interval = nextBackoffInterval(interval, this.retryBackoff);
@@ -3071,7 +3348,11 @@ export class XbergClient {
         continue;
       }
 
-      if (attempt < this.retries && this.shouldRetryStatus(retryMethod, response.status, uncertainWrite)) {
+      if (
+        attempt < this.retries &&
+        (!init.retryOnlyRateLimit || response.status === 429) &&
+        this.shouldRetryStatus(retryMethod, response.status, uncertainWrite)
+      ) {
         attempt += 1;
         if (response.body !== null) await beforeJobDeadline(response.body.cancel(), init.wait);
         await this.sleepBeforeRetry(interval, init.wait, response);
@@ -3097,6 +3378,10 @@ interface RequestParts {
   isolateTransport?: boolean;
   /** A gateway or transport failure can leave this write's outcome uncertain. */
   retryUncertainWrite?: false;
+  /** Explicit attempt header, or null to strip a configured header from this request. */
+  registrationAttemptId?: string | null;
+  /** Retry only a response that explicitly rejected the request for rate limiting. */
+  retryOnlyRateLimit?: boolean;
   backendPublic?: boolean;
   sandboxToken?: string;
   acceptRedirect?: boolean;
@@ -3301,6 +3586,38 @@ function sessionBearer(options: RoomInvitationOptions): Pick<RequestParts, "bear
     return {};
   }
   return { bearerToken: requiredSessionToken(options.sessionToken) };
+}
+
+function isNonNilUuid(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value) &&
+    value !== "00000000-0000-0000-0000-000000000000"
+  );
+}
+
+function requiredAttemptId(value: string): string {
+  if (!isNonNilUuid(value)) {
+    throw new ValidationError("registration attempt ID must be a non-nil UUID", { status: 0, body: null });
+  }
+  return value.toLowerCase();
+}
+
+function checkedRegistrationReceipt(
+  receipt: RegistrationAttemptResponse,
+  expectedId?: string,
+): RegistrationAttemptResponse {
+  if (
+    !isNonNilUuid(receipt?.attempt_id) ||
+    !isNonNilUuid(receipt.job_id) ||
+    typeof receipt.expires_at !== "string" ||
+    !Number.isFinite(Date.parse(receipt.expires_at)) ||
+    !["pending", "accepted", "accepted_unavailable"].includes(receipt.status) ||
+    (expectedId !== undefined && receipt.attempt_id.toLowerCase() !== expectedId)
+  ) {
+    throw new ValidationError("invalid or mismatched registration receipt", { status: 200, body: receipt });
+  }
+  return receipt;
 }
 
 function requiredSessionToken(token: string): string {

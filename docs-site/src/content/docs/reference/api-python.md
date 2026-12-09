@@ -18,6 +18,8 @@ Submit documents and wait for results.
 | `extract_batch` | Submit multiple documents in a SINGLE multipart request carrying every file. |
 | `extract_keyed` | Submit one retryable inline batch via Pro's ``POST /v1/extract/keyed`` (multipart). |
 | `register_extraction_document` | Register a document using Pro's default extraction plan. |
+| `reserve_registered_extraction_attempt` | Reserve a Pro document registration attempt with a signed project session. |
+| `get_registered_extraction_attempt` | Read a Pro receipt with its original signed session and project. |
 | `extract_and_wait` | Submit a document and block until extraction completes (raises on failure/timeout). |
 
 ## Jobs
@@ -68,13 +70,13 @@ Project-scoped presets you create and update.
 
 ## Preset suggestions
 
-Enterprise model discovery, saved preset baselines, and draft suggestions.
+Model discovery, saved preset baselines, and draft suggestions on enabled deployments.
 
 | Method | Description |
 | --- | --- |
-| `list_preset_suggestion_models` | Enterprise only: list models available for preset suggestions. |
-| `get_saved_preset_suggestion_baseline` | Enterprise only: read a saved preset's revision and fingerprint for a suggestion. |
-| `suggest_preset` | Enterprise only: generate a validated preset draft from completed job samples. |
+| `list_preset_suggestion_models` | List models available for preset suggestions. |
+| `get_saved_preset_suggestion_baseline` | Read a saved preset's revision and fingerprint for a suggestion. |
+| `suggest_preset` | Generate a validated preset draft from completed job samples. |
 
 ## RAG
 
@@ -136,7 +138,7 @@ Project documents on both tiers and document history on Enterprise.
 
 ## Data rooms
 
-Room management on both tiers. Grants, invitations, publication and anonymous access require Enterprise.
+Room management and grants on both tiers, with edition-specific publication and sharing.
 
 | Method | Description |
 | --- | --- |
@@ -153,13 +155,13 @@ Room management on both tiers. Grants, invitations, publication and anonymous ac
 | `get_room_item_content` | Enterprise only: read a room item's extraction result (``GET /v1/rooms/{id}/items/{document_id}/content``). |
 | `download_room_item` | Enterprise only: download a room item's original file (``GET /v1/rooms/{id}/items/{document_id}/download``, bytes). |
 | `get_room_item_page` | Enterprise only: fetch one page of a room item as PNG (``GET /v1/rooms/{id}/items/{document_id}/pages/{n}``, bytes). |
-| `list_room_members` | List the users holding a grant on a data room (``GET /v1/rooms/{id}/members``, paginated). |
-| `list_room_eligible_members` | Enterprise only: list project members who can receive a room grant. |
-| `add_room_member` | Enterprise only: grant a project member a role on a data room (``POST /v1/rooms/{id}/members``, 201). |
-| `change_room_member_role` | Enterprise only: change a room member's role (``PATCH /v1/rooms/{id}/members/{user_id}``). |
-| `remove_room_member` | Enterprise only: remove a member's grant on a data room (``DELETE /v1/rooms/{id}/members/{user_id}``). |
-| `transfer_room_ownership` | Enterprise only: make another room member the owner (``POST /v1/rooms/{id}/ownership``, 204). |
-| `leave_room` | Enterprise only: drop the caller's own grant on a data room (``POST /v1/rooms/{id}/leave``, 204). |
+| `list_room_members` | List the users holding a room grant. Supply a project selector for Pro. |
+| `list_room_eligible_members` | List project members who can receive a room grant. |
+| `add_room_member` | Grant a project member a role on a data room (``POST /v1/rooms/{id}/members``, 201). |
+| `change_room_member_role` | Change a room member's role (``PATCH /v1/rooms/{id}/members/{user_id}``). |
+| `remove_room_member` | Remove a member's grant on a data room (``DELETE /v1/rooms/{id}/members/{user_id}``). |
+| `transfer_room_ownership` | Make another room member the owner (``POST /v1/rooms/{id}/ownership``, 204). |
+| `leave_room` | Drop the caller's own grant on a data room (``POST /v1/rooms/{id}/leave``, 204). |
 | `list_room_links` | Enterprise only: list a data room's share links. |
 | `create_room_link` | Enterprise only: create a share link for a data room. |
 | `revoke_room_link` | Enterprise only: revoke a data room share link and its grants. |
@@ -171,6 +173,11 @@ Room management on both tiers. Grants, invitations, publication and anonymous ac
 | `accept_room_invitation` | Enterprise only: accept a room invitation for the signed-in user (``POST /v1/room-invitations/accept``). |
 | `get_room_publication` | Enterprise only: read a data room's publication settings (``GET /v1/rooms/{id}/publication``). |
 | `set_room_publication` | Enterprise only: publish or unpublish a data room (``PUT /v1/rooms/{id}/publication``). |
+| `get_pro_room_publication` | Pro: read settings and approval expiry for a metadata publication. |
+| `set_pro_room_publication` | Pro: stage reviewed metadata for separate approval, or withdraw it. Downloads and live mode are unavailable. |
+| `approve_pro_room_publication` | Pro: explicitly approve the reviewed generation and revision for 24 hours using the exact room version. |
+| `get_pro_public_room` | Pro: read an approved room's public metadata without sending credentials. |
+| `list_pro_public_room_items` | Pro: read a public page without credentials. Compare publication IDs to detect changes across pages. |
 | `get_public_room` | Enterprise only: read a published data room by slug, sending no credential (``GET /public/rooms/{slug}``). |
 | `list_public_room_items` | Enterprise only: list a published room's items, sending no credential (``GET /public/rooms/{slug}/items``). |
 | `get_public_room_item_content` | Enterprise only: read a published room item's extraction result, sending no credential (``GET /public/rooms/{slug}/items/{item_ref}/content``). |
@@ -188,14 +195,15 @@ Read, replace or clear the extraction defaults used by Enterprise projects.
 
 ## Enrich
 
-Asynchronous enrichment on both tiers and standalone text redaction on supported Enterprise deployments.
+Asynchronous enrichment and standalone text redaction on supported deployments.
 
 | Method | Description |
 | --- | --- |
 | `submit_enrich` | Submit text for enrichment (``POST /v1/enrich``, 202 Accepted). |
 | `get_enrich_status` | Poll an enrichment job (``GET /v1/enrich/{job_id}``). |
-| `get_text_redaction_capabilities` | Check standalone text redaction with a signed Enterprise session. |
-| `redact_text` | Redact text in Enterprise with the configured API key or an explicit signed session. |
+| `get_classification_capabilities` | List Pro classification providers for the project selected by a signed session. |
+| `get_text_redaction_capabilities` | Check standalone text redaction with a signed Pro or Enterprise session. |
+| `redact_text` | Redact text on Pro or Enterprise with the configured API key or a signed session. |
 
 ## Uploads and usage
 
@@ -210,7 +218,7 @@ Upload staging and metering on both tiers.
 
 ## Control plane
 
-Pro-only projects, keys and integrations.
+Pro projects, keys, integrations, and project invitations.
 
 | Method | Description |
 | --- | --- |
@@ -219,6 +227,9 @@ Pro-only projects, keys and integrations.
 | `pro_get_project` | Pro only: read a live project visible to the caller. |
 | `pro_update_project` | Pro only: rename a project. |
 | `pro_delete_project` | Pro only: soft-delete a project and revoke its API keys. |
+| `pro_invite_user` | Pro Standard: invite a verified email with a signed human session. Deliver the returned token privately. |
+| `pro_revoke_invitation` | Pro Standard: revoke a pending project invitation with a signed human session. |
+| `pro_accept_invitation` | Pro Standard: accept an invitation with the recipient's verified human session. |
 | `list_api_keys` | Pro only: list a project's API keys (``GET /v1/projects/{project_id}/api-keys``). |
 | `create_api_key` | Pro only: mint a project API key (``POST /v1/projects/{project_id}/api-keys``). |
 | `revoke_api_key` | Pro only: revoke an API key (``DELETE /v1/projects/{project_id}/api-keys/{key_id}``). |

@@ -20,10 +20,17 @@ others, and each job reports its own status.
 
 [Job wait helpers](/guides/jobs/) coordinate polling for a set of job IDs.
 
-## Redacting plain text on Enterprise
+## Classification providers on Pro
 
-Enterprise 0.8.10 provides standalone text redaction on admitted Standard deployments using the
-legacy data plane. Replicated protected profiles refuse it. Use `get_text_redaction_capabilities` /
+`get_classification_capabilities` / `getClassificationCapabilities` /
+`GetClassificationCapabilities` report the local providers available to an admitted Pro project.
+Supply a signed human session. Pass a project selector when the request should use an authorized
+project other than the session's default.
+
+## Redacting plain text
+
+Standalone text redaction requires a licensed Standard Pro singleton with authentication enabled
+or an admitted Enterprise Standard deployment using the legacy data plane. Use `get_text_redaction_capabilities` /
 `getTextRedactionCapabilities` / `GetTextRedactionCapabilities` with a signed human session to check
 availability for the selected project.
 
@@ -31,6 +38,22 @@ availability for the selected project.
 literal terms. Use a full-write key or supply a signed human session explicitly. The SDK sets the
 signed session mode when you pass that session. The response includes redacted text and replacement
 counts. Review the text before sharing it.
+
+## Confirming a registered Pro upload
+
+Reserve a receipt with `reserve_registered_extraction_attempt` /
+`reserveRegisteredExtractionAttempt` / `ReserveRegisteredExtractionAttempt` before uploading.
+Supply a signed human session and the authorized project. The receipt contains an attempt ID,
+the eventual job ID, and the reservation expiry.
+
+Pass the attempt ID and the same session when registering the document. Use
+`registration_attempt_id` and `session_token` in Python, `registrationAttemptId` and `sessionToken`
+in TypeScript, or `RegisterExtractionDocumentWithAttempt` in Go.
+
+If the upload response is lost, query `get_registered_extraction_attempt` /
+`getRegisteredExtractionAttempt` / `GetRegisteredExtractionAttempt` with that attempt ID and
+session. An accepted receipt confirms registration. A pending receipt or a 404 leaves the outcome
+unconfirmed. Keep the receipt and check again before uploading another copy.
 
 ## Reading results
 

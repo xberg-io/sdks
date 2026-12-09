@@ -45,6 +45,7 @@ export type PresetSuggestionRequest = components["schemas"]["PresetSuggestionReq
 export type RankedAvailability = components["schemas"]["RankedAvailability"];
 export type RankedRequest = components["schemas"]["RankedRequest"];
 export type RegisteredDocumentRequest = proComponents["schemas"]["RegisteredDocumentRequest"];
+export type RegistrationAttemptResponse = proComponents["schemas"]["RegistrationAttemptResponse"];
 export type RetrieveResponse = components["schemas"]["RetrieveResponse"];
 export type SavedSuggestionBaselineResponse = components["schemas"]["SavedSuggestionBaselineResponse"];
 export type SuggestionModelsResponse = components["schemas"]["SuggestionModelsResponse"];
@@ -87,6 +88,7 @@ export type EnrichTextRequest = components["schemas"]["EnrichTextRequest"];
 export type RedactTextRequest = components["schemas"]["RedactTextRequest"];
 export type RedactTextResponse = components["schemas"]["RedactTextResponse"];
 export type TextRedactionCapabilities = components["schemas"]["TextRedactionCapabilities"];
+export type ClassificationCapabilities = proComponents["schemas"]["ClassificationCapabilities"];
 export type EnrichRequestOptions = components["schemas"]["EnrichRequestOptions"];
 export type EnrichJobSubmitted = components["schemas"]["EnrichJobSubmitted"];
 export type EnrichJobStatus = components["schemas"]["EnrichJobStatus"];
@@ -342,3 +344,17 @@ export type ListRoomLinksResponse = components["schemas"]["ListRoomLinksResponse
 export type RoomLinkResponse = components["schemas"]["RoomLinkResponse"];
 export type ProjectExtractionConfigResponse = components["schemas"]["ProjectExtractionConfigResponse"];
 export type ProUpdateProjectRequest = proComponents["schemas"]["UpdateProjectRequest"];
+
+export type ProAcceptInvitationRequest = proComponents["schemas"]["AcceptInvitationRequest"];
+export type ProCreateInvitationRequest = proComponents["schemas"]["CreateInvitationRequest"];
+export type ProCreateInvitationResponse = proComponents["schemas"]["CreateInvitationResponse"];
+export type ProMemberResponse = proComponents["schemas"]["MemberResponse"];
+export type ProRoomPublicationResponse = proComponents["schemas"]["ProPublicationResponse"];
+export type ProSetRoomPublicationRequest = proComponents["schemas"]["SetPublicationRequest"];
+export type ProApproveRoomPublicationRequest = proComponents["schemas"]["ApprovePublicationRequest"];
+
+/** Public metadata and the opaque identity of its approved revision. */
+export interface ProPublicRoomMetadata<T> {
+  publicationId: string;
+  metadata: T;
+}
