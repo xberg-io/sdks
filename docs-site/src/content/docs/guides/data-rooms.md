@@ -173,12 +173,12 @@ if public_items.items:
 
 ### Retries
 
-With `retries` set, room reads and `DELETE` writes are retried on 502, 503 and 504. The `POST` and
-`PATCH` writes (create, restore, add, invite, accept, transfer, leave, rename, role change) and the
-writes that send `if_match` (`update_room`, `reorder_room_items`, `set_room_publication`) are not,
-unless the client was built with `retry_non_idempotent=True`: a versioned write whose first attempt
-applied moved the version, so its replay raises `PreconditionFailedError`. A retried `DELETE` whose
-first attempt applied raises `NotFoundError`; after a retried delete, read that 404 as already gone.
+With `retries` set, room reads and deletes such as room deletion and pending invitation revocation
+retry on 502, 503 and 504. Revoking a member's grant with `remove_room_member` requires
+`retry_non_idempotent=True` to retry those responses. The same opt-in applies to `POST`, `PATCH`
+and writes that send `if_match` (`update_room`, `reorder_room_items`, `set_room_publication`).
+A versioned write whose first attempt applied moved the version, so its replay raises
+`PreconditionFailedError`. A retried `DELETE` whose first attempt applied raises `NotFoundError`.
 429 is retried for every method.
 
 ## TypeScript
@@ -245,14 +245,12 @@ The public methods (`getPublicRoom`, `listPublicRoomItems`, `getPublicRoomItemCo
 `downloadPublicRoomItem`) remove `Authorization`, `Proxy-Authorization`, `Cookie` and `X-Api-Key` from the
 request and set `credentials: "omit"`, even on a client built with an API key.
 
-Retries follow the client's method-aware policy. With `retries` set, a 502, 503 or 504 retries the `GET`
-and `DELETE` room methods. It does not retry `createRoom`, `addRoomItem`, `addRoomMember`,
-`createRoomInvitation`, `leaveRoom`, `transferRoomOwnership`, `restoreRoom`, the invitation methods,
-`changeRoomMemberRole`, or the methods that send `If-Match` (`updateRoom`, `reorderRoomItems`,
-`setRoomPublication`) unless `retryNonIdempotent` is set: a versioned write whose first attempt applied
-moved the version, so its replay throws `PreconditionFailedError`. A retried `DELETE` whose first attempt
-applied throws `NotFoundError`, which then means the resource is already gone. A 429 retries for every
-method.
+With `retries` set, room reads and deletes such as `deleteRoom` and `revokeRoomInvitation` retry on
+502, 503 and 504. Revoking a member's grant with `removeRoomMember` requires `retryNonIdempotent: true`
+to retry those responses. The same opt-in applies to `POST`, `PATCH` and writes that send
+`If-Match` (`updateRoom`, `reorderRoomItems`, `setRoomPublication`). A versioned write whose first
+attempt applied moved the version, so its replay throws `PreconditionFailedError`. A retried
+`DELETE` whose first attempt applied throws `NotFoundError`. A 429 retries for every method.
 
 ## Go
 
@@ -345,8 +343,9 @@ if err != nil {
 preview, err := invitee.PreviewRoomInvitation(ctx, xberg.RoomAcceptInvitationRequest{Token: token})
 ```
 
-`CreateRoom`, `AddRoomItem`, `CreateRoomInvitation`, `AcceptRoomInvitation` and the other POST and PATCH methods, and the
-methods that send `If-Match` (`UpdateRoom`, `ReorderRoomItems`, `SetRoomPublication`), are not retried on 502, 503 or 504
-unless the client sets `WithRetryNonIdempotent(true)`. With it, a retry of a versioned write whose first attempt applied
-fails with `*PreconditionFailedError`, because the version moved. The `DELETE` methods are retried; a retry whose first
-attempt applied returns `*NotFoundError`, which then means the resource is already gone.
+With `WithRetries` set, room reads and deletes such as `DeleteRoom` and `RevokeRoomInvitation`
+retry on 502, 503 and 504. Revoking a member's grant with `RemoveRoomMember` requires
+`WithRetryNonIdempotent(true)` to retry those responses. The same opt-in applies to `POST`, `PATCH`
+and writes that send `If-Match` (`UpdateRoom`, `ReorderRoomItems`, `SetRoomPublication`).
+A versioned write whose first attempt applied moved the version, so its replay returns
+`*PreconditionFailedError`. A retried `DELETE` whose first attempt applied returns `*NotFoundError`.
