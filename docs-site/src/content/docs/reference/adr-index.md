@@ -19,3 +19,4 @@ as adrlint writes them. Org-wide decisions are recorded in the
 | [0006](https://github.com/xberg-io/sdks/blob/main/adrs/0006-one-version-file-for-every-package.md) | One VERSION file for every package | accepted | 2026-05-07 |
 | [0007](https://github.com/xberg-io/sdks/blob/main/adrs/0007-python-typescript-and-go-only.md) | Python, TypeScript and Go only | accepted | 2026-09-05 |
 | [0008](https://github.com/xberg-io/sdks/blob/main/adrs/0008-use-product-main-for-unpinned-sdk-spec-sync.md) | Use product main for unpinned SDK spec sync | accepted | 2026-12-09 |
+| [0009](https://github.com/xberg-io/sdks/blob/main/adrs/0009-refresh-released-specs-by-product-edition.md) | Refresh released specs by product edition | accepted | 2026-12-09 |

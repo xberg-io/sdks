@@ -2,7 +2,7 @@ name: spec-sync
 
 # Cross-repo spec alignment. Primary trigger is release-driven: xberg-enterprise's
 # release pipeline sends a `repository_dispatch` (type: spec-updated) carrying the
-# ref and version (`{"ref": "pro-vX.Y.Z", "version": "X.Y.Z"}`), and this workflow opens a
+# ref, edition and version, and this workflow opens a
 # regenerate-and-commit PR on a per-ref branch, recording the ref and the resolved upstream
 # commit. The weekly cron is a fallback safety net; workflow_dispatch is manual.
 on:
@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
     inputs:
       upstream_tag:
-        description: "Upstream Pro release tag (pro-vX.Y.Z). Leave blank to sync main."
+        description: "Product release tag (pro-vX.Y.Z or enterprise-vX.Y.Z). Leave blank to sync main."
         required: false
         type: string
 
@@ -76,6 +76,7 @@ jobs:
         env:
           PAYLOAD_REF: ${{ github.event.client_payload.ref || inputs.upstream_tag }}
           PAYLOAD_VERSION: ${{ github.event.client_payload.version }}
+          PAYLOAD_EDITION: ${{ github.event.client_payload.edition }}
         run: mise run spec:sync:resolve
 
       - name: Checkout xberg-enterprise
@@ -83,14 +84,16 @@ jobs:
         with:
           repository: xberg-io/xberg-enterprise
           path: ${{ env.XBERG_ENTERPRISE_DIR }}
-          ref: ${{ steps.ref.outputs.ref }}
+          ref: ${{ steps.ref.outputs.edition == 'all' && steps.ref.outputs.ref || format('refs/tags/{0}', steps.ref.outputs.ref) }}
           token: ${{ steps.app-token.outputs.token }}
 
       - name: Resolve upstream commit
         id: upstream
         run: mise run spec:sync:sha
 
-      - name: Normalise all three upstream specs into the vendored copies
+      - name: Normalise the selected upstream spec planes
+        env:
+          SPEC_SYNC_EDITION: ${{ steps.ref.outputs.edition }}
         run: mise run spec:fetch
 
       - name: Install dependencies
@@ -111,6 +114,7 @@ jobs:
         env:
           REF: ${{ steps.ref.outputs.ref }}
           VERSION: ${{ steps.ref.outputs.version }}
+          SPEC_SYNC_EDITION: ${{ steps.ref.outputs.edition }}
           SHA: ${{ steps.upstream.outputs.sha }}
           COVERAGE_FILE: ${{ runner.temp }}/spec-coverage.txt
           BODY_FILE: ${{ runner.temp }}/spec-sync-body.md

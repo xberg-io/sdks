@@ -4,7 +4,7 @@
 version = 1
 ai_rulez_version = '5.18.0'
 scope = 'all'
-tree = 'sha256:85c7c1b43fa1f0169887ec500e33b100b3eba099ef5f00d51ee434bc5aa8cfd4'
+tree = 'sha256:d41478baeb9d891f24d1c402374d169af5ce61f5b054b8c3edaaf7efbf65f1e6'
 
 [[include]]
 name = 'xberg-cicd'
@@ -206,4 +206,4 @@ digest = 'sha256:c760b65c104a6253ff2aa0c3397fa78dde310297d462157bc16db93a79e5caf
 kind = 'context'
 id = 'area-map'
 path = 'context/area-map.md'
-digest = 'sha256:8fdf9c6f4f163b0b0993ee39244f90292487cc451efb855d1b09dced3fa4d553'
+digest = 'sha256:88f36fe894a402f541c38693b661d0cdbe8e756770623f42aac4e6807eed2611'

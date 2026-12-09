@@ -7,25 +7,45 @@ setup() {
 @test "resolve defaults to main when the event supplies no ref" {
   run env -u PAYLOAD_REF -u PAYLOAD_VERSION "$SCRIPT" resolve
   xberg_assert_status 0
-  xberg_assert_github_output "$(printf '%s\n' ref=main version=latest branch=chore/spec-sync-main)"
+  xberg_assert_github_output "$(printf '%s\n' ref=main version=latest branch=chore/spec-sync-main edition=all)"
 }
 
 @test "resolve defaults to main when the manual ref is blank" {
   PAYLOAD_REF='' PAYLOAD_VERSION='' run "$SCRIPT" resolve
   xberg_assert_status 0
-  xberg_assert_github_output "$(printf '%s\n' ref=main version=latest branch=chore/spec-sync-main)"
+  xberg_assert_github_output "$(printf '%s\n' ref=main version=latest branch=chore/spec-sync-main edition=all)"
 }
 
 @test "resolve records a release payload and flattens the tag into the branch name" {
   PAYLOAD_REF=pro-v0.4.3 PAYLOAD_VERSION=0.4.3 run "$SCRIPT" resolve
   xberg_assert_status 0
-  xberg_assert_github_output "$(printf '%s\n' ref=pro-v0.4.3 version=0.4.3 branch=chore/spec-sync-pro-v0-4-3)"
+  xberg_assert_github_output "$(printf '%s\n' ref=pro-v0.4.3 version=0.4.3 branch=chore/spec-sync-pro-v0-4-3 edition=pro)"
 }
 
 @test "resolve derives the release version for a manual Pro tag sync" {
   run env -u PAYLOAD_VERSION PAYLOAD_REF=pro-v0.5.0 "$SCRIPT" resolve
   xberg_assert_status 0
-  xberg_assert_github_output "$(printf '%s\n' ref=pro-v0.5.0 version=0.5.0 branch=chore/spec-sync-pro-v0-5-0)"
+  xberg_assert_github_output "$(printf '%s\n' ref=pro-v0.5.0 version=0.5.0 branch=chore/spec-sync-pro-v0-5-0 edition=pro)"
+}
+
+@test "resolve selects Enterprise planes for a matching release tag" {
+  PAYLOAD_REF=enterprise-v0.8.8 PAYLOAD_EDITION=enterprise run "$SCRIPT" resolve
+  xberg_assert_status 0
+  xberg_assert_github_output "$(printf '%s\n' ref=enterprise-v0.8.8 version=0.8.8 branch=chore/spec-sync-enterprise-v0-8-8 edition=enterprise)"
+}
+
+@test "resolve rejects a release edition that does not match the tag" {
+  PAYLOAD_REF=pro-v0.8.7 PAYLOAD_EDITION=enterprise run "$SCRIPT" resolve
+  xberg_assert_status 1
+  xberg_assert_output_contains "edition does not match"
+  xberg_assert_file "$GITHUB_OUTPUT" ""
+}
+
+@test "resolve rejects a version that disagrees with a release tag" {
+  PAYLOAD_REF=enterprise-v0.8.8 PAYLOAD_VERSION=0.8.7 run "$SCRIPT" resolve
+  xberg_assert_status 1
+  xberg_assert_output_contains "version does not match"
+  xberg_assert_file "$GITHUB_OUTPUT" ""
 }
 
 @test "resolve keeps refs with a slash on one branch segment" {
@@ -78,9 +98,10 @@ task: [spec:coverage] uv run python scripts/spec-coverage.py
 enterprise  52/84 reached, 1 excluded, 0 tracked as pending
   enterprise: GET /v1/rooms is in the spec, in no client, and not excluded
 TXT
-  REF=pro-v0.4.3 VERSION=0.4.3 SHA=99a7284230b2df6200fd91795ad8e1cb09c1869a \
+  REF=pro-v0.4.3 VERSION=0.4.3 SHA=99a7284230b2df6200fd91795ad8e1cb09c1869a SPEC_SYNC_EDITION=pro \
     COVERAGE_FILE="$XBERG_WORK/coverage.txt" BODY_FILE="$XBERG_WORK/body.md" run "$SCRIPT" body
   xberg_assert_status 0
+  grep -qx -- '- edition: `pro`' "$XBERG_WORK/body.md"
   grep -qx -- '- ref: `pro-v0.4.3`' "$XBERG_WORK/body.md"
   grep -qx -- '- commit: `99a7284230b2df6200fd91795ad8e1cb09c1869a`' "$XBERG_WORK/body.md"
   grep -q 'enterprise: GET /v1/rooms is in the spec, in no client' "$XBERG_WORK/body.md"
