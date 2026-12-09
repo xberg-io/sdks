@@ -2548,12 +2548,21 @@ paths:
       tags:
         - extract
       summary: Register a durable first document version and queue its extraction.
-      description: Register a new logical document and queue its first version for extraction. Requires an authenticated project credential and Standard singleton filesystem storage. The request accepts one inline file and uses the default extraction plan. A new accepted request always creates a new logical document. If an error reports document_registration_unknown, check details.job_id in the same project before retrying.
+      description: Register a new logical document and queue its first version for extraction. Requires an authenticated project credential and Standard singleton filesystem storage. The request accepts one inline file and uses the default extraction plan. A new accepted request always creates a new logical document. If an error reports document_registration_unknown, look up the reserved receipt for attempt-enabled requests or details.job_id in the same project for legacy requests. A pending or missing result leaves the outcome unconfirmed.
       operationId: register_extraction_document
       parameters:
         - name: X-Project-ID
           in: header
           description: Optional authorized project UUID. Project API keys cannot select another project.
+          required: false
+          schema:
+            type:
+              - string
+              - "null"
+            format: uuid
+        - name: X-Xberg-Registration-Attempt
+          in: header
+          description: Preallocated attempt for the original signed human project session.
           required: false
           schema:
             type:
@@ -2664,6 +2673,171 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+      security:
+        - bearer_auth: []
+  /v1/extract/registered/attempts:
+    post:
+      tags:
+        - extract
+      operationId: reserve_registered_extraction_attempt
+      parameters:
+        - name: X-Project-ID
+          in: header
+          description: Authorized selected project
+          required: false
+          schema:
+            type:
+              - string
+              - "null"
+            format: uuid
+      responses:
+        "201":
+          description: Reserved exact registration attempt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistrationAttemptResponse'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "403":
+          description: Signed project session required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "404":
+          description: Project is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "429":
+          description: Rate limit exceeded for this caller. The body is the shared error envelope with code `rate_limited`; `Retry-After` and the `x-ratelimit-*` headers carry the wait.
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+              description: Seconds until this request may be retried.
+            x-ratelimit-after:
+              schema:
+                type: integer
+              description: Seconds until the rate-limit bucket admits another request.
+            x-ratelimit-limit:
+              schema:
+                type: integer
+              description: Maximum requests allowed in the current rate-limit burst.
+            x-ratelimit-remaining:
+              schema:
+                type: integer
+              description: Requests remaining in the current rate-limit burst.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "503":
+          description: Registration profile or reservation unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "504":
+          description: The server did not produce a response in time (`details.limit` is `handler`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+      security:
+        - bearer_auth: []
+  /v1/extract/registered/attempts/{attempt_id}:
+    get:
+      tags:
+        - extract
+      operationId: get_registered_extraction_attempt
+      parameters:
+        - name: attempt_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: X-Project-ID
+          in: header
+          required: false
+          schema:
+            type:
+              - string
+              - "null"
+            format: uuid
+      responses:
+        "200":
+          description: Current registration receipt. Pending or missing cannot establish that the upload failed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistrationAttemptResponse'
+        "400":
+          description: 'The request is malformed: a path parameter, a query parameter or the body did not parse'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "403":
+          description: Signed project session required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "404":
+          description: Attempt missing or cannot be verified in the current holder
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "429":
+          description: Rate limit exceeded for this caller. The body is the shared error envelope with code `rate_limited`; `Retry-After` and the `x-ratelimit-*` headers carry the wait.
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+              description: Seconds until this request may be retried.
+            x-ratelimit-after:
+              schema:
+                type: integer
+              description: Seconds until the rate-limit bucket admits another request.
+            x-ratelimit-limit:
+              schema:
+                type: integer
+              description: Maximum requests allowed in the current rate-limit burst.
+            x-ratelimit-remaining:
+              schema:
+                type: integer
+              description: Requests remaining in the current rate-limit burst.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "503":
+          description: Registration profile or receipt unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "504":
+          description: The server did not produce a response in time (`details.limit` is `handler`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
       security:
         - bearer_auth: []
   /v1/invitations/accept:
@@ -23162,6 +23336,12 @@ components:
         status:
           type: string
           description: '`ready` or `not_ready`'
+    ReceiptState:
+      type: string
+      enum:
+        - pending
+        - accepted
+        - accepted_unavailable
     RedactTextRequest:
       type: object
       required:
@@ -23340,6 +23520,30 @@ components:
           description: Declared input MIME type. Detection can use the bytes and filename.
           maxLength: 255
       additionalProperties: false
+    RegistrationAttemptResponse:
+      type: object
+      required:
+        - attempt_id
+        - job_id
+        - expires_at
+        - status
+      properties:
+        attempt_id:
+          type: string
+          format: uuid
+        document_id:
+          type:
+            - string
+            - "null"
+          format: uuid
+        expires_at:
+          type: string
+          format: date-time
+        job_id:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/ReceiptState'
     ReindexRequest:
       type: object
       description: Request to reindex a document (re-chunk, re-enrich, re-embed)

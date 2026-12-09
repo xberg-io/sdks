@@ -144,6 +144,27 @@ func (e ProJobStatus) Valid() bool {
 	}
 }
 
+// Defines values for ReceiptState.
+const (
+	ReceiptStateAccepted            ReceiptState = "accepted"
+	ReceiptStateAcceptedUnavailable ReceiptState = "accepted_unavailable"
+	ReceiptStatePending             ReceiptState = "pending"
+)
+
+// Valid indicates whether the value is a known member of the ReceiptState enum.
+func (e ReceiptState) Valid() bool {
+	switch e {
+	case ReceiptStateAccepted:
+		return true
+	case ReceiptStateAcceptedUnavailable:
+		return true
+	case ReceiptStatePending:
+		return true
+	default:
+		return false
+	}
+}
+
 // AcceptInvitationRequest Request to accept an invitation using its token.
 type AcceptInvitationRequest struct {
 	// Token Invitation token received via email.
@@ -1395,6 +1416,9 @@ type RagHealth struct {
 	Enabled bool `json:"enabled"`
 }
 
+// ReceiptState defines model for ReceiptState.
+type ReceiptState string
+
 // RegisteredDocumentRequest An inline file to register through the default extraction plan.
 type RegisteredDocumentRequest struct {
 	// Data Standard base64-encoded nonempty file contents.
@@ -1405,6 +1429,15 @@ type RegisteredDocumentRequest struct {
 
 	// MimeType Declared input MIME type. Detection can use the bytes and filename.
 	MimeType string `json:"mime_type"`
+}
+
+// RegistrationAttemptResponse defines model for RegistrationAttemptResponse.
+type RegistrationAttemptResponse struct {
+	AttemptId  openapi_types.UUID  `json:"attempt_id"`
+	DocumentId *openapi_types.UUID `json:"document_id,omitempty"`
+	ExpiresAt  time.Time           `json:"expires_at"`
+	JobId      openapi_types.UUID  `json:"job_id"`
+	Status     ReceiptState        `json:"status"`
 }
 
 // SamlInfo SAML login configuration visible before authentication.
@@ -1483,6 +1516,20 @@ type ExtractKeyedParams struct {
 // RegisterExtractionDocumentParams defines parameters for RegisterExtractionDocument.
 type RegisterExtractionDocumentParams struct {
 	// XProjectID Optional authorized project UUID. Project API keys cannot select another project.
+	XProjectID *openapi_types.UUID `json:"X-Project-ID,omitempty"`
+
+	// XXbergRegistrationAttempt Preallocated attempt for the original signed human project session.
+	XXbergRegistrationAttempt *openapi_types.UUID `json:"X-Xberg-Registration-Attempt,omitempty"`
+}
+
+// ReserveRegisteredExtractionAttemptParams defines parameters for ReserveRegisteredExtractionAttempt.
+type ReserveRegisteredExtractionAttemptParams struct {
+	// XProjectID Authorized selected project
+	XProjectID *openapi_types.UUID `json:"X-Project-ID,omitempty"`
+}
+
+// GetRegisteredExtractionAttemptParams defines parameters for GetRegisteredExtractionAttempt.
+type GetRegisteredExtractionAttemptParams struct {
 	XProjectID *openapi_types.UUID `json:"X-Project-ID,omitempty"`
 }
 
