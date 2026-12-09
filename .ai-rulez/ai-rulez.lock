@@ -2,9 +2,9 @@
 # Refresh it with `ai-rulez lock`; `ai-rulez generate --locked` fails when it is stale.
 
 version = 1
-ai_rulez_version = '5.11.1'
+ai_rulez_version = '5.18.0'
 scope = 'all'
-tree = 'sha256:063e1fb61cda40cc978d4af873c01786ddc45d3bc7f6e23d49002686b78631a2'
+tree = 'sha256:d41478baeb9d891f24d1c402374d169af5ce61f5b054b8c3edaaf7efbf65f1e6'
 
 [[include]]
 name = 'xberg-cicd'
@@ -206,4 +206,4 @@ digest = 'sha256:c760b65c104a6253ff2aa0c3397fa78dde310297d462157bc16db93a79e5caf
 kind = 'context'
 id = 'area-map'
 path = 'context/area-map.md'
-digest = 'sha256:28de994b746e831c554daabbfdf1b19762f0bc1ff664f97af4fbfc6d83a051c9'
+digest = 'sha256:88f36fe894a402f541c38693b661d0cdbe8e756770623f42aac4e6807eed2611'

@@ -10,7 +10,15 @@ source "$MISE_CONFIG_ROOT/mise-tasks/.lib/spec.sh"
 if [ -n "${usage_set:-}" ]; then
   sets=("$usage_set")
 else
-  sets=("${SPEC_SETS[@]}")
+  case "${SPEC_SYNC_EDITION-all}" in
+  all) sets=("${SPEC_SETS[@]}") ;;
+  pro) sets=(pro) ;;
+  enterprise) sets=(api backend) ;;
+  *)
+    echo "invalid sync edition" >&2
+    exit 1
+    ;;
+  esac
 fi
 vendored=()
 for set in "${sets[@]}"; do

@@ -92,3 +92,31 @@ fetch() {
     xberg_assert_output "retrieve retrieve_ranked_full_text"
   done
 }
+
+@test "a Pro release refresh leaves both Enterprise specs byte-identical" {
+  printf 'api baseline\n' >"$XBERG_WORK/spec/api/openapi.yaml"
+  printf 'backend baseline\n' >"$XBERG_WORK/spec/backend/openapi.yaml"
+  SPEC_SYNC_EDITION=pro run fetch
+  xberg_assert_status 0
+  [ -s "$XBERG_WORK/spec/pro/openapi.yaml" ]
+  grep -qx 'api baseline' "$XBERG_WORK/spec/api/openapi.yaml"
+  grep -qx 'backend baseline' "$XBERG_WORK/spec/backend/openapi.yaml"
+}
+
+@test "an Enterprise release refresh leaves the Pro spec byte-identical" {
+  printf 'pro baseline\n' >"$XBERG_WORK/spec/pro/openapi.yaml"
+  SPEC_SYNC_EDITION=enterprise run fetch
+  xberg_assert_status 0
+  [ -s "$XBERG_WORK/spec/api/openapi.yaml" ]
+  [ -s "$XBERG_WORK/spec/backend/openapi.yaml" ]
+  grep -qx 'pro baseline' "$XBERG_WORK/spec/pro/openapi.yaml"
+}
+
+@test "a malformed sync edition fails before writing any specs" {
+  SPEC_SYNC_EDITION=Enterprise run fetch
+  xberg_assert_status 1
+  xberg_assert_output_contains "invalid sync edition"
+  for set in api pro backend; do
+    xberg_assert_file_absent "$XBERG_WORK/spec/$set/openapi.yaml"
+  done
+}
