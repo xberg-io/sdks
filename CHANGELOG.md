@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Support signed Pro project invitations, reviewed room publishing and anonymous room metadata.
 - Look up Pro classification providers and use text redaction on supported deployments of both editions.
 - Reserve and check durable Pro registration receipts around an inline upload.
+- Use batched job status on Pro servers that support it, with paced polling on older Pro releases.
 
 ### Changed
 
