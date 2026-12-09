@@ -36,7 +36,7 @@ func TestTextRedactionMethodsSelectAndIsolateCredentials(t *testing.T) {
 		}
 		if r.Method != wantMethod || r.URL.Path != textRedactionPath || r.URL.RawQuery != "" ||
 			r.Header.Get("Authorization") != wantBearer || r.Header.Get(redactionModeHeader) != wantMode ||
-			r.Header.Get("X-Project-ID") != wantProject || (call < 3 && r.Header.Get("Cookie") != "") {
+			r.Header.Get("X-Project-ID") != wantProject || r.Header.Get("Cookie") != "" {
 			t.Errorf("unexpected request %d: %s %s %v", call, r.Method, r.URL, r.Header)
 		}
 		if r.Method == http.MethodGet {
@@ -62,7 +62,7 @@ func TestTextRedactionMethodsSelectAndIsolateCredentials(t *testing.T) {
 	client := mustClient(t, xberg.WithTarget(xberg.TargetEnterprise), xberg.WithBaseURL(server.URL),
 		xberg.WithAPIKey("project-key"), xberg.WithHTTPClient(&http.Client{Jar: jar}))
 
-	ctx := context.Background()
+	ctx := xberg.WithProProject(context.Background(), "irrelevant-pro-project")
 	capabilities, err := client.GetTextRedactionCapabilities(ctx, "human-session", redactionProjectID)
 	if err != nil || !capabilities.Available {
 		t.Fatalf("capabilities = %#v, %v", capabilities, err)

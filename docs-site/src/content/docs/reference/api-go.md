@@ -30,6 +30,8 @@ Poll, read, page through and cancel extraction jobs.
 | `GetJob` | GetJob fetches a tagged extraction or crawl job record by ID |
 | `GetJobResult` | GetJobResult fetches a job's stored extraction result via GET /v1/jobs/{id}/result |
 | `GetJobPage` | GetJobPage downloads one page raster persisted during a structured extraction (GET /v1/jobs/{jobID}/pages/{pageNumber}) |
+| `GetJobPageInventory` | GetJobPageInventory lists the page rasters stored for an extraction job (GET /v1/jobs/{jobID}/pages) |
+| `GetJobPageInventoryForProject` | GetJobPageInventoryForProject reads a job's page inventory in an explicit project on either tier |
 | `CancelJob` | CancelJob cancels a running job (DELETE /v1/jobs/{id}) |
 | `WaitForJob` | WaitForJob polls GET /v1/jobs/{id} until the job reaches a terminal status or the configured timeout elapses |
 | `WaitForJobs` | WaitForJobs polls batches of unique job IDs and returns full extraction metadata in input order, including for repeated IDs |
@@ -350,7 +352,6 @@ Read back what the client was configured with. Go only; the other two expose the
 | `BackendCreateRoleBoundAPIKey` | BackendCreateRoleBoundAPIKey issues an Enterprise API key restricted to a custom project role. |
 | `BindIntegrationRagTarget` | BindIntegrationRagTarget permanently binds an integration to an existing collection in the same project (PUT /v1/projects/{project_id}/integrations/{iid}/sync/rag-target) |
 | `GetIntegrationSync` | GetIntegrationSync reads durable synchronization state |
-| `GetJobPageInventory` | GetJobPageInventory lists the page rasters stored for an extraction job (GET /v1/jobs/{jobID}/pages) |
 | `GetLicenseInfo` | GetLicenseInfo reports the instance's license state (GET /v1/license): licensee, license ID, plan, expiry, grace window and days remaining |
 | `GetSamlConnectionTestStatus` | GetSamlConnectionTestStatus checks the status of an Enterprise SAML provider test. |
 | `GetSubscriptionDelivery` | GetSubscriptionDelivery fetches one delivery attempt with its bounded request and response previews (GET /v1/webhooks/{webhookID}/deliveries/{deliveryID}) |

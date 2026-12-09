@@ -1731,7 +1731,7 @@ export class XbergClient {
   /** List the available rendered page numbers for an extraction job. */
   public async getJobPageInventory(jobId: string, scope: JobScopeParams = {}): Promise<JobPageInventory> {
     return await this.requestJson<JobPageInventory>("GET", `${JOBS_PATH}/${encodePathSegment(jobId)}/pages`, {
-      params: await this.jobScope(scope),
+      params: { project_id: scope.projectId },
     });
   }
 
@@ -1761,6 +1761,7 @@ export class XbergClient {
       json: body,
       headers,
       ...(token === undefined ? {} : { bearerToken: requiredSessionToken(token) }),
+      isolateTransport: true,
       retryUncertainWrite: false,
     });
   }
@@ -2844,6 +2845,9 @@ export class XbergClient {
    */
   private dataPlaneHeaders(init: RequestParts): Record<string, string> {
     const merged = { ...this.headers, ...init.headers };
+    if (init.isolateTransport) {
+      for (const name of Object.keys(merged)) if (name.toLowerCase() === "cookie") delete merged[name];
+    }
     if (!init.anonymous && init.bearerToken === undefined) {
       return merged;
     }
@@ -2941,7 +2945,7 @@ export class XbergClient {
       method,
       headers,
       signal,
-      ...(init.controlPlane || init.bearerToken !== undefined
+      ...(init.controlPlane || init.isolateTransport || init.bearerToken !== undefined
         ? ({ credentials: "omit", redirect: "manual" } as const)
         : {}),
       ...(init.anonymous ? ({ credentials: "omit" } as const) : {}),
@@ -3085,6 +3089,8 @@ interface RequestParts {
   bearerToken?: string;
   /** Let the invitation token choose its own project. */
   omitProjectHeader?: boolean;
+  /** Omit cookies and keep the request on its configured origin. */
+  isolateTransport?: boolean;
   /** A gateway or transport failure can leave this write's outcome uncertain. */
   retryUncertainWrite?: false;
   backendPublic?: boolean;

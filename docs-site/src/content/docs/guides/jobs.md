@@ -117,6 +117,13 @@ rate-limit cooldowns across waits on the same client. Cancellation uses a separa
 `extract_and_wait` / `extractAndWait` / `ExtractAndWait` combine submit and wait in one call — see
 the quickstart for the single-document form.
 
+## Page inventory
+
+`get_job_page_inventory` / `getJobPageInventory` / `GetJobPageInventory` return the available
+one-based PNG page numbers, which can be sparse. Both editions accept an authorized project selector
+for this operation. Pass `project_id` in Python, `projectId` in TypeScript, or call
+`GetJobPageInventoryForProject` in Go.
+
 ## Cancelling and listing
 
 `cancel_job` / `cancelJob` / `CancelJob` issues `DELETE /v1/jobs/{id}` and is idempotent: a job

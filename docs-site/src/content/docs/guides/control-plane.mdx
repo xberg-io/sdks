@@ -42,6 +42,10 @@ send the original human session explicitly to `POST /auth/session/project` with 
 project ID in the body. The returned session uses that project by default and retains the original
 expiry. Use the returned token when you want to make calls in the new session.
 
+If your application learns the project from an opaque invitation, read the `X-Project-ID` response
+header from `POST /v1/invitations/accept` using an HTTP client. The SDK's invitation methods return
+the membership body.
+
 Public sandbox extraction takes a separate explicit token. No project key or backend session token
 is forwarded implicitly to that endpoint. Fileless extraction requires web mode and a URL.
 

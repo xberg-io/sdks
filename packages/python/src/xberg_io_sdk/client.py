@@ -1018,7 +1018,12 @@ class _RequestRetries:
 
 
 def _uncertain_submission(method: str, path: str) -> bool:
-    return method == "POST" and path in {"/v1/extract", "/v1/extract/registered"}
+    return method == "POST" and path in {
+        "/v1/extract",
+        "/v1/extract/registered",
+        "/auth/session/project",
+        _REDACTION_PATH,
+    }
 
 
 @dataclass
@@ -2011,7 +2016,9 @@ class XbergClient(_BaseClient):
 
     def get_job_page_inventory(self, job_id: str, *, project_id: str | None = None) -> JobPageInventory:
         """List stored one-based page image numbers for an extraction job."""
-        payload = self._request_json("GET", f"/v1/jobs/{_q(job_id)}/pages", project_id=project_id)
+        if project_id is not None and not project_id.strip():
+            raise ValueError("project ID must not be blank")
+        payload = self._request_json("GET", f"/v1/jobs/{_q(job_id)}/pages", params=_query_params(project_id=project_id))
         return JobPageInventory.from_dict(_expect_object(payload, "job page inventory"))
 
     def get_job_page(self, job_id: str, page_number: int, *, project_id: str | None = None) -> bytes:
@@ -4072,7 +4079,11 @@ class AsyncXbergClient(_BaseClient):
 
     async def get_job_page_inventory(self, job_id: str, *, project_id: str | None = None) -> JobPageInventory:
         """List stored one-based page image numbers for an extraction job."""
-        payload = await self._request_json("GET", f"/v1/jobs/{_q(job_id)}/pages", project_id=project_id)
+        if project_id is not None and not project_id.strip():
+            raise ValueError("project ID must not be blank")
+        payload = await self._request_json(
+            "GET", f"/v1/jobs/{_q(job_id)}/pages", params=_query_params(project_id=project_id)
+        )
         return JobPageInventory.from_dict(_expect_object(payload, "job page inventory"))
 
     async def get_job_page(self, job_id: str, page_number: int, *, project_id: str | None = None) -> bytes:

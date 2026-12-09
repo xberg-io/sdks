@@ -45,6 +45,7 @@ type requestSpec struct {
 	bodyContentType string
 	accept          string
 	projectID       string
+	skipProProject  bool
 	rewindBody      func() (io.Reader, error)
 	retrySafe       bool
 	cooldown        *requestCooldown

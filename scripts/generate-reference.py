@@ -34,6 +34,8 @@ GROUPS: list[tuple[str, str, list[str]]] = [
             "get_job",
             "get_job_result",
             "get_job_page",
+            "get_job_page_inventory",
+            "get_job_page_inventory_for_project",
             "cancel_job",
             "wait_for_job",
             "wait_for_jobs",
@@ -369,7 +371,15 @@ LANGS = {
 LANGUAGE_LOCAL = {
     "python": {"close", "aclose"},
     "typescript": set(),
-    "go": {"BaseURL", "ControlPlaneBaseURL", "HTTPClient", "Target", "PresignUploadTyped", "ConfirmUploadTyped"},
+    "go": {
+        "BaseURL",
+        "ControlPlaneBaseURL",
+        "HTTPClient",
+        "Target",
+        "PresignUploadTyped",
+        "ConfirmUploadTyped",
+        "GetJobPageInventoryForProject",
+    },
 }
 
 

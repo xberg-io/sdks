@@ -66,9 +66,9 @@ func TestSpecSyncDataPlaneEndpoints(t *testing.T) {
 		},
 		{
 			name: "Enterprise job page inventory", target: TargetEnterprise, method: http.MethodGet,
-			path: "/v1/jobs/id%2Fspace/pages", response: `{"pages":[1,3]}`,
+			path: "/v1/jobs/id%2Fspace/pages", query: "project_id=authorized", response: `{"pages":[1,3]}`,
 			call: func(c *Client) error {
-				inventory, err := c.GetJobPageInventory(context.Background(), "id/space")
+				inventory, err := c.GetJobPageInventoryForProject(proCtx, "id/space", "authorized")
 				if err == nil && (len(inventory.Pages) != 2 || inventory.Pages[0] != 1 || inventory.Pages[1] != 3) {
 					return fmt.Errorf("unexpected inventory: %+v", inventory)
 				}

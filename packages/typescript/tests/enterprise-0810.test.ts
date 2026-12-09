@@ -46,9 +46,12 @@ describe("Enterprise 0.8.10 routes", () => {
     const fetchImpl = vi.fn(async (url, init) => {
       expect(String(url)).toBe(dataOrigin + "/v1/enrich/redact");
       expect(init.method).toBe("POST");
+      expect(init.credentials).toBe("omit");
+      expect(init.redirect).toBe("manual");
       expect(JSON.parse(init.body)).toEqual(input);
       const headers = new Headers(init.headers);
       expect(headers.get("Authorization")).toBe(`Bearer ${sessionToken ?? "fixture-data-key"}`);
+      expect(headers.has("Cookie")).toBe(false);
       expect(headers.get("X-Project-ID")).toBe(projectId);
       expect(headers.get("X-Xberg-Redaction-Mode")).toBe(sessionToken === undefined ? null : "signed-session");
       return Response.json({ text: "Synthetic text", counts: { total: 0 } });
@@ -84,11 +87,11 @@ describe("Enterprise 0.8.10 routes", () => {
 
   it("reads the rendered page inventory on the Enterprise data origin", async () => {
     const fetchImpl = vi.fn(async (url, init) => {
-      expect(String(url)).toBe(dataOrigin + "/v1/jobs/job-1/pages");
+      expect(String(url)).toBe(dataOrigin + "/v1/jobs/job-1/pages?project_id=" + projectId);
       expect(init.method).toBe("GET");
       return Response.json({ job_id: "job-1", pages: [1, 3] });
     });
-    await expect(clientWithFetch(fetchImpl).getJobPageInventory("job-1")).resolves.toEqual({
+    await expect(clientWithFetch(fetchImpl).getJobPageInventory("job-1", { projectId })).resolves.toEqual({
       job_id: "job-1",
       pages: [1, 3],
     });

@@ -30,6 +30,7 @@ Poll, read, page through and cancel extraction jobs.
 | `getJob` |  |
 | `getJobResult` | Fetch a job's stored result document (`GET /v1/jobs/{id}/result`). |
 | `getJobPage` | Download one rendered page of an extraction job |
+| `getJobPageInventory` |  |
 | `cancelJob` | Cancel a job (`DELETE /v1/jobs/{id}`). Idempotent: both a successful |
 | `waitForJob` | Poll {@link getJob} until the job reaches a terminal status. Throws |
 | `waitForJobs` |  |
@@ -337,7 +338,6 @@ Pro-only session and configuration reads.
 | `backendCreateRoleBoundApiKey` |  |
 | `bindIntegrationRagTarget` |  |
 | `getIntegrationSync` |  |
-| `getJobPageInventory` |  |
 | `getLicenseInfo` | Pro only: read the running instance's license detail (`GET /v1/license`) — |
 | `getSamlConnectionTestStatus` |  |
 | `getSubscriptionDelivery` | Enterprise only: fetch one delivery attempt with its bounded request and |

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -150,13 +151,31 @@ func (c *Client) GetJobResult(ctx context.Context, jobID string) (*JobResult, er
 }
 
 // GetJobPageInventory lists the page rasters stored for an extraction job
-// (GET /v1/jobs/{jobID}/pages). Use [WithProProject] to select a Pro project.
+// (GET /v1/jobs/{jobID}/pages). Use [WithProProject] to select the project on Pro.
 func (c *Client) GetJobPageInventory(ctx context.Context, jobID string) (*JobPageInventory, error) {
+	return c.getJobPageInventory(ctx, jobID, "")
+}
+
+// GetJobPageInventoryForProject reads a job's page inventory in an explicit
+// project on either tier. The project overrides any [WithProProject] selection.
+func (c *Client) GetJobPageInventoryForProject(ctx context.Context, jobID, projectID string) (*JobPageInventory, error) {
+	if strings.TrimSpace(projectID) == "" {
+		return nil, fmt.Errorf("xberg: GetJobPageInventoryForProject requires a non-empty projectID")
+	}
+	return c.getJobPageInventory(ctx, jobID, projectID)
+}
+
+func (c *Client) getJobPageInventory(ctx context.Context, jobID, projectID string) (*JobPageInventory, error) {
 	if jobID == "" {
 		return nil, fmt.Errorf("xberg: GetJobPageInventory requires a non-empty jobID")
 	}
+	path := jobPath(jobID, "/pages")
+	if projectID != "" {
+		path += querySuffix(url.Values{"project_id": {projectID}})
+	}
 	var out JobPageInventory
-	if err := c.getJSON(ctx, jobPath(jobID, "/pages"), &out); err != nil {
+	spec := requestSpec{method: methodGet, path: path, skipProProject: projectID != ""}
+	if err := c.doJSON(ctx, spec, &out); err != nil {
 		return nil, err
 	}
 	return &out, nil

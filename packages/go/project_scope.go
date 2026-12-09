@@ -62,7 +62,7 @@ func ownsCrawlOrEnrichProjectScope(method string, parts []string) bool {
 	}
 	if parts[1] == "enrich" {
 		return (method == methodPost && len(parts) == 2) ||
-			(method == methodGet && len(parts) == 3 && parts[2] != "")
+			(method == methodGet && len(parts) == 3 && parts[2] != "" && parts[2] != "redact")
 	}
 	return method == methodGet && len(parts) == 4 && parts[1] == "crawl-jobs" &&
 		parts[2] != "" && parts[3] == "events"
@@ -153,7 +153,7 @@ func ownsAutoTuneHeaderProjectScope(method, path string) bool {
 
 func (c *Client) applyProProject(ctx context.Context, spec requestSpec) (requestSpec, error) {
 	projectID, selected := ctx.Value(proProjectKey{}).(string)
-	if !selected {
+	if !selected || spec.skipProProject {
 		return spec, nil
 	}
 	u, err := url.Parse(spec.path)

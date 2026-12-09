@@ -48,7 +48,7 @@ async def test_list_rag_documents_uses_cursor_and_pro_project_header(
 @respx.mock
 async def test_job_page_inventory_preserves_sparse_pages(base_url: str, target: Target, asynchronous: bool) -> None:
     route = respx.get(f"{base_url}/v1/jobs/job%2Fid/pages").respond(200, json={"pages": [1, 4]})
-    project_id = PROJECT if target == "pro" else None
+    project_id = PROJECT
     if asynchronous:
         async with AsyncXbergClient(base_url=base_url, target=target) as client:
             inventory = await client.get_job_page_inventory("job/id", project_id=project_id)
@@ -58,7 +58,7 @@ async def test_job_page_inventory_preserves_sparse_pages(base_url: str, target: 
 
     assert inventory.pages == [1, 4]
     assert route.call_count == 1
-    assert route.calls.last.request.url.params == httpx.QueryParams({"project_id": PROJECT} if project_id else {})
+    assert route.calls.last.request.url.params == httpx.QueryParams({"project_id": PROJECT})
 
 
 @pytest.mark.parametrize("asynchronous", [False, True])

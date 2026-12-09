@@ -101,3 +101,31 @@ async def test_enterprise_redaction_refuses_pro_and_blank_sessions_before_http(
                 with pytest.raises(XbergError, match="requires the 'enterprise' tier"):
                     client.rebind_session_project({"project_id": _PROJECT}, session_token=_SESSION)
     assert len(router.calls) == 0
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+@pytest.mark.parametrize("rebind_session", [False, True])
+async def test_enterprise_post_preserves_unknown_outcome_after_read_error(
+    base_url: str, asynchronous: bool, rebind_session: bool
+) -> None:
+    url = f"{_CONTROL}/auth/session/project" if rebind_session else f"{base_url}/v1/enrich/redact"
+    with respx.mock() as router:
+        route = router.post(url).mock(side_effect=httpx.ReadError("response lost"))
+        config = {"base_url": base_url, "control_plane_base_url": _CONTROL, "retries": 1}
+        if asynchronous:
+            async with AsyncXbergClient(**config, target="enterprise") as client:
+                if rebind_session:
+                    with pytest.raises(XbergError, match="network error"):
+                        await client.rebind_session_project({"project_id": _PROJECT}, session_token=_SESSION)
+                else:
+                    with pytest.raises(XbergError, match="network error"):
+                        await client.redact_text(_BODY)
+        else:
+            with XbergClient(**config, target="enterprise") as client:
+                if rebind_session:
+                    with pytest.raises(XbergError, match="network error"):
+                        client.rebind_session_project({"project_id": _PROJECT}, session_token=_SESSION)
+                else:
+                    with pytest.raises(XbergError, match="network error"):
+                        client.redact_text(_BODY)
+    assert route.call_count == 1
