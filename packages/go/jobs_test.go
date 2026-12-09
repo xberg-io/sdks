@@ -286,7 +286,7 @@ func TestWaitForJob_ExponentialBackoffIncreases(t *testing.T) {
 	})
 }
 
-func TestWaitForJobs_ParallelCompletion(t *testing.T) {
+func TestWaitForJobs_ReturnsResultsInInputOrder(t *testing.T) {
 	t.Parallel()
 	ids := []string{
 		"11111111-1111-1111-1111-111111111111",
@@ -294,6 +294,11 @@ func TestWaitForJobs_ParallelCompletion(t *testing.T) {
 		"33333333-3333-3333-3333-333333333333",
 	}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost && r.URL.Path == jobStatusPath {
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			fmt.Fprint(w, `{"error":{"code":"method_not_allowed","message":"Method Not Allowed"}}`)
+			return
+		}
 		id := strings.TrimPrefix(r.URL.Path, "/v1/jobs/")
 		fmt.Fprintf(
 			w,

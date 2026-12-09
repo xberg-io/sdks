@@ -3,12 +3,10 @@ package xberg
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
 	"strconv"
-	"sync"
 	"time"
 )
 
@@ -34,11 +32,19 @@ func jobPath(jobID, suffix string) string {
 //
 // Part of the shared surface (Enterprise + Pro).
 func (c *Client) GetJob(ctx context.Context, jobID string) (*GetJobResponse, error) {
+	return c.getJob(ctx, jobID, false)
+}
+
+func (c *Client) getJob(ctx context.Context, jobID string, waiting bool) (*GetJobResponse, error) {
 	if jobID == "" {
 		return nil, fmt.Errorf("xberg: GetJob requires a non-empty jobID")
 	}
 	var payload json.RawMessage
-	if err := c.getJSON(ctx, jobPath(jobID, ""), &payload); err != nil {
+	spec := requestSpec{method: methodGet, path: jobPath(jobID, "")}
+	if waiting {
+		spec.cooldown = &c.jobPollCooldown
+	}
+	if err := c.doJSON(ctx, spec, &payload); err != nil {
 		return nil, err
 	}
 	var object map[string]json.RawMessage
@@ -78,8 +84,8 @@ func (c *Client) GetJob(ctx context.Context, jobID string) (*GetJobResponse, err
 	return &job, nil
 }
 
-func (c *Client) getExtractionJob(ctx context.Context, jobID string) (*ExtractionJobResponse, error) {
-	job, err := c.GetJob(ctx, jobID)
+func (c *Client) getExtractionJob(ctx context.Context, jobID string, waiting bool) (*ExtractionJobResponse, error) {
+	job, err := c.getJob(ctx, jobID, waiting)
 	if err != nil {
 		return nil, err
 	}
@@ -104,14 +110,24 @@ func (c *Client) getExtractionJob(ctx context.Context, jobID string) (*Extractio
 // CancelJob cancels a running job (DELETE /v1/jobs/{id}). It is idempotent:
 // the server answers 204 both for a job that is cancelled by this call and one
 // that has already reached a terminal state. A 404 (job not found in the
-// caller's project) surfaces as a [NotFoundError].
+// caller's project) surfaces as a [NotFoundError]. Rate-limit retries are
+// bounded by the operation's context and the client's request timeout.
 //
 // Part of the shared surface (Enterprise + Pro).
 func (c *Client) CancelJob(ctx context.Context, jobID string) error {
 	if jobID == "" {
 		return fmt.Errorf("xberg: CancelJob requires a non-empty jobID")
 	}
-	return c.callJSON(ctx, methodDelete, jobPath(jobID, ""), nil, nil)
+	timeout := c.cfg.timeout
+	if httpTimeout := c.cfg.httpClient.Timeout; httpTimeout > 0 && (timeout <= 0 || httpTimeout < timeout) {
+		timeout = httpTimeout
+	}
+	if timeout <= 0 {
+		timeout = defaultHTTPClientTimeout
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	return c.doJSON(ctx, requestSpec{method: methodDelete, path: jobPath(jobID, ""), cooldown: &c.jobCancelCooldown}, nil)
 }
 
 // GetJobResult fetches a job's stored extraction result via
@@ -205,27 +221,19 @@ func (c *Client) WaitForJob(
 ) (*ExtractionJobResponse, error) {
 	options := normaliseWaitOptions(opts)
 	start := time.Now()
-	deadline := start.Add(options.Timeout)
+	waitCtx, cancel := context.WithTimeout(ctx, options.Timeout)
+	defer cancel()
 	pollInterval := options.PollInterval
 	for {
-		job, err := c.getExtractionJob(ctx, jobID)
+		job, err := c.getExtractionJob(waitCtx, jobID, true)
 		if err != nil {
-			return nil, err
+			return nil, jobWaitError(ctx, waitCtx, jobID, start, err)
 		}
 		if IsTerminalStatus(job.Status) {
 			return jobFromTerminal(jobID, job)
 		}
-		if !time.Now().Before(deadline) {
-			return nil, &TimeoutError{JobID: jobID, Elapsed: time.Since(start)}
-		}
-		wait := pollInterval
-		if remaining := time.Until(deadline); remaining < wait {
-			wait = remaining
-		}
-		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		case <-time.After(wait):
+		if err := waitDelay(waitCtx, pollInterval); err != nil {
+			return nil, jobWaitError(ctx, waitCtx, jobID, start, err)
 		}
 		if options.Backoff == BackoffExponential {
 			pollInterval = nextPollInterval(pollInterval)
@@ -233,48 +241,14 @@ func (c *Client) WaitForJob(
 	}
 }
 
-// WaitForJobs concurrently waits for a slice of job IDs and returns their
-// results in submission order. Errors from individual jobs are propagated
-// immediately — the first error cancels the remaining waits.
-//
-// Part of the shared surface (Enterprise + Pro).
-func (c *Client) WaitForJobs(
-	ctx context.Context,
-	jobIDs []string,
-	opts *WaitOptions,
-) ([]*ExtractionJobResponse, error) {
-	if len(jobIDs) == 0 {
-		return nil, nil
+func jobWaitError(parent, wait context.Context, jobID string, start time.Time, err error) error {
+	if parent.Err() != nil {
+		return parent.Err()
 	}
-	results := make([]*ExtractionJobResponse, len(jobIDs))
-	errs := make([]error, len(jobIDs))
-	groupCtx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	var waitGroup sync.WaitGroup
-	for index, jobID := range jobIDs {
-		waitGroup.Add(1)
-		go func(i int, id string) {
-			defer waitGroup.Done()
-			result, err := c.WaitForJob(groupCtx, id, opts)
-			results[i] = result
-			if err != nil {
-				errs[i] = err
-				cancel()
-			}
-		}(index, jobID)
+	if wait.Err() != nil {
+		return &TimeoutError{JobID: jobID, Elapsed: time.Since(start)}
 	}
-	waitGroup.Wait()
-	for _, err := range errs {
-		if err != nil && !errors.Is(err, context.Canceled) {
-			return results, err
-		}
-	}
-	for _, err := range errs {
-		if err != nil {
-			return results, err
-		}
-	}
-	return results, nil
+	return err
 }
 
 // ExtractAndWait is a convenience wrapper that submits a single document and
@@ -321,11 +295,10 @@ func normaliseWaitOptions(opts *WaitOptions) WaitOptions {
 }
 
 func nextPollInterval(current time.Duration) time.Duration {
-	next := current * 2
-	if next > maxWaitPollInterval {
+	if current >= maxWaitPollInterval/2 {
 		return maxWaitPollInterval
 	}
-	return next
+	return current * 2
 }
 
 // jobFromTerminal returns a terminal job or maps a failed/cancelled state to an

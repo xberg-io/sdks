@@ -4,8 +4,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -430,11 +432,15 @@ func parseTimeoutDetails(details json.RawMessage) (limit TimeoutLimit, seconds i
 }
 
 func parseRetryAfter(header http.Header) time.Duration {
-	value := header.Get("Retry-After")
+	value := strings.TrimSpace(header.Get("Retry-After"))
 	if value == "" {
 		return 0
 	}
-	if seconds, err := strconv.Atoi(value); err == nil {
+	if strings.IndexFunc(value, func(r rune) bool { return r < '0' || r > '9' }) == -1 {
+		seconds, err := strconv.ParseUint(value, 10, 64)
+		if err != nil || seconds > uint64(math.MaxInt64/int64(time.Second)) {
+			return math.MaxInt64
+		}
 		return time.Duration(seconds) * time.Second
 	}
 	if when, err := http.ParseTime(value); err == nil {
@@ -450,10 +456,7 @@ func parseRetryAfter(header http.Header) time.Duration {
 // regard to the request method: a [ConnectionError] (no response at all), 429,
 // and 502/503/504. Everything else, including 408, is terminal.
 //
-// The client's own retry loop is narrower than this: it retries 502/503/504
-// only for GET, HEAD, OPTIONS, PUT and DELETE without If-Match unless
-// [WithRetryNonIdempotent] is set, because a POST, PATCH or If-Match write the
-// server timed out on may still have taken effect.
+// The client applies additional operation safety checks. See [WithRetries].
 func IsRetryable(err error) bool {
 	var conn *ConnectionError
 	if errors.As(err, &conn) {
