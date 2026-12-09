@@ -3587,7 +3587,7 @@ function sessionBearer(options: RoomInvitationOptions): Pick<RequestParts, "bear
   return { bearerToken: requiredSessionToken(options.sessionToken) };
 }
 
-function isRegistrationAttemptId(value: unknown): value is string {
+function isNonNilUuid(value: unknown): value is string {
   return (
     typeof value === "string" &&
     /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value) &&
@@ -3596,7 +3596,7 @@ function isRegistrationAttemptId(value: unknown): value is string {
 }
 
 function requiredAttemptId(value: string): string {
-  if (!isRegistrationAttemptId(value)) {
+  if (!isNonNilUuid(value)) {
     throw new ValidationError("registration attempt ID must be a non-nil UUID", { status: 0, body: null });
   }
   return value.toLowerCase();
@@ -3607,7 +3607,10 @@ function checkedRegistrationReceipt(
   expectedId?: string,
 ): RegistrationAttemptResponse {
   if (
-    !isRegistrationAttemptId(receipt?.attempt_id) ||
+    !isNonNilUuid(receipt?.attempt_id) ||
+    !isNonNilUuid(receipt.job_id) ||
+    typeof receipt.expires_at !== "string" ||
+    !Number.isFinite(Date.parse(receipt.expires_at)) ||
     !["pending", "accepted", "accepted_unavailable"].includes(receipt.status) ||
     (expectedId !== undefined && receipt.attempt_id.toLowerCase() !== expectedId)
   ) {

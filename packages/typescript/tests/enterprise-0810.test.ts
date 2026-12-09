@@ -198,6 +198,8 @@ describe("Product 0.8.10 routes", () => {
     const fetchImpl = vi.fn(async (_url, init) =>
       Response.json({
         attempt_id: attemptId,
+        job_id: "44444444-4444-4444-8444-444444444444",
+        expires_at: "2026-12-09T15:00:00Z",
         status: "pending",
         project: new Headers(init.headers).get("X-Project-ID"),
         attempt: new Headers(init.headers).get("X-Xberg-Registration-Attempt"),
@@ -229,6 +231,8 @@ describe("Product 0.8.10 routes", () => {
     const fetchImpl = vi.fn(async () =>
       Response.json({
         attempt_id: "33333333-3333-4333-8333-333333333333",
+        job_id: "44444444-4444-4444-8444-444444444444",
+        expires_at: "2026-12-09T15:00:00Z",
         status: "accepted",
       }),
     );
@@ -236,6 +240,28 @@ describe("Product 0.8.10 routes", () => {
     await expect(
       pro.getRegisteredExtractionAttempt("22222222-2222-4222-8222-222222222222", "fixture-session"),
     ).rejects.toThrow("mismatched registration receipt");
+  });
+
+  it.each([
+    ["missing job ID", { job_id: undefined }],
+    ["nil job ID", { job_id: "00000000-0000-0000-0000-000000000000" }],
+    ["missing expiry", { expires_at: undefined }],
+    ["invalid expiry", { expires_at: "not a timestamp" }],
+  ])("rejects an accepted registration receipt with %s", async (_description, fields) => {
+    const attemptId = "22222222-2222-4222-8222-222222222222";
+    const fetchImpl = vi.fn(async () =>
+      Response.json({
+        attempt_id: attemptId,
+        job_id: "44444444-4444-4444-8444-444444444444",
+        expires_at: "2026-12-09T15:00:00Z",
+        status: "accepted",
+        ...fields,
+      }),
+    );
+    const pro = clientWithFetch(fetchImpl, "pro");
+    await expect(pro.getRegisteredExtractionAttempt(attemptId, "fixture-session")).rejects.toThrow(
+      "invalid or mismatched registration receipt",
+    );
   });
 
   it("refuses blank sessions and Enterprise classification capability before any request", async () => {
