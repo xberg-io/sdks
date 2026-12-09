@@ -168,7 +168,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         "401":
-          description: Invalid OIDC ID token
+          description: Invalid OIDC ID token or the account changed during login
           content:
             application/json:
               schema:
@@ -233,7 +233,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         "503":
-          description: Identity provider service unavailable
+          description: Identity provider or session store unavailable
           content:
             application/json:
               schema:
@@ -266,6 +266,186 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HealthResponse'
+        "504":
+          description: The server did not produce a response in time (`details.limit` is `handler`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+      security:
+        - {}
+  /public/rooms/{slug}:
+    get:
+      tags:
+        - public-rooms
+      summary: Read approved data room metadata
+      description: Returns only the name and description of an explicitly approved and currently eligible Pro publication. HEAD returns the same privacy headers without a body.
+      operationId: get_public_room
+      parameters:
+        - name: slug
+          in: path
+          description: Public slug of the room
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Approved room metadata
+          headers:
+            X-Xberg-Room-Publication:
+              schema:
+                type: string
+              description: Opaque reviewed publication identity as 64 lowercase hexadecimal characters
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicRoomResponse'
+        "400":
+          description: Unable to determine the client IP or invalid path
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "404":
+          description: The room is not published
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "429":
+          description: Room view rate limit exceeded
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+              description: Seconds until this request may be retried.
+            x-ratelimit-after:
+              schema:
+                type: integer
+              description: Seconds until the rate-limit bucket admits another request.
+            x-ratelimit-limit:
+              schema:
+                type: integer
+              description: Maximum requests allowed in the current rate-limit burst.
+            x-ratelimit-remaining:
+              schema:
+                type: integer
+              description: Requests remaining in the current rate-limit burst.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "500":
+          description: Metadata could not be read
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "503":
+          description: Metadata is temporarily unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "504":
+          description: The server did not produce a response in time (`details.limit` is `handler`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+      security:
+        - {}
+  /public/rooms/{slug}/items:
+    get:
+      tags:
+        - public-rooms
+      summary: List approved data room item metadata
+      description: Returns a page of item metadata from the approved reviewed revision. HEAD returns the same privacy headers without a body.
+      operationId: list_public_room_items
+      parameters:
+        - name: slug
+          in: path
+          description: Public slug of the room
+          required: true
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+            default: 50
+            maximum: 100
+            minimum: 1
+        - name: offset
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+            default: 0
+            maximum: 1000000
+            minimum: 0
+      responses:
+        "200":
+          description: Approved item metadata
+          headers:
+            X-Xberg-Room-Publication:
+              schema:
+                type: string
+              description: Opaque reviewed publication identity as 64 lowercase hexadecimal characters
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicItemsResponse'
+        "400":
+          description: Invalid pagination, path or client IP
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "404":
+          description: The room is not published
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "429":
+          description: Room view rate limit exceeded
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+              description: Seconds until this request may be retried.
+            x-ratelimit-after:
+              schema:
+                type: integer
+              description: Seconds until the rate-limit bucket admits another request.
+            x-ratelimit-limit:
+              schema:
+                type: integer
+              description: Maximum requests allowed in the current rate-limit burst.
+            x-ratelimit-remaining:
+              schema:
+                type: integer
+              description: Requests remaining in the current rate-limit burst.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "500":
+          description: Metadata could not be read
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "503":
+          description: Metadata is temporarily unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         "504":
           description: The server did not produce a response in time (`details.limit` is `handler`)
           content:
@@ -1578,6 +1758,23 @@ paths:
           schema:
             type: string
             format: uuid
+        - name: X-Project-ID
+          in: header
+          description: Optional authorized project UUID for signed-session classification; must match project_id if both are supplied.
+          required: false
+          schema:
+            type:
+              - string
+              - "null"
+            format: uuid
+        - name: X-Xberg-Classification-Mode
+          in: header
+          description: Set to signed-session for dashboard requests. Requires a signed human session and standalone keyless local classification.
+          required: false
+          schema:
+            type:
+              - string
+              - "null"
       requestBody:
         content:
           application/json:
@@ -1604,13 +1801,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         "403":
-          description: Mutations are disabled in read-only mode
+          description: Mutations are disabled in read-only mode or the dashboard request lacks a signed human session
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         "404":
-          description: Selected project not found or inactive for TextRank
+          description: Selected project not found or inactive for TextRank or signed-session classification
           content:
             application/json:
               schema:
@@ -1663,7 +1860,314 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         "503":
-          description: Enrichment queue is full, or authentication, durable admission, or TextRank project verification is unavailable. A full queue includes Retry-After
+          description: Enrichment queue is full, or authentication, durable admission, classification admission, or project verification is unavailable. A full queue includes Retry-After
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "504":
+          description: The server did not produce a response in time (`details.limit` is `handler`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+      security:
+        - bearer_auth: []
+  /v1/enrich/classification-capabilities:
+    get:
+      tags:
+        - enrich
+      summary: List dashboard classification providers for an admitted project
+      operationId: get_classification_capabilities
+      parameters:
+        - name: project_id
+          in: query
+          description: Selected project; defaults to the project in the signed session
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: X-Project-ID
+          in: header
+          description: Optional authorized project UUID; must match project_id if both are supplied
+          required: false
+          schema:
+            type:
+              - string
+              - "null"
+            format: uuid
+      responses:
+        "200":
+          description: Available providers
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+              description: private, no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClassificationCapabilities'
+        "400":
+          description: Project selectors are invalid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "401":
+          description: Missing, invalid, expired or revoked credentials
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "403":
+          description: A signed human session is required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "404":
+          description: Selected project is inaccessible or inactive
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "429":
+          description: Rate limit exceeded for this caller. The body is the shared error envelope with code `rate_limited`; `Retry-After` and the `x-ratelimit-*` headers carry the wait.
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+              description: Seconds until this request may be retried.
+            x-ratelimit-after:
+              schema:
+                type: integer
+              description: Seconds until the rate-limit bucket admits another request.
+            x-ratelimit-limit:
+              schema:
+                type: integer
+              description: Maximum requests allowed in the current rate-limit burst.
+            x-ratelimit-remaining:
+              schema:
+                type: integer
+              description: Requests remaining in the current rate-limit burst.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "503":
+          description: Classification admission or project verification is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "504":
+          description: The server did not produce a response in time (`details.limit` is `handler`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+      security:
+        - bearer_auth: []
+  /v1/enrich/redact:
+    get:
+      tags:
+        - enrich
+      summary: Check access to standalone text redaction with a signed project session
+      operationId: get_text_redaction_capabilities
+      parameters:
+        - name: X-Project-ID
+          in: header
+          description: Authorized active project
+          required: false
+          schema:
+            type:
+              - string
+              - "null"
+            format: uuid
+      responses:
+        "200":
+          description: The selected project can submit redaction
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TextRedactionCapabilities'
+        "400":
+          description: Invalid or repeated X-Project-ID selector
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "403":
+          description: A signed session with extraction permission is required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "404":
+          description: Project is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "429":
+          description: Rate limit exceeded for this caller. The body is the shared error envelope with code `rate_limited`; `Retry-After` and the `x-ratelimit-*` headers carry the wait.
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+              description: Seconds until this request may be retried.
+            x-ratelimit-after:
+              schema:
+                type: integer
+              description: Seconds until the rate-limit bucket admits another request.
+            x-ratelimit-limit:
+              schema:
+                type: integer
+              description: Maximum requests allowed in the current rate-limit burst.
+            x-ratelimit-remaining:
+              schema:
+                type: integer
+              description: Requests remaining in the current rate-limit burst.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "503":
+          description: The deployment or authorization lookup is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "504":
+          description: The server did not produce a response in time (`details.limit` is `handler`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+      security:
+        - bearer_auth: []
+    post:
+      tags:
+        - enrich
+      summary: Redact plain text synchronously using local patterns and optional literal terms
+      description: Available on licensed Standard singleton deployments with authentication enabled. This operation creates no job and stores only an audit event with replacement counts. It processes only the supplied string. Inspect the result before sharing it.
+      operationId: redact_text
+      parameters:
+        - name: X-Project-ID
+          in: header
+          description: Authorized active project
+          required: false
+          schema:
+            type:
+              - string
+              - "null"
+            format: uuid
+        - name: X-Xberg-Redaction-Mode
+          in: header
+          description: Set to signed-session to require a signed human session
+          required: false
+          schema:
+            type:
+              - string
+              - "null"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RedactTextRequest'
+        required: true
+      responses:
+        "200":
+          description: Redacted text and counts
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+              description: private, no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RedactTextResponse'
+        "400":
+          description: Invalid request or unsupported input
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "403":
+          description: Extraction permission is required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "404":
+          description: Project is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "408":
+          description: The request body stopped arriving before the upload completed (`details.limit` is `body_idle`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+        "413":
+          description: The encoded request is too large
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "415":
+          description: 'The request body was not sent with Content-Type: application/json'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "429":
+          description: Rate limit exceeded for this caller. The body is the shared error envelope with code `rate_limited`; `Retry-After` and the `x-ratelimit-*` headers carry the wait.
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+              description: Seconds until this request may be retried.
+            x-ratelimit-after:
+              schema:
+                type: integer
+              description: Seconds until the rate-limit bucket admits another request.
+            x-ratelimit-limit:
+              schema:
+                type: integer
+              description: Maximum requests allowed in the current rate-limit burst.
+            x-ratelimit-remaining:
+              schema:
+                type: integer
+              description: Requests remaining in the current rate-limit burst.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "500":
+          description: Redaction processing failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "503":
+          description: The project, redaction service, or audit service is temporarily unavailable
           content:
             application/json:
               schema:
@@ -2162,6 +2666,127 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
       security:
         - bearer_auth: []
+  /v1/invitations/accept:
+    post:
+      tags:
+        - members
+      summary: Accept a project invitation
+      description: Consumes a single-use token and returns the committed project membership. The verified email in the signed-in OIDC session must match the invitation recipient. Requires Standard singleton filesystem storage. Project enrollment and data room grants are separate.
+      operationId: accept_invitation
+      parameters:
+        - name: X-Project-ID
+          in: header
+          description: Optional selection that must match the token's project. The token selects its own project when omitted. Repeated headers are rejected.
+          required: false
+          schema:
+            type:
+              - string
+              - "null"
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AcceptInvitationRequest'
+        required: true
+      responses:
+        "200":
+          description: Invitation accepted and project membership created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemberResponse'
+        "400":
+          description: The invitation is expired or no longer pending, or the request is invalid; X-Project-ID must be a UUID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "401":
+          description: The session is missing, invalid, expired, or revoked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "403":
+          description: A signed-in OIDC session with a verified email is required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "404":
+          description: The token does not name an invitation for the verified recipient and selected project
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "408":
+          description: The request body stopped arriving before the upload completed (`details.limit` is `body_idle`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+        "409":
+          description: The invitee is already a project member
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "413":
+          description: The request body is larger than this deployment accepts
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "415":
+          description: 'The request body was not sent with Content-Type: application/json'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "429":
+          description: Rate limit exceeded for this caller. The body is the shared error envelope with code `rate_limited`; `Retry-After` and the `x-ratelimit-*` headers carry the wait.
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+              description: Seconds until this request may be retried.
+            x-ratelimit-after:
+              schema:
+                type: integer
+              description: Seconds until the rate-limit bucket admits another request.
+            x-ratelimit-limit:
+              schema:
+                type: integer
+              description: Maximum requests allowed in the current rate-limit burst.
+            x-ratelimit-remaining:
+              schema:
+                type: integer
+              description: Requests remaining in the current rate-limit burst.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "500":
+          description: The membership could not be created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "503":
+          description: Invitation storage or the required deployment profile is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "504":
+          description: The server did not produce a response in time (`details.limit` is `handler`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+      security:
+        - bearer_auth: []
   /v1/jobs:
     get:
       tags:
@@ -2260,6 +2885,110 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         "503":
           description: Session authentication is temporarily unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "504":
+          description: The server did not produce a response in time (`details.limit` is `handler`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+      security:
+        - bearer_auth: []
+  /v1/jobs/status:
+    post:
+      tags:
+        - jobs
+      summary: Read extraction job statuses in one project. First occurrences determine response order.
+      operationId: batch_job_status
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BatchJobStatusRequest'
+        required: true
+      responses:
+        "200":
+          description: Requested job statuses. Missing and unreadable jobs have a null status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BatchJobStatusResponse'
+        "400":
+          description: Invalid job IDs or request body
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "403":
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "404":
+          description: Requested project not visible to the caller
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "408":
+          description: The request body stopped arriving before the upload completed (`details.limit` is `body_idle`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+        "413":
+          description: Request body exceeds the status batch byte limit
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "415":
+          description: Request body must be JSON
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "429":
+          description: Rate limit exceeded for this caller. The body is the shared error envelope with code `rate_limited`; `Retry-After` and the `x-ratelimit-*` headers carry the wait.
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+              description: Seconds until this request may be retried.
+            x-ratelimit-after:
+              schema:
+                type: integer
+              description: Seconds until the rate-limit bucket admits another request.
+            x-ratelimit-limit:
+              schema:
+                type: integer
+              description: Maximum requests allowed in the current rate-limit burst.
+            x-ratelimit-remaining:
+              schema:
+                type: integer
+              description: Requests remaining in the current rate-limit burst.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "500":
+          description: Persistence error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "503":
+          description: Service unavailable
           content:
             application/json:
               schema:
@@ -2937,6 +3666,301 @@ paths:
                 $ref: '#/components/schemas/TimeoutErrorResponse'
       security:
         - {}
+  /v1/preset-suggestions:
+    get:
+      tags:
+        - presets
+      description: List the approved local model aliases available for preset suggestions in the selected project.
+      operationId: list_preset_suggestion_models
+      parameters:
+        - name: X-Project-ID
+          in: header
+          description: Authorized project UUID. Defaults to the session project.
+          required: false
+          schema:
+            type:
+              - string
+              - "null"
+            format: uuid
+      responses:
+        "200":
+          description: Configured local model aliases
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuggestionModelsResponse'
+        "400":
+          description: Malformed project selection; X-Project-ID must be a UUID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "401":
+          description: A live signed session is required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "403":
+          description: The original signed session is required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "404":
+          description: Suggestions or project unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "429":
+          description: Rate limit exceeded for this caller. The body is the shared error envelope with code `rate_limited`; `Retry-After` and the `x-ratelimit-*` headers carry the wait.
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+              description: Seconds until this request may be retried.
+            x-ratelimit-after:
+              schema:
+                type: integer
+              description: Seconds until the rate-limit bucket admits another request.
+            x-ratelimit-limit:
+              schema:
+                type: integer
+              description: Maximum requests allowed in the current rate-limit burst.
+            x-ratelimit-remaining:
+              schema:
+                type: integer
+              description: Requests remaining in the current rate-limit burst.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "503":
+          description: Suggestion metadata is temporarily unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "504":
+          description: The server did not produce a response in time (`details.limit` is `handler`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+      security:
+        - bearer_auth: []
+    post:
+      tags:
+        - Preset Suggestions
+      summary: Draft changes against an exact preset and explicitly selected retained extraction pages.
+      description: Propose schema edits from explicitly selected retained extraction pages using an approved local model. Returns a reviewable draft without saving a preset.
+      operationId: suggest_preset
+      parameters:
+        - name: X-Project-ID
+          in: header
+          description: Authorized project UUID. Defaults to the session project.
+          required: false
+          schema:
+            type:
+              - string
+              - "null"
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PresetSuggestionRequest'
+        required: true
+      responses:
+        "200":
+          description: Private validated draft
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PresetSuggestionDraftResponse'
+        "400":
+          description: Invalid suggestion selection; X-Project-ID must be a UUID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "401":
+          description: Original signed session is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "403":
+          description: Signed project membership required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "404":
+          description: Suggestion inputs or capability unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "408":
+          description: The request body stopped arriving before the upload completed (`details.limit` is `body_idle`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+        "409":
+          description: Suggestion baseline, source, or route changed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "413":
+          description: Suggestion exceeds the configured limits
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "415":
+          description: Expected an application/json request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "429":
+          description: Rate limit exceeded for this caller. The body is the shared error envelope with code `rate_limited`; `Retry-After` and the `x-ratelimit-*` headers carry the wait.
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+              description: Seconds until this request may be retried.
+            x-ratelimit-after:
+              schema:
+                type: integer
+              description: Seconds until the rate-limit bucket admits another request.
+            x-ratelimit-limit:
+              schema:
+                type: integer
+              description: Maximum requests allowed in the current rate-limit burst.
+            x-ratelimit-remaining:
+              schema:
+                type: integer
+              description: Requests remaining in the current rate-limit burst.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "503":
+          description: Suggestion service unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "504":
+          description: The server did not produce a response in time (`details.limit` is `handler`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+      security:
+        - bearer_auth: []
+  /v1/preset-suggestions/saved-presets/{preset_id}:
+    get:
+      tags:
+        - presets
+      description: Read the current revision and fingerprint of an accessible saved preset in the selected project.
+      operationId: get_preset_suggestion_baseline
+      parameters:
+        - name: preset_id
+          in: path
+          description: Saved preset UUID
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: X-Project-ID
+          in: header
+          description: Authorized project UUID. Defaults to the session project.
+          required: false
+          schema:
+            type:
+              - string
+              - "null"
+            format: uuid
+      responses:
+        "200":
+          description: Exact saved preset revision
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SavedSuggestionBaselineResponse'
+        "400":
+          description: Malformed project selection; X-Project-ID must be a UUID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "401":
+          description: A live signed session is required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "403":
+          description: The original signed session is required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "404":
+          description: Suggestions or saved preset unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "409":
+          description: Saved preset schema cannot be bound to a draft
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "429":
+          description: Rate limit exceeded for this caller. The body is the shared error envelope with code `rate_limited`; `Retry-After` and the `x-ratelimit-*` headers carry the wait.
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+              description: Seconds until this request may be retried.
+            x-ratelimit-after:
+              schema:
+                type: integer
+              description: Seconds until the rate-limit bucket admits another request.
+            x-ratelimit-limit:
+              schema:
+                type: integer
+              description: Maximum requests allowed in the current rate-limit burst.
+            x-ratelimit-remaining:
+              schema:
+                type: integer
+              description: Requests remaining in the current rate-limit burst.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "503":
+          description: Suggestion metadata is temporarily unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "504":
+          description: The server did not produce a response in time (`details.limit` is `handler`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+      security:
+        - bearer_auth: []
   /v1/presets:
     get:
       tags:
@@ -5198,6 +6222,229 @@ paths:
                 $ref: '#/components/schemas/TimeoutErrorResponse'
       security:
         - bearer_auth: []
+  /v1/projects/{project_id}/invitations:
+    post:
+      tags:
+        - members
+      summary: Create a project invitation
+      description: Creates a single-use project invitation for a verified email on Standard singleton filesystem storage. The response returns the token for private delivery to the invitee. Requires a verified OIDC session and current project invitation permission. Only project owners may invite another owner.
+      operationId: invite_user
+      parameters:
+        - name: project_id
+          in: path
+          description: The project to invite a teammate to
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: X-Project-ID
+          in: header
+          description: Optional selection that must match the path project. Repeated headers are rejected.
+          required: false
+          schema:
+            type:
+              - string
+              - "null"
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateInvitationRequest'
+        required: true
+      responses:
+        "201":
+          description: Invitation created with a single-use token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreateInvitationResponse'
+        "400":
+          description: Invalid email, role, custom role list, or project selector; X-Project-ID must be a UUID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "401":
+          description: The session is missing, invalid, expired, or revoked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "403":
+          description: The session or project permissions do not authorize the invitation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "404":
+          description: The selected project or custom role is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "408":
+          description: The request body stopped arriving before the upload completed (`details.limit` is `body_idle`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+        "409":
+          description: A pending invitation or active membership already exists for the email
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "413":
+          description: The request body is larger than this deployment accepts
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "415":
+          description: 'The request body was not sent with Content-Type: application/json'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "429":
+          description: Rate limit exceeded for this caller. The body is the shared error envelope with code `rate_limited`; `Retry-After` and the `x-ratelimit-*` headers carry the wait.
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+              description: Seconds until this request may be retried.
+            x-ratelimit-after:
+              schema:
+                type: integer
+              description: Seconds until the rate-limit bucket admits another request.
+            x-ratelimit-limit:
+              schema:
+                type: integer
+              description: Maximum requests allowed in the current rate-limit burst.
+            x-ratelimit-remaining:
+              schema:
+                type: integer
+              description: Requests remaining in the current rate-limit burst.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "500":
+          description: The invitation could not be created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "503":
+          description: Invitation storage or the required deployment profile is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "504":
+          description: The server did not produce a response in time (`details.limit` is `handler`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+      security:
+        - bearer_auth: []
+  /v1/projects/{project_id}/invitations/{invitation_id}:
+    delete:
+      tags:
+        - members
+      summary: Revoke a project invitation
+      description: Revokes a pending project invitation, including an expired pending invitation, so its token cannot be accepted and the email can be invited again. Requires Standard singleton filesystem storage, a verified OIDC session, and current project invitation revocation permission.
+      operationId: revoke_invitation
+      parameters:
+        - name: project_id
+          in: path
+          description: The invitation's project
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: invitation_id
+          in: path
+          description: The pending invitation to revoke
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: X-Project-ID
+          in: header
+          description: Optional selection that must match the path project. Repeated headers are rejected.
+          required: false
+          schema:
+            type:
+              - string
+              - "null"
+            format: uuid
+      responses:
+        "204":
+          description: Invitation revoked
+        "400":
+          description: Invalid path UUID or project selector; X-Project-ID must be a UUID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "401":
+          description: The session is missing, invalid, expired, or revoked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "403":
+          description: The session or project permissions do not authorize revocation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "404":
+          description: The selected project or pending invitation is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "429":
+          description: Rate limit exceeded for this caller. The body is the shared error envelope with code `rate_limited`; `Retry-After` and the `x-ratelimit-*` headers carry the wait.
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+              description: Seconds until this request may be retried.
+            x-ratelimit-after:
+              schema:
+                type: integer
+              description: Seconds until the rate-limit bucket admits another request.
+            x-ratelimit-limit:
+              schema:
+                type: integer
+              description: Maximum requests allowed in the current rate-limit burst.
+            x-ratelimit-remaining:
+              schema:
+                type: integer
+              description: Requests remaining in the current rate-limit burst.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "503":
+          description: Invitation storage or the required deployment profile is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "504":
+          description: The server did not produce a response in time (`details.limit` is `handler`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+      security:
+        - bearer_auth: []
   /v1/projects/{project_id}/rag-config:
     get:
       tags:
@@ -6092,7 +7339,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         "503":
-          description: Session authentication is temporarily unavailable
+          description: Session authentication or the collection ingest mode is unavailable
           content:
             application/json:
               schema:
@@ -6643,9 +7890,7 @@ paths:
           description: When supplied, availability is false unless it matches the current collection at the named path
           required: false
           schema:
-            type:
-              - string
-              - "null"
+            type: string
             format: uuid
       responses:
         "200":
@@ -6866,18 +8111,14 @@ paths:
           description: Required for a human session. For an API key, must name its project when supplied
           required: false
           schema:
-            type:
-              - string
-              - "null"
+            type: string
             format: uuid
         - name: X-Collection-ID
           in: header
           description: When supplied, must match the current collection at the named path
           required: false
           schema:
-            type:
-              - string
-              - "null"
+            type: string
             format: uuid
       requestBody:
         content:
@@ -7743,6 +8984,116 @@ paths:
                 $ref: '#/components/schemas/TimeoutErrorResponse'
       security:
         - bearer_auth: []
+  /v1/rooms/{room_id}/eligible-members:
+    get:
+      tags:
+        - rooms
+      summary: List eligible members of a data room
+      description: Lists current members of the selected project without an existing grant to this live room. Returns only their user IDs and display names. Requires the member manage right and Standard singleton filesystem storage.
+      operationId: list_room_eligible_members
+      parameters:
+        - name: room_id
+          in: path
+          description: Room ID
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: X-Project-ID
+          in: header
+          description: Optional authorized project UUID. Defaults to the project in the session.
+          required: false
+          schema:
+            type:
+              - string
+              - "null"
+            format: uuid
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+            default: 50
+            maximum: 100
+            minimum: 1
+        - name: offset
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+            default: 0
+            maximum: 1000000
+            minimum: 0
+      responses:
+        "200":
+          description: Eligible members listed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListRoomEligibleMembersResponse'
+        "400":
+          description: Invalid project selector or pagination parameters; X-Project-ID must be a UUID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "403":
+          description: A signed-in project member with member manage rights is required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "404":
+          description: The room does not exist or is unavailable to the caller
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "429":
+          description: Rate limit exceeded for this caller. The body is the shared error envelope with code `rate_limited`; `Retry-After` and the `x-ratelimit-*` headers carry the wait.
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+              description: Seconds until this request may be retried.
+            x-ratelimit-after:
+              schema:
+                type: integer
+              description: Seconds until the rate-limit bucket admits another request.
+            x-ratelimit-limit:
+              schema:
+                type: integer
+              description: Maximum requests allowed in the current rate-limit burst.
+            x-ratelimit-remaining:
+              schema:
+                type: integer
+              description: Requests remaining in the current rate-limit burst.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "503":
+          description: Room authorization or the required storage profile is temporarily unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "504":
+          description: The server did not produce a response in time (`details.limit` is `handler`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+      security:
+        - bearer_auth: []
   /v1/rooms/{room_id}/items:
     get:
       tags:
@@ -8240,6 +9591,106 @@ paths:
                 $ref: '#/components/schemas/TimeoutErrorResponse'
       security:
         - bearer_auth: []
+  /v1/rooms/{room_id}/leave:
+    post:
+      tags:
+        - rooms
+      summary: Leave a data room
+      description: Removes the signed-in project member's own live room grant. Transfer ownership before leaving as owner. Requires Standard singleton filesystem storage.
+      operationId: leave_room
+      parameters:
+        - name: room_id
+          in: path
+          description: Room ID
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: X-Project-ID
+          in: header
+          description: Optional authorized project UUID. Defaults to the project in the session.
+          required: false
+          schema:
+            type:
+              - string
+              - "null"
+            format: uuid
+      responses:
+        "204":
+          description: The caller left the room
+        "400":
+          description: Invalid project selector
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "403":
+          description: A signed-in project member with room read rights is required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "404":
+          description: The room or the caller's active grant is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "409":
+          description: The caller owns the room
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "429":
+          description: Rate limit exceeded for this caller. The body is the shared error envelope with code `rate_limited`; `Retry-After` and the `x-ratelimit-*` headers carry the wait.
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+              description: Seconds until this request may be retried.
+            x-ratelimit-after:
+              schema:
+                type: integer
+              description: Seconds until the rate-limit bucket admits another request.
+            x-ratelimit-limit:
+              schema:
+                type: integer
+              description: Maximum requests allowed in the current rate-limit burst.
+            x-ratelimit-remaining:
+              schema:
+                type: integer
+              description: Requests remaining in the current rate-limit burst.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "500":
+          description: Room member mutation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "503":
+          description: Room authorization or the required storage profile is temporarily unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "504":
+          description: The server did not produce a response in time (`details.limit` is `handler`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+      security:
+        - bearer_auth: []
   /v1/rooms/{room_id}/members:
     get:
       tags:
@@ -8285,12 +9736,21 @@ paths:
       responses:
         "200":
           description: Room members listed
+          headers:
+            X-Room-Eligible-Members:
+              schema:
+                type: string
+              description: project-members when the signed-in caller can discover eligible project members for the selected room
+            X-Room-Member-Management:
+              schema:
+                type: string
+              description: project-members when the signed-in caller can manage project member grants on the selected room
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ListRoomMembersResponse'
         "400":
-          description: Invalid project selector or pagination parameters
+          description: Invalid project selector or pagination parameters; X-Project-ID must be a UUID
           content:
             application/json:
               schema:
@@ -8338,6 +9798,903 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         "503":
           description: Room authorization or the required storage profile is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "504":
+          description: The server did not produce a response in time (`details.limit` is `handler`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+      security:
+        - bearer_auth: []
+    post:
+      tags:
+        - rooms
+      summary: Add a project member to a data room
+      description: Grants a current member of the selected project access to its live room as an editor or viewer. Requires the member manage right and Standard singleton filesystem storage.
+      operationId: add_room_member
+      parameters:
+        - name: room_id
+          in: path
+          description: Room ID
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: X-Project-ID
+          in: header
+          description: Optional authorized project UUID. Defaults to the project in the session.
+          required: false
+          schema:
+            type:
+              - string
+              - "null"
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddMemberRequest'
+        required: true
+      responses:
+        "201":
+          description: Member added
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoomMemberResponse'
+        "400":
+          description: Invalid project selector or member fields; X-Project-ID must be a UUID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "403":
+          description: A signed-in project member with member manage rights is required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "404":
+          description: The room or active project member grant is unavailable to the caller
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "408":
+          description: The request body stopped arriving before the upload completed (`details.limit` is `body_idle`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+        "409":
+          description: The user is already in the room or the room reached its member limit
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "413":
+          description: Request body is too large
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "415":
+          description: Request body must be application/json
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "422":
+          description: The target is not a member of the project
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "429":
+          description: Rate limit exceeded for this caller. The body is the shared error envelope with code `rate_limited`; `Retry-After` and the `x-ratelimit-*` headers carry the wait.
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+              description: Seconds until this request may be retried.
+            x-ratelimit-after:
+              schema:
+                type: integer
+              description: Seconds until the rate-limit bucket admits another request.
+            x-ratelimit-limit:
+              schema:
+                type: integer
+              description: Maximum requests allowed in the current rate-limit burst.
+            x-ratelimit-remaining:
+              schema:
+                type: integer
+              description: Requests remaining in the current rate-limit burst.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "500":
+          description: Room member mutation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "503":
+          description: Room authorization or the required storage profile is temporarily unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "504":
+          description: The server did not produce a response in time (`details.limit` is `handler`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+      security:
+        - bearer_auth: []
+  /v1/rooms/{room_id}/members/{user_id}:
+    delete:
+      tags:
+        - rooms
+      summary: Remove a member from a data room
+      description: Removes the grant of a current project member from a live room. The room owner stays. Requires the member manage right and Standard singleton filesystem storage.
+      operationId: remove_room_member
+      parameters:
+        - name: room_id
+          in: path
+          description: Room ID
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: user_id
+          in: path
+          description: User ID of the room member
+          required: true
+          schema:
+            type: string
+        - name: X-Project-ID
+          in: header
+          description: Optional authorized project UUID. Defaults to the project in the session.
+          required: false
+          schema:
+            type:
+              - string
+              - "null"
+            format: uuid
+      responses:
+        "204":
+          description: Member removed
+        "400":
+          description: Invalid project selector or member fields; X-Project-ID must be a UUID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "403":
+          description: A signed-in project member with member manage rights is required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "404":
+          description: The room or active project member grant is unavailable to the caller
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "409":
+          description: The selected member owns the room
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "429":
+          description: Rate limit exceeded for this caller. The body is the shared error envelope with code `rate_limited`; `Retry-After` and the `x-ratelimit-*` headers carry the wait.
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+              description: Seconds until this request may be retried.
+            x-ratelimit-after:
+              schema:
+                type: integer
+              description: Seconds until the rate-limit bucket admits another request.
+            x-ratelimit-limit:
+              schema:
+                type: integer
+              description: Maximum requests allowed in the current rate-limit burst.
+            x-ratelimit-remaining:
+              schema:
+                type: integer
+              description: Requests remaining in the current rate-limit burst.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "500":
+          description: Room member mutation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "503":
+          description: Room authorization or the required storage profile is temporarily unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "504":
+          description: The server did not produce a response in time (`details.limit` is `handler`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+      security:
+        - bearer_auth: []
+    patch:
+      tags:
+        - rooms
+      summary: Change the role of a room member
+      description: Changes a current project member's grant to editor or viewer on a live room. The room owner is immutable through this route. Requires the member manage right and Standard singleton filesystem storage.
+      operationId: change_room_member_role
+      parameters:
+        - name: room_id
+          in: path
+          description: Room ID
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: user_id
+          in: path
+          description: User ID of the room member
+          required: true
+          schema:
+            type: string
+        - name: X-Project-ID
+          in: header
+          description: Optional authorized project UUID. Defaults to the project in the session.
+          required: false
+          schema:
+            type:
+              - string
+              - "null"
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoomChangeRoleRequest'
+        required: true
+      responses:
+        "200":
+          description: Role changed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoomMemberResponse'
+        "400":
+          description: Invalid project selector or member fields; X-Project-ID must be a UUID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "403":
+          description: A signed-in project member with member manage rights is required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "404":
+          description: The room or active project member grant is unavailable to the caller
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "408":
+          description: The request body stopped arriving before the upload completed (`details.limit` is `body_idle`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+        "409":
+          description: The selected member owns the room
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "413":
+          description: Request body is too large
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "415":
+          description: Request body must be application/json
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "429":
+          description: Rate limit exceeded for this caller. The body is the shared error envelope with code `rate_limited`; `Retry-After` and the `x-ratelimit-*` headers carry the wait.
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+              description: Seconds until this request may be retried.
+            x-ratelimit-after:
+              schema:
+                type: integer
+              description: Seconds until the rate-limit bucket admits another request.
+            x-ratelimit-limit:
+              schema:
+                type: integer
+              description: Maximum requests allowed in the current rate-limit burst.
+            x-ratelimit-remaining:
+              schema:
+                type: integer
+              description: Requests remaining in the current rate-limit burst.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "500":
+          description: Room member mutation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "503":
+          description: Room authorization or the required storage profile is temporarily unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "504":
+          description: The server did not produce a response in time (`details.limit` is `handler`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+      security:
+        - bearer_auth: []
+  /v1/rooms/{room_id}/ownership:
+    post:
+      tags:
+        - rooms
+      summary: Transfer the ownership of a data room
+      description: Transfers the room to a current member of the selected project with an active room grant. Requires the room transfer right and Standard singleton filesystem storage.
+      operationId: transfer_room_ownership
+      parameters:
+        - name: room_id
+          in: path
+          description: Room ID
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: X-Project-ID
+          in: header
+          description: Optional authorized project UUID. Defaults to the project in the session.
+          required: false
+          schema:
+            type:
+              - string
+              - "null"
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoomTransferOwnershipRequest'
+        required: true
+      responses:
+        "204":
+          description: Ownership transferred
+        "400":
+          description: Invalid project selector or member fields
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "403":
+          description: A signed-in project member with room transfer rights is required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "404":
+          description: The room is unavailable to the caller
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "408":
+          description: The request body stopped arriving before the upload completed (`details.limit` is `body_idle`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+        "413":
+          description: Request body is too large
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "415":
+          description: Request body must be application/json
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "422":
+          description: The user cannot take the room or owns it already
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "429":
+          description: Rate limit exceeded for this caller. The body is the shared error envelope with code `rate_limited`; `Retry-After` and the `x-ratelimit-*` headers carry the wait.
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+              description: Seconds until this request may be retried.
+            x-ratelimit-after:
+              schema:
+                type: integer
+              description: Seconds until the rate-limit bucket admits another request.
+            x-ratelimit-limit:
+              schema:
+                type: integer
+              description: Maximum requests allowed in the current rate-limit burst.
+            x-ratelimit-remaining:
+              schema:
+                type: integer
+              description: Requests remaining in the current rate-limit burst.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "500":
+          description: Room member mutation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "503":
+          description: Room authorization or the required storage profile is temporarily unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "504":
+          description: The server did not produce a response in time (`details.limit` is `handler`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+      security:
+        - bearer_auth: []
+  /v1/rooms/{room_id}/publication:
+    get:
+      tags:
+        - rooms
+      summary: Get a data room's public metadata settings
+      description: Requires the publication opt-in, a signed-in member of the selected project, live room read rights, and the project publish right. Pro metadata publication does not allow downloads.
+      operationId: get_room_publication
+      parameters:
+        - name: room_id
+          in: path
+          description: Room ID
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: X-Project-ID
+          in: header
+          description: Optional authorized project UUID. Defaults to the project in the session.
+          required: false
+          schema:
+            type:
+              - string
+              - "null"
+            format: uuid
+      responses:
+        "200":
+          description: Publication settings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProPublicationResponse'
+        "400":
+          description: Invalid project selector; X-Project-ID must be a UUID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "403":
+          description: The caller lacks the required publication rights
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "404":
+          description: Publication settings are unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "429":
+          description: Rate limit exceeded for this caller. The body is the shared error envelope with code `rate_limited`; `Retry-After` and the `x-ratelimit-*` headers carry the wait.
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+              description: Seconds until this request may be retried.
+            x-ratelimit-after:
+              schema:
+                type: integer
+              description: Seconds until the rate-limit bucket admits another request.
+            x-ratelimit-limit:
+              schema:
+                type: integer
+              description: Maximum requests allowed in the current rate-limit burst.
+            x-ratelimit-remaining:
+              schema:
+                type: integer
+              description: Requests remaining in the current rate-limit burst.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "500":
+          description: Publication could not be read
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "503":
+          description: Room authorization or storage profile is temporarily unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "504":
+          description: The server did not produce a response in time (`details.limit` is `handler`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+      security:
+        - bearer_auth: []
+    put:
+      tags:
+        - rooms
+      summary: Stage or withdraw a data room's reviewed metadata
+      description: Requires the publication opt-in and both room read and project publish rights. Send the room version in If-Match. Staging pins a reviewed revision for approval. Live mode and downloads are unavailable.
+      operationId: set_room_publication
+      parameters:
+        - name: room_id
+          in: path
+          description: Room ID
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: X-Project-ID
+          in: header
+          description: Optional authorized project UUID. Defaults to the project in the session.
+          required: false
+          schema:
+            type:
+              - string
+              - "null"
+            format: uuid
+        - name: If-Match
+          in: header
+          description: Room version shown by the publication settings
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetPublicationRequest'
+        required: true
+      responses:
+        "200":
+          description: Publication updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProPublicationResponse'
+        "400":
+          description: Invalid project selector, version, publication mode, or download setting; X-Project-ID must be a UUID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "403":
+          description: The caller lacks the required publication rights
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "404":
+          description: Publication settings are unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "408":
+          description: The request body stopped arriving before the upload completed (`details.limit` is `body_idle`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+        "409":
+          description: A legacy publication requires explicit approval for Pro
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "412":
+          description: Room version changed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "413":
+          description: Request body is too large
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "415":
+          description: Request body must be application/json
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "422":
+          description: Invalid publication request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "428":
+          description: If-Match is required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "429":
+          description: Rate limit exceeded for this caller. The body is the shared error envelope with code `rate_limited`; `Retry-After` and the `x-ratelimit-*` headers carry the wait.
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+              description: Seconds until this request may be retried.
+            x-ratelimit-after:
+              schema:
+                type: integer
+              description: Seconds until the rate-limit bucket admits another request.
+            x-ratelimit-limit:
+              schema:
+                type: integer
+              description: Maximum requests allowed in the current rate-limit burst.
+            x-ratelimit-remaining:
+              schema:
+                type: integer
+              description: Requests remaining in the current rate-limit burst.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "500":
+          description: Publication could not be updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "503":
+          description: Room authorization or storage profile is temporarily unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "504":
+          description: The server did not produce a response in time (`details.limit` is `handler`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+      security:
+        - bearer_auth: []
+  /v1/rooms/{room_id}/publication/approval:
+    post:
+      tags:
+        - rooms
+      summary: Approve the current reviewed metadata revision
+      description: Requires Room Read and Project Data Room Publish rights. Send the room version in If-Match, and the exact generation and pinned revision in the body. An approval lasts 24 hours. An existing legacy publication must already be published in reviewed mode with downloads disabled.
+      operationId: approve_room_publication
+      parameters:
+        - name: room_id
+          in: path
+          description: Room ID
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: X-Project-ID
+          in: header
+          description: Optional authorized project UUID. Defaults to the project in the session.
+          required: false
+          schema:
+            type:
+              - string
+              - "null"
+            format: uuid
+        - name: If-Match
+          in: header
+          description: Room version shown by the publication settings
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApprovePublicationRequest'
+        required: true
+      responses:
+        "200":
+          description: Reviewed metadata approved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProPublicationResponse'
+        "400":
+          description: Invalid project selector, version, generation or revision; X-Project-ID must be a UUID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "403":
+          description: The caller lacks the required publication rights
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "404":
+          description: Publication approval is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "408":
+          description: The request body stopped arriving before the upload completed (`details.limit` is `body_idle`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+        "409":
+          description: No eligible reviewed publication
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "412":
+          description: Room version, publication generation or reviewed revision changed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "413":
+          description: Request body is too large
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "415":
+          description: Request body must be application/json
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "422":
+          description: Invalid approval request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "428":
+          description: If-Match is required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "429":
+          description: Rate limit exceeded for this caller. The body is the shared error envelope with code `rate_limited`; `Retry-After` and the `x-ratelimit-*` headers carry the wait.
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+              description: Seconds until this request may be retried.
+            x-ratelimit-after:
+              schema:
+                type: integer
+              description: Seconds until the rate-limit bucket admits another request.
+            x-ratelimit-limit:
+              schema:
+                type: integer
+              description: Maximum requests allowed in the current rate-limit burst.
+            x-ratelimit-remaining:
+              schema:
+                type: integer
+              description: Requests remaining in the current rate-limit burst.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "500":
+          description: Publication could not be approved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "503":
+          description: Room authorization or storage profile is temporarily unavailable
           content:
             application/json:
               schema:
@@ -9774,6 +12131,15 @@ paths:
         - {}
 components:
   schemas:
+    AcceptInvitationRequest:
+      type: object
+      description: Request to accept an invitation using its token.
+      required:
+        - token
+      properties:
+        token:
+          type: string
+          description: Invitation token received via email.
     AddItemRequest:
       type: object
       required:
@@ -9782,6 +12148,17 @@ components:
         document_id:
           type: string
           format: uuid
+      additionalProperties: false
+    AddMemberRequest:
+      type: object
+      required:
+        - user_id
+        - role
+      properties:
+        role:
+          $ref: '#/components/schemas/GrantableRole'
+        user_id:
+          type: string
       additionalProperties: false
     AnnotationKind:
       oneOf:
@@ -10010,6 +12387,21 @@ components:
       enum:
         - read
         - write
+    ApprovePublicationRequest:
+      type: object
+      required:
+        - generation
+        - published_revision
+      properties:
+        generation:
+          type: integer
+          format: int64
+          minimum: 0
+        published_revision:
+          type: integer
+          format: int64
+          minimum: 1
+      additionalProperties: false
     ArchiveEntry:
       type: object
       description: |-
@@ -10604,6 +12996,54 @@ components:
       enum:
         - completed
         - failed
+    BatchJobStatusEntry:
+      type: object
+      description: One requested extraction job's current lifecycle state.
+      required:
+        - id
+        - status
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Requested extraction job UUID.
+        status:
+          oneOf:
+            - $ref: '#/components/schemas/JobStatus'
+              description: Null for a missing or unreadable extraction job. Only the result endpoint can grant result access.
+            - type: "null"
+    BatchJobStatusRequest:
+      type: object
+      description: Project-scoped lookup for extraction job states.
+      required:
+        - job_ids
+      properties:
+        job_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+          description: Extraction job UUIDs in the desired response order.
+          maxItems: 100
+          minItems: 1
+        project_id:
+          type:
+            - string
+            - "null"
+          format: uuid
+          description: Project to read. Defaults to the authenticated project.
+      additionalProperties: false
+    BatchJobStatusResponse:
+      type: object
+      description: Statuses in first-occurrence request order, with duplicate IDs omitted.
+      required:
+        - jobs
+      properties:
+        jobs:
+          type: array
+          items:
+            $ref: '#/components/schemas/BatchJobStatusEntry'
+          description: One entry for each distinct requested UUID, including unavailable ones.
     BeginOAuthResponse:
       type: object
       description: OAuth connection response.
@@ -11022,6 +13462,20 @@ components:
         year_range:
           $ref: '#/components/schemas/YearRange'
           description: Earliest and latest publication years found in the file.
+    ClassificationCapabilities:
+      type: object
+      required:
+        - providers
+      properties:
+        providers:
+          type: array
+          items:
+            type: string
+            description: Explicit local model providers supported by the structured extraction API.
+            enum:
+              - ollama
+              - vllm
+          description: Keyless providers for the admitted project, subject to model endpoint policy.
     ClassificationLabel:
       type: object
       description: A single label + confidence pair.
@@ -12246,6 +14700,75 @@ components:
           type: string
           maxLength: 100
           minLength: 1
+    CreateInvitationRequest:
+      type: object
+      description: Request to create a project invitation.
+      required:
+        - email
+        - role
+      properties:
+        custom_role_id:
+          type:
+            - string
+            - "null"
+          format: uuid
+          description: Legacy singular custom role. Only valid with `MEMBER`.
+        custom_role_ids:
+          type:
+            - array
+            - "null"
+          items:
+            type: string
+            format: uuid
+          description: Additive custom roles. Only valid with `MEMBER`.
+        email:
+          type: string
+          description: Email address to invite.
+        role:
+          type: string
+          description: 'Role to assign: `"OWNER"` or `"MEMBER"`.'
+    CreateInvitationResponse:
+      type: object
+      description: |-
+        Response returned when creating an invitation. Includes the plaintext
+        token (for email delivery by the caller) and omits `status`/`created_at`,
+        which are implicit (`PENDING`, "now") at creation time.
+      required:
+        - id
+        - email
+        - role
+        - token
+        - expires_at
+      properties:
+        custom_role_id:
+          type:
+            - string
+            - "null"
+          format: uuid
+          description: First custom role for compatibility with singular-role clients.
+        custom_role_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+          description: Additive custom roles assigned on acceptance.
+        email:
+          type: string
+          description: Invited email address.
+        expires_at:
+          type: string
+          description: ISO 8601 expiration timestamp.
+        id:
+          type: string
+          description: Unique invitation identifier.
+        role:
+          type: string
+          description: Assigned role.
+        token:
+          type: string
+          description: |-
+            Invitation token to include in the invitation email link. Only
+            returned once, at creation time.
     CreateProjectRequest:
       type: object
       description: Create a Pro project with a name, a required URL-safe slug and optional quota overrides.
@@ -15076,6 +17599,12 @@ components:
 
         `job_type` is the stable wire discriminator. Keeping selection explicit
         lets clients accept future fields without making the variants ambiguous.
+    GrantableRole:
+      type: string
+      description: The presets a room owner may give. Ownership moves by transfer, never by invitation or role change.
+      enum:
+        - EDITOR
+        - VIEWER
     GridCell:
       type: object
       description: Individual grid cell with position and span metadata.
@@ -15217,12 +17746,22 @@ components:
         - license
         - rag
         - auto_tune
+        - structured_extraction
         - room_catalog_enabled
+        - room_membership_lifecycle_available
+        - room_public_metadata_available
         - self_hosted_structured_extraction_available
+        - self_hosted_structured_extraction_providers
+        - dashboard_classification_configured
         - standalone_textrank_available
       properties:
         auto_tune:
           $ref: '#/components/schemas/AutoTuneHealth'
+        dashboard_classification_configured:
+          type: boolean
+          description: |-
+            Whether this profile can support signed dashboard classification.
+            Use the authenticated classification-capabilities endpoint to check live project admission.
         license:
           $ref: '#/components/schemas/LicenseHealth'
         rag:
@@ -15230,11 +17769,26 @@ components:
         room_catalog_enabled:
           type: boolean
           description: Whether signed-in sessions can use the private room catalog on this profile.
+        room_membership_lifecycle_available:
+          type: boolean
+          description: Whether this runtime supports signed private room leave and ownership transfer.
+        room_public_metadata_available:
+          type: boolean
+          description: Whether this opted-in profile can serve explicitly approved public room metadata.
         self_hosted_structured_extraction_available:
           type: boolean
           description: |-
             Whether this deployment accepts explicit self-hosted structured extraction endpoints.
             Project authorization and endpoint policy still apply to every request.
+        self_hosted_structured_extraction_providers:
+          type: array
+          items:
+            type: string
+            description: Explicit local model providers supported by the structured extraction API.
+            enum:
+              - ollama
+              - vllm
+          description: Local providers currently enabled for new jobs.
         standalone_textrank_available:
           type: boolean
           description: |-
@@ -15242,6 +17796,8 @@ components:
             Authentication, project authorization and input limits still apply to every request.
         status:
           type: string
+        structured_extraction:
+          $ref: '#/components/schemas/StructuredExtractionHealth'
         tier:
           type: string
     HierarchicalBlock:
@@ -16859,6 +19415,27 @@ components:
             - "null"
           format: uuid
           description: Pass this value as `cursor` to fetch the next page. Null if this is the last page.
+    ListRoomEligibleMembersResponse:
+      type: object
+      required:
+        - members
+        - total
+        - limit
+        - offset
+      properties:
+        limit:
+          type: integer
+          format: int64
+        members:
+          type: array
+          items:
+            $ref: '#/components/schemas/RoomEligibleMemberResponse'
+        offset:
+          type: integer
+          format: int64
+        total:
+          type: integer
+          format: int64
     ListRoomMembersResponse:
       type: object
       required:
@@ -17244,6 +19821,53 @@ components:
             type: number
             format: double
           description: Flattened numeric entries of the `/Y` number format array.
+    MemberResponse:
+      type: object
+      description: Project member details.
+      required:
+        - id
+        - user_id
+        - role
+        - provisioning_source
+        - created_at
+      properties:
+        created_at:
+          type: string
+          description: ISO 8601 creation timestamp.
+        custom_role_id:
+          type:
+            - string
+            - "null"
+          format: uuid
+          description: First custom role for compatibility with singular-role clients.
+        custom_role_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+          description: Additive custom roles for a `MEMBER`.
+        display_name:
+          type:
+            - string
+            - "null"
+          description: Member's display name, when known.
+        email:
+          type:
+            - string
+            - "null"
+          description: Member's email address, when known.
+        id:
+          type: string
+          description: Unique member identifier.
+        provisioning_source:
+          type: string
+          description: 'Membership authority: `manual` or `scim`.'
+        role:
+          type: string
+          description: Member's role in the project (e.g. `"OWNER"`, `"MEMBER"`).
+        user_id:
+          type: string
+          description: User ID of the member.
     Metadata:
       type: object
       description: |-
@@ -18027,7 +20651,9 @@ components:
           description: |-
             Recognition confidence: how confident about the text content.
 
-            Range: 0.0 to 1.0.
+            Range: 0.0 to 1.0. When the element's `backend_metadata` has
+            `recognition_confidence_unavailable: true`, the backend measured no confidence and
+            this 0.0 is a placeholder, not a low score.
     OcrConfig:
       type: object
       description: OCR backend and language configuration.
@@ -18127,7 +20753,14 @@ components:
       properties:
         backend_metadata:
           type: object
-          description: Backend-specific metadata that doesn't fit the unified schema.
+          description: |-
+            Backend-specific metadata that doesn't fit the unified schema.
+
+            `recognition_confidence_unavailable: true` marks an element whose backend reported no
+            recognition confidence, such as VLM OCR text: `confidence.recognition` is then a 0.0
+            placeholder, which confidence aggregates and `min_confidence` filtering ignore. Xberg sets
+            it on elements it builds from OCR text without a confidence; a backend that returns
+            `ocr_elements` directly sets it to mark a confidence it did not measure.
           additionalProperties: {}
           propertyNames:
             type: string
@@ -19647,6 +22280,38 @@ components:
         output_url:
           type: string
           description: URL path (relative to the API root) to fetch the reference output JSON.
+    PresetSuggestionDraftResponse:
+      type: object
+      description: OpenAPI envelope for the validated draft, with no retained source payload.
+      required:
+        - baseline
+        - schema
+        - changes
+      properties:
+        baseline:
+          type: object
+        changes:
+          type: array
+          items:
+            type: object
+        schema:
+          type: object
+    PresetSuggestionRequest:
+      type: object
+      required:
+        - baseline
+        - model
+        - samples
+      properties:
+        baseline:
+          $ref: '#/components/schemas/SuggestionBaseline'
+        model:
+          type: string
+        samples:
+          type: array
+          items:
+            $ref: '#/components/schemas/SuggestionSample'
+      additionalProperties: false
     PresetSummary:
       type: object
       description: Lightweight projection of a preset, returned by `GET /v1/presets`.
@@ -19875,6 +22540,16 @@ components:
               type: boolean
               description: Whether the integration hub is configured to establish OAuth connections.
       description: Pro integration page and the instance's OAuth connection capability.
+    ProPublicationResponse:
+      allOf:
+        - $ref: '#/components/schemas/PublicationResponse'
+        - type: object
+          properties:
+            approval_expires_at:
+              type:
+                - string
+                - "null"
+              format: date-time
     ProReadinessChecks:
       type: object
       description: Per-dependency readiness results.
@@ -20098,6 +22773,108 @@ components:
           type: integer
           description: Total number of email messages found in the PST archive.
           minimum: 0
+    PublicItemResponse:
+      type: object
+      description: One item of a published room.
+      required:
+        - item_ref
+        - filename
+        - mime_type
+        - size_bytes
+        - updated_at
+      properties:
+        filename:
+          type: string
+        item_ref:
+          type: string
+        mime_type:
+          type: string
+        size_bytes:
+          type: integer
+          format: int64
+        updated_at:
+          type: string
+          format: date-time
+    PublicItemsResponse:
+      type: object
+      description: One page of the items of a published room.
+      required:
+        - items
+        - total
+        - limit
+        - offset
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PublicItemResponse'
+        limit:
+          type: integer
+          format: int64
+        offset:
+          type: integer
+          format: int64
+        total:
+          type: integer
+          format: int64
+    PublicRoomResponse:
+      type: object
+      description: A published room as a visitor sees it.
+      required:
+        - name
+      properties:
+        description:
+          type:
+            - string
+            - "null"
+        name:
+          type: string
+    PublicationModeName:
+      type: string
+      enum:
+        - live
+        - reviewed
+    PublicationResponse:
+      type: object
+      required:
+        - room_version
+        - state
+        - mode
+        - download_allowed
+        - generation
+      properties:
+        download_allowed:
+          type: boolean
+        generation:
+          type: integer
+          format: int64
+        mode:
+          $ref: '#/components/schemas/PublicationModeName'
+        pending_changes:
+          type:
+            - integer
+            - "null"
+          format: int64
+          description: The documents that differ from the pinned revision. Null unless the room is reviewed and published.
+        published_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+        published_revision:
+          type:
+            - integer
+            - "null"
+          format: int64
+        room_version:
+          type: integer
+          format: int64
+        slug:
+          type:
+            - string
+            - "null"
+        state:
+          $ref: '#/components/schemas/PublicationStateName'
     PublicationStateName:
       type: string
       enum:
@@ -20385,6 +23162,77 @@ components:
         status:
           type: string
           description: '`ready` or `not_ready`'
+    RedactTextRequest:
+      type: object
+      required:
+        - text
+      properties:
+        categories:
+          type: array
+          items:
+            $ref: '#/components/schemas/RedactionCategory'
+          description: An empty list selects the engine's default local patterns. Select national identifier categories explicitly.
+          maxItems: 8
+        literal_terms:
+          type: array
+          items:
+            $ref: '#/components/schemas/RedactionLiteral'
+          description: |-
+            Up to 32 literal terms, each between 1 and 256 UTF-8 bytes. The sum of worst-case matches
+            across distinct terms must stay at or below 32,768 before overlaps are resolved.
+          maxItems: 32
+        strategy:
+          $ref: '#/components/schemas/TextRedactionStrategy'
+        text:
+          type: string
+          description: Plain text, with a maximum decoded size of 128 KiB.
+      additionalProperties: false
+    RedactTextResponse:
+      type: object
+      required:
+        - text
+        - counts
+      properties:
+        counts:
+          $ref: '#/components/schemas/RedactionCounts'
+        text:
+          type: string
+    RedactionCategory:
+      type: string
+      enum:
+        - email
+        - phone
+        - ssn
+        - credit_card
+        - postal_code
+        - ip_address
+        - iban
+        - swift_bic
+        - national_id
+        - tax_id
+        - social_security_id
+        - health_insurance_id
+        - identity_document
+        - passport_number
+    RedactionCounts:
+      type: object
+      required:
+        - total
+        - by_category
+      properties:
+        by_category:
+          type: object
+          description: Counts by fixed category identifier. All caller-supplied literals use `custom`.
+          additionalProperties:
+            type: integer
+            format: int32
+            minimum: 0
+          propertyNames:
+            type: string
+        total:
+          type: integer
+          format: int32
+          minimum: 0
     RedactionFinding:
       type: object
       description: 'One redaction event: which span was rewritten, why, and with what.'
@@ -20428,6 +23276,16 @@ components:
         strategy:
           $ref: '#/components/schemas/RedactionStrategy'
           description: Strategy applied to this finding (mask, hash, token-replace, drop).
+    RedactionLiteral:
+      type: object
+      required:
+        - value
+      properties:
+        case_sensitive:
+          type: boolean
+        value:
+          type: string
+      additionalProperties: false
     RedactionReport:
       type: object
       description: |-
@@ -20959,6 +23817,25 @@ components:
         - deletion
         - format_change
         - comment
+    RoomChangeRoleRequest:
+      type: object
+      required:
+        - role
+      properties:
+        role:
+          $ref: '#/components/schemas/GrantableRole'
+      additionalProperties: false
+    RoomEligibleMemberResponse:
+      type: object
+      required:
+        - user_id
+      properties:
+        display_name:
+          type:
+            - string
+            - "null"
+        user_id:
+          type: string
     RoomItemResponse:
       type: object
       required:
@@ -21093,6 +23970,14 @@ components:
           type:
             - string
             - "null"
+    RoomTransferOwnershipRequest:
+      type: object
+      required:
+        - user_id
+      properties:
+        user_id:
+          type: string
+      additionalProperties: false
     RoutingFallbackReason:
       type: string
       description: Why a routing-enabled run produced a global-only profile.
@@ -21255,6 +24140,28 @@ components:
             registry (`options.preset`); a saved preset never routes there. On Xberg
             Pro a saved preset contributes its `schema`, `system_prompt` and
             `context_template`, and nothing else.
+    SavedSuggestionBaselineKind:
+      type: string
+      enum:
+        - saved
+    SavedSuggestionBaselineResponse:
+      type: object
+      description: Saved preset binding serialized with the same revision and fingerprint used at suggestion time.
+      required:
+        - kind
+        - preset_id
+        - updated_at
+        - fingerprint
+      properties:
+        fingerprint:
+          type: string
+        kind:
+          $ref: '#/components/schemas/SavedSuggestionBaselineKind'
+        preset_id:
+          type: string
+          format: uuid
+        updated_at:
+          type: string
     SchemaCompliance:
       type: string
       description: |-
@@ -21309,6 +24216,23 @@ components:
       properties:
         enabled:
           type: boolean
+    SetPublicationRequest:
+      type: object
+      description: The settings to make true. A field that is absent keeps its stored value.
+      required:
+        - state
+      properties:
+        download_allowed:
+          type:
+            - boolean
+            - "null"
+        mode:
+          oneOf:
+            - $ref: '#/components/schemas/PublicationModeName'
+            - type: "null"
+        state:
+          $ref: '#/components/schemas/PublicationStateName'
+      additionalProperties: false
     SetRagConfigRequest:
       type: object
       description: Request to set a project's RAG configuration (`PUT .../rag-config`).
@@ -21408,6 +24332,95 @@ components:
         strict:
           type: boolean
           description: Strict mode — output must match the schema exactly (provider-dependent).
+      additionalProperties: false
+    StructuredExtractionHealth:
+      type: object
+      description: Whether structured extraction can run on this deployment without a model in the request.
+      required:
+        - model_configured
+        - preset_pipeline_configured
+      properties:
+        model_configured:
+          type: boolean
+          description: |-
+            Whether this deployment has a structured-extraction model a request that pins none runs
+            on: `XBERG_STRUCTURED_DEFAULT_MODEL`, or its fallback, with a provider that
+            authenticates from the environment. `false` means an inline schema or a saved preset
+            without `structured_extraction.llm` is refused with `400`.
+        preset_pipeline_configured:
+          type: boolean
+          description: |-
+            Whether a curated preset runs on this deployment's vision pipeline. A curated preset
+            then needs no structured-extraction model of its own.
+    SuggestionBaseline:
+      oneOf:
+        - type: object
+          required:
+            - id
+            - version
+            - fingerprint
+            - kind
+          properties:
+            fingerprint:
+              type: string
+            id:
+              type: string
+            kind:
+              type: string
+              enum:
+                - builtin
+            version:
+              type: string
+        - type: object
+          required:
+            - preset_id
+            - updated_at
+            - fingerprint
+            - kind
+          properties:
+            fingerprint:
+              type: string
+            kind:
+              type: string
+              enum:
+                - saved
+            preset_id:
+              type: string
+              format: uuid
+            updated_at:
+              type: string
+    SuggestionModelsResponse:
+      type: object
+      description: Configured local model aliases visible to a signed project member.
+      required:
+        - models
+      properties:
+        models:
+          type: array
+          items:
+            type: string
+    SuggestionSample:
+      type: object
+      required:
+        - job_id
+        - result_ordinal
+        - pages
+      properties:
+        job_id:
+          type: string
+          format: uuid
+        pages:
+          type: array
+          items:
+            type: integer
+            format: int32
+            minimum: 0
+        result_ordinal:
+          type: integer
+          format: int32
+          description: Supply 1 for the single retained result from a completed job.
+          maximum: 1
+          minimum: 1
       additionalProperties: false
     SummaryStrategy:
       type: string
@@ -21834,6 +24847,18 @@ components:
           format: int32
           description: Number of words
           minimum: 0
+    TextRedactionCapabilities:
+      type: object
+      required:
+        - available
+      properties:
+        available:
+          type: boolean
+    TextRedactionStrategy:
+      type: string
+      enum:
+        - mask
+        - drop
     TimeoutErrorBody:
       type: object
       description: Error body of a request-timeout response.
@@ -22731,6 +25756,8 @@ tags:
     description: OIDC/Google human login endpoints
   - name: projects
     description: Project management endpoints
+  - name: members
+    description: Project teammate enrollment
   - name: rooms
     description: Project data room catalog
   - name: integrations
