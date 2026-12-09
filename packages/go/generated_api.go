@@ -8406,7 +8406,7 @@ type ListWebhookDeliveriesResponse struct {
 type LlmConfig struct {
 	// ApiKey Nonblank caller key for Enterprise provider-default or keyed gateway requests. Omit only for a
 	// qualified explicit self-hosted endpoint. Explicit `null` is rejected.
-	ApiKey string `json:"api_key"`
+	ApiKey string `json:"api_key,omitempty"`
 
 	// BaseUrl Override the provider base URL. Required for Enterprise `ollama/<bare-model>` and `vllm/<bare-model>` requests and checked against the operator's `VLM_ENDPOINT_ALLOWLIST`.
 	BaseUrl *string `json:"base_url,omitempty"`

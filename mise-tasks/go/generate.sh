@@ -19,16 +19,14 @@ set -euo pipefail
 root="$MISE_CONFIG_ROOT"
 config_tool=github.com/xberg-io/sdks/tools/oapi-schemaset-config
 
-# ~keep Keep the exported LlmConfig.ApiKey string and JSON tag used by older clients. The
-# Enterprise server still validates the keyed and self-hosted variants. The
-# compatibility view leaves the published OpenAPI schema intact.
+# ~keep Keep LlmConfig.ApiKey a string for existing Go callers. Standard JSON encoding
+# omits the empty key for self-hosted providers and preserves anonymous embedding.
+# The compatibility view leaves the published OpenAPI schema intact.
 api_spec=$(mktemp "${TMPDIR:-/tmp}/xberg-sdk-go-api.XXXXXX")
 trap 'rm -f -- "$api_spec"' EXIT
 yq -P -oy '
-  (.components.schemas.LlmConfig | select(has("allOf"))) |= (
-    .allOf[0] |
-    .required += ["api_key"]
-  )
+  (.components.schemas.LlmConfig | select(has("allOf"))) |= .allOf[0] |
+  (.components.schemas.LlmConfig.properties.api_key | select(. != null))."x-go-type-skip-optional-pointer" = true
 ' "$root/spec/api/openapi.yaml" >"$api_spec"
 go tool oapi-codegen --config oapi-codegen-api.yaml "$api_spec"
 go run "$config_tool" \

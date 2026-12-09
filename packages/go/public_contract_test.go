@@ -156,6 +156,9 @@ func TestPublicContractV090FieldsAreStable(t *testing.T) {
 			switch {
 			case !ok:
 				problems = append(problems, name+"."+field+": removed")
+			// Self-hosted LLMs require key omission. Keep both the field type and the JSON name pinned.
+			case exempt && name == "LlmConfig" && field == "ApiKey" &&
+				want == "string `json:\"api_key\"`" && have == "string `json:\"api_key,omitempty\"`":
 			case have != want:
 				problems = append(problems, name+"."+field+": was `"+want+"`, now `"+have+"`")
 			}
