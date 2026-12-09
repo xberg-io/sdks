@@ -65,6 +65,26 @@ async def test_job_page_inventory_preserves_sparse_pages(base_url: str, target: 
 
 @pytest.mark.parametrize("asynchronous", [False, True])
 @respx.mock
+async def test_pro_page_image_uses_the_explicit_project_over_the_inherited_header(
+    base_url: str, asynchronous: bool
+) -> None:
+    route = respx.get(f"{base_url}/v1/jobs/job%2Fid/pages/4").respond(200, content=b"synthetic-png")
+    headers = {"x-project-id": "33333333-3333-4333-8333-333333333333"}
+    if asynchronous:
+        async with AsyncXbergClient(base_url=base_url, target="pro", headers=headers) as client:
+            image = await client.get_job_page("job/id", 4, project_id=PROJECT)
+    else:
+        with XbergClient(base_url=base_url, target="pro", headers=headers) as sync_client:
+            image = sync_client.get_job_page("job/id", 4, project_id=PROJECT)
+
+    assert image == b"synthetic-png"
+    assert route.call_count == 1
+    assert "X-Project-ID" not in route.calls.last.request.headers
+    assert route.calls.last.request.url.params == httpx.QueryParams({"project_id": PROJECT})
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+@respx.mock
 async def test_bind_integration_rag_target_sends_collection_and_handles_empty_success(
     base_url: str, asynchronous: bool
 ) -> None:

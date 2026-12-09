@@ -1,7 +1,6 @@
-"""Coverage for the Enterprise data-room and project-document operations.
+"""Coverage for data-room and project-document operations.
 
-Every data-room route is Enterprise-only, so each method is tier-gated. Three
-behaviours are specific to this surface and are pinned here: the room writes
+These tests cover shared and Enterprise-specific routes, including room writes
 that take ``If-Match`` (412/428 map to the precondition errors), the public
 ``/public/rooms`` routes that must send no credential, and the 404
 ``data_room.disabled`` answer a plan without data rooms gives on every route.
@@ -257,6 +256,11 @@ SHARED_METHODS = {
     "reorder_room_items",
     "remove_room_item",
     "list_room_members",
+    "add_room_member",
+    "change_room_member_role",
+    "remove_room_member",
+    "transfer_room_ownership",
+    "leave_room",
 }
 ROOM_OPERATIONS_BY_TIER = [("pro", *case) for case in OPERATIONS if case[0] in SHARED_METHODS] + [
     ("enterprise", *case) for case in OPERATIONS
