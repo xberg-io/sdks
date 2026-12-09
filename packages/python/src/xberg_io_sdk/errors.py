@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from typing import TYPE_CHECKING, Any
@@ -162,9 +163,11 @@ def parse_retry_after(value: str | None) -> float | None:
         return None
     stripped = value.strip()
     try:
-        return float(stripped)
+        delay = float(stripped)
     except ValueError:
         pass
+    else:
+        return delay if math.isfinite(delay) and delay >= 0 else None
     try:
         target = parsedate_to_datetime(stripped)
     except (TypeError, ValueError):

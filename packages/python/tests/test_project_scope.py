@@ -12,10 +12,13 @@ from urllib.parse import parse_qs, urlsplit
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
+import httpx
 import pytest
+import respx
 
 from tests.conftest import make_job_payload, make_job_result_payload
 from xberg_io_sdk import AsyncXbergClient, XbergClient, XbergError
+from xberg_io_sdk import TimeoutError as ClientTimeoutError
 
 PROJECT_ID = "11111111-1111-4111-8111-111111111111"
 JOB_ID = "22222222-2222-4222-8222-222222222222"
@@ -38,6 +41,13 @@ def project_server() -> Iterator[tuple[str, list[tuple[str, str, str | None]]]]:
         def do_POST(self) -> None:
             body = self.rfile.read(int(self.headers["Content-Length"]))
             seen.append(("POST", self.path, self.headers.get("X-Project-ID")))
+            if self.path == "/v1/jobs/status":
+                request = json.loads(body)
+                if request.get("project_id") != PROJECT_ID:
+                    self.respond(404, {"error": {"code": "job_not_found"}})
+                    return
+                self.respond(200, {"jobs": [{"id": job_id, "status": "completed"} for job_id in request["job_ids"]]})
+                return
             ids = [JOB_ID, OTHER_JOB_ID] if body.count(b"filename=") == 2 else [JOB_ID]
             self.respond(202, {"job_ids": ids})
 
@@ -78,10 +88,13 @@ def assert_scoped_trace(seen: list[tuple[str, str, str | None]], target: str | N
     probes = [row for row in seen if row[1] == "/healthz"]
     assert len(probes) == (1 if target is None else 0)
     operations = [row for row in seen if row[1] != "/healthz"]
-    assert len(operations) == 14
-    assert [row[0] for row in operations].count("POST") == 2
+    assert len(operations) == 15
+    assert [row[0] for row in operations].count("POST") == 3
     for method, path, header in operations:
-        if method == "POST":
+        if path == "/v1/jobs/status":
+            assert method == "POST"
+            assert header is None
+        elif method == "POST":
             assert header == PROJECT_ID
             assert path == "/v1/extract"
         else:
@@ -176,3 +189,47 @@ def test_scoped_call_does_not_change_client_headers_or_later_unscoped_url(projec
         ("GET", f"/v1/jobs/{JOB_ID}?project_id={PROJECT_ID}", "default-project"),
         ("GET", f"/v1/jobs/{JOB_ID}", "default-project"),
     ]
+
+
+@pytest.mark.parametrize("bulk", [False, True])
+def test_sync_wait_tier_probe_uses_the_caller_budget(base_url: str, bulk: bool) -> None:
+    with respx.mock() as router:
+        probe = router.get(f"{base_url}/healthz").mock(return_value=httpx.Response(200, json={"tier": "pro"}))
+        if bulk:
+            router.post(f"{base_url}/v1/jobs/status").mock(
+                return_value=httpx.Response(200, json={"jobs": [{"id": JOB_ID, "status": "completed"}]})
+            )
+        router.get(f"{base_url}/v1/jobs/{JOB_ID}", params={"project_id": PROJECT_ID}).mock(
+            return_value=httpx.Response(200, json=make_job_payload(job_id=JOB_ID, status="completed"))
+        )
+        with XbergClient(base_url=base_url, timeout=30.0) as client:
+            if bulk:
+                client.wait_for_jobs([JOB_ID], project_id=PROJECT_ID, timeout=1.0)
+            else:
+                client.wait_for_job(JOB_ID, project_id=PROJECT_ID, timeout=1.0)
+
+    assert probe.call_count == 1
+    assert 0 < probe.calls.last.request.extensions["timeout"]["read"] <= 1.0
+
+
+@pytest.mark.parametrize("bulk", [False, True])
+async def test_async_wait_tier_discovery_uses_the_caller_budget(base_url: str, bulk: bool) -> None:
+    probe_started = asyncio.Event()
+
+    async def probe(_request: httpx.Request) -> httpx.Response:
+        probe_started.set()
+        await asyncio.Event().wait()
+        return httpx.Response(200, json={"tier": "pro"})
+
+    with respx.mock(assert_all_called=False) as router:
+        router.get(f"{base_url}/healthz").mock(side_effect=probe)
+        async with AsyncXbergClient(base_url=base_url) as client:
+            request = (
+                client.wait_for_jobs([JOB_ID], project_id=PROJECT_ID, timeout=0.1)
+                if bulk
+                else client.wait_for_job(JOB_ID, project_id=PROJECT_ID, timeout=0.1)
+            )
+            with pytest.raises(ClientTimeoutError):
+                await asyncio.wait_for(request, timeout=1.0)
+
+    assert probe_started.is_set()
