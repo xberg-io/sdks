@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import time
+from uuid import UUID
 
 import httpx
 import pytest
@@ -211,10 +212,10 @@ async def test_bulk_wait_deduplicates_polling_and_fetches_terminal_metadata(
 
         if asynchronous:
             async with AsyncXbergClient(api_key=api_key, base_url=base_url) as client:
-                jobs = await client.wait_for_jobs([first, second, first], poll_interval=0.01)
+                jobs = await client.wait_for_jobs([first, UUID(second), UUID(first)], poll_interval=0.01)
         else:
             with XbergClient(api_key=api_key, base_url=base_url) as client:
-                jobs = client.wait_for_jobs([first, second, first], poll_interval=0.01)
+                jobs = client.wait_for_jobs([first, UUID(second), UUID(first)], poll_interval=0.01)
 
     assert [str(job.id) for job in jobs] == [first, second, first]
     assert [json.loads(call.request.content)["job_ids"] for call in status.calls] == [[first, second], [second]]

@@ -870,7 +870,9 @@ def _next_interval(current: float, backoff: BackoffStrategy) -> float:
     return min(current * _BACKOFF_FACTOR, _MAX_BACKOFF_INTERVAL)
 
 
-def _canonical_job_id(job_id: str) -> str:
+def _canonical_job_id(job_id: str | UUID) -> str:
+    if isinstance(job_id, UUID):
+        return str(job_id)
     try:
         return str(UUID(job_id))
     except ValueError:
@@ -936,7 +938,7 @@ class _BulkJobWait:
     legacy: bool = False
 
     @classmethod
-    def start(cls, job_ids: Iterable[str], timeout: float) -> Self:
+    def start(cls, job_ids: Iterable[str | UUID], timeout: float) -> Self:
         ids = [_canonical_job_id(job_id) for job_id in job_ids]
         return cls(ids, dict.fromkeys(ids), time.monotonic() + timeout)
 
@@ -1546,7 +1548,7 @@ class XbergClient(_BaseClient):
 
     def wait_for_jobs(
         self,
-        job_ids: Iterable[str],
+        job_ids: Iterable[str | UUID],
         *,
         timeout: float = _DEFAULT_WAIT_TIMEOUT,
         poll_interval: float = _DEFAULT_POLL_INTERVAL,
@@ -3501,7 +3503,7 @@ class AsyncXbergClient(_BaseClient):
 
     async def wait_for_jobs(
         self,
-        job_ids: Iterable[str],
+        job_ids: Iterable[str | UUID],
         *,
         timeout: float = _DEFAULT_WAIT_TIMEOUT,
         poll_interval: float = _DEFAULT_POLL_INTERVAL,
