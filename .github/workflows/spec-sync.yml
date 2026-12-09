@@ -21,18 +21,37 @@ permissions:
   contents: write
   pull-requests: write
 
-concurrency:
-  # The weekly cron, a release-driven repository_dispatch and a manual run can all
-  # fire close together; without a group two syncs race on the same regenerate
-  # branch. Never cancelled: a run that is interrupted after committing but before
-  # opening its PR leaves the branch half-written, so a second run queues instead.
-  group: spec-sync
-  cancel-in-progress: false
-
 jobs:
+  resolve:
+    name: Resolve upstream ref
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      ref: ${{ steps.ref.outputs.ref }}
+      version: ${{ steps.ref.outputs.version }}
+      edition: ${{ steps.ref.outputs.edition }}
+      branch: ${{ steps.ref.outputs.branch }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Resolve upstream ref
+        # ~keep Scheduled runs track upstream main. Release dispatches supply the published tag.
+        id: ref
+        env:
+          PAYLOAD_REF: ${{ github.event.client_payload.ref || inputs.upstream_tag }}
+          PAYLOAD_VERSION: ${{ github.event.client_payload.version }}
+          PAYLOAD_EDITION: ${{ github.event.client_payload.edition }}
+        run: bash scripts/spec-sync.sh resolve
+
   sync:
     name: refresh vendored OpenAPI specs
     runs-on: ubuntu-latest
+    needs: resolve
+    concurrency:
+      group: spec-sync-${{ needs.resolve.outputs.branch }}
+      cancel-in-progress: false
     env:
       # uv must use the interpreter mise installed, not download its own. ~keep
       UV_PYTHON_PREFERENCE: only-system
@@ -70,21 +89,12 @@ jobs:
           key: uv-${{ runner.os }}-${{ steps.python.outputs.version }}-${{ hashFiles('uv.lock') }}
           restore-keys: uv-${{ runner.os }}-${{ steps.python.outputs.version }}-
 
-      - name: Resolve upstream ref
-        # ~keep Scheduled runs track upstream main. Release dispatches supply the published tag.
-        id: ref
-        env:
-          PAYLOAD_REF: ${{ github.event.client_payload.ref || inputs.upstream_tag }}
-          PAYLOAD_VERSION: ${{ github.event.client_payload.version }}
-          PAYLOAD_EDITION: ${{ github.event.client_payload.edition }}
-        run: mise run spec:sync:resolve
-
       - name: Checkout xberg-enterprise
         uses: actions/checkout@v7
         with:
           repository: xberg-io/xberg-enterprise
           path: ${{ env.XBERG_ENTERPRISE_DIR }}
-          ref: ${{ steps.ref.outputs.edition == 'all' && steps.ref.outputs.ref || format('refs/tags/{0}', steps.ref.outputs.ref) }}
+          ref: ${{ needs.resolve.outputs.edition == 'all' && needs.resolve.outputs.ref || format('refs/tags/{0}', needs.resolve.outputs.ref) }}
           token: ${{ steps.app-token.outputs.token }}
 
       - name: Resolve upstream commit
@@ -93,7 +103,7 @@ jobs:
 
       - name: Normalise the selected upstream spec planes
         env:
-          SPEC_SYNC_EDITION: ${{ steps.ref.outputs.edition }}
+          SPEC_SYNC_EDITION: ${{ needs.resolve.outputs.edition }}
         run: mise run spec:fetch
 
       - name: Install dependencies
@@ -112,9 +122,9 @@ jobs:
       - name: Compose pull request body
         run: mise run spec:sync:body
         env:
-          REF: ${{ steps.ref.outputs.ref }}
-          VERSION: ${{ steps.ref.outputs.version }}
-          SPEC_SYNC_EDITION: ${{ steps.ref.outputs.edition }}
+          REF: ${{ needs.resolve.outputs.ref }}
+          VERSION: ${{ needs.resolve.outputs.version }}
+          SPEC_SYNC_EDITION: ${{ needs.resolve.outputs.edition }}
           SHA: ${{ steps.upstream.outputs.sha }}
           COVERAGE_FILE: ${{ runner.temp }}/spec-coverage.txt
           BODY_FILE: ${{ runner.temp }}/spec-sync-body.md
@@ -135,13 +145,13 @@ jobs:
         with:
           token: ${{ steps.app-token.outputs.token }}
           commit-message: |
-            chore(spec): sync openapi specs from xberg-enterprise ${{ steps.ref.outputs.ref }}
+            chore(spec): sync openapi specs from xberg-enterprise ${{ needs.resolve.outputs.ref }}
 
-            Upstream: xberg-io/xberg-enterprise ${{ steps.ref.outputs.ref }} at ${{ steps.upstream.outputs.sha }}
-            Version: ${{ steps.ref.outputs.version }}
-          title: "chore(spec): sync openapi specs from xberg-enterprise ${{ steps.ref.outputs.ref }}"
+            Upstream: xberg-io/xberg-enterprise ${{ needs.resolve.outputs.ref }} at ${{ steps.upstream.outputs.sha }}
+            Version: ${{ needs.resolve.outputs.version }}
+          title: "chore(spec): sync openapi specs from xberg-enterprise ${{ needs.resolve.outputs.ref }}"
           body-path: ${{ runner.temp }}/spec-sync-body.md
-          branch: ${{ steps.ref.outputs.branch }}
+          branch: ${{ needs.resolve.outputs.branch }}
           delete-branch: true
           add-paths: |
             spec/api/openapi.yaml

@@ -49,16 +49,28 @@ def test_spec_sync_regenerates_every_language_before_detecting_drift() -> None:
 
 def test_spec_sync_records_the_upstream_ref_and_commit_on_a_per_ref_branch() -> None:
     workflow = YAML(typ="safe").load(ROOT / ".github/workflows/spec-sync.yml")
-    steps = workflow["jobs"]["sync"]["steps"]
+    assert workflow["jobs"]["resolve"]["outputs"]["ref"] == "${{ steps.ref.outputs.ref }}"
+    sync = workflow["jobs"]["sync"]
+    assert sync["needs"] == "resolve"
+    steps = sync["steps"]
     ids = [step.get("id") for step in steps]
-    assert ids.index("ref") < ids.index("upstream") < ids.index("diff")
+    assert ids.index("upstream") < ids.index("diff")
     pull_request = next(step for step in steps if step.get("uses", "").startswith("peter-evans/create-pull-request@"))
     settings = pull_request["with"]
-    assert settings["branch"] == "${{ steps.ref.outputs.branch }}"
+    assert settings["branch"] == "${{ needs.resolve.outputs.branch }}"
     for field in ("commit-message", "title"):
-        assert "steps.ref.outputs.ref" in settings[field]
+        assert "needs.resolve.outputs.ref" in settings[field]
     assert "steps.upstream.outputs.sha" in settings["commit-message"]
     assert "body-path" in settings
+
+
+def test_spec_sync_serializes_only_runs_that_write_the_same_branch() -> None:
+    workflow = YAML(typ="safe").load(ROOT / ".github/workflows/spec-sync.yml")
+    assert "concurrency" not in workflow
+    assert workflow["jobs"]["sync"]["concurrency"] == {
+        "group": "spec-sync-${{ needs.resolve.outputs.branch }}",
+        "cancel-in-progress": False,
+    }
 
 
 @pytest.mark.parametrize("language", ("python", "typescript", "go"))

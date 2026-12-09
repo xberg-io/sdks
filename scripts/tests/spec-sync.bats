@@ -48,6 +48,18 @@ setup() {
   xberg_assert_file "$GITHUB_OUTPUT" ""
 }
 
+@test "repository dispatch requires a canonical Pro or Enterprise tag" {
+  for ref in "" main helm-v0.8.8 release/0.10; do
+    GITHUB_EVENT_NAME=repository_dispatch PAYLOAD_REF="$ref" run "$SCRIPT" resolve
+    xberg_assert_status 1
+    xberg_assert_output_contains "requires a Pro or Enterprise release tag"
+    xberg_assert_file "$GITHUB_OUTPUT" ""
+  done
+  GITHUB_EVENT_NAME=repository_dispatch PAYLOAD_REF=pro-v0.8.7 run "$SCRIPT" resolve
+  xberg_assert_status 0
+  grep -qx 'edition=pro' "$GITHUB_OUTPUT"
+}
+
 @test "resolve keeps refs with a slash on one branch segment" {
   PAYLOAD_REF=release/0.10 run "$SCRIPT" resolve
   xberg_assert_status 0

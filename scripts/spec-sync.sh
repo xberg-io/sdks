@@ -29,6 +29,9 @@ resolve() {
     fi
     version="${BASH_REMATCH[2]}"
   fi
+  if [[ "${GITHUB_EVENT_NAME:-}" == repository_dispatch && "$edition" == all ]]; then
+    fail "repository dispatch requires a Pro or Enterprise release tag"
+  fi
   if [[ -n "${PAYLOAD_EDITION:-}" && ("$edition" == all || "$PAYLOAD_EDITION" != "$edition") ]]; then
     fail "edition does not match the release tag"
   fi
