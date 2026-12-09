@@ -17,6 +17,7 @@ Submit documents and wait for results.
 | `Extract` | Extract submits a single document for asynchronous extraction and returns the queued [ExtractionJobResponse] |
 | `ExtractBatch` | ExtractBatch submits multiple documents in a single multipart request |
 | `ExtractKeyed` | ExtractKeyed submits one retryable inline batch to Pro's POST /v1/extract/keyed |
+| `RegisterExtractionDocument` | RegisterExtractionDocument registers a document using Pro's default extraction plan. |
 | `ExtractAndWait` | ExtractAndWait is a convenience wrapper that submits a single document and blocks until extraction completes, returning the terminal [ExtractionJobResponse] |
 
 ## Jobs
@@ -36,7 +37,7 @@ Poll, read, page through and cancel extraction jobs.
 
 ## Crawl
 
-Enterprise-only crawl job event stream.
+Crawl job events on supported deployments of both tiers.
 
 | Method | Description |
 | --- | --- |
@@ -64,6 +65,16 @@ Project-scoped presets you create and update.
 | `UpdateSavedPreset` | UpdateSavedPreset updates a saved preset (PATCH /v1/saved_presets/{presetID}) |
 | `DeleteSavedPreset` | DeleteSavedPreset deletes a saved preset (DELETE /v1/saved_presets/{presetID}) |
 
+## Preset suggestions
+
+Enterprise model discovery, saved preset baselines, and draft suggestions.
+
+| Method | Description |
+| --- | --- |
+| `ListPresetSuggestionModels` | ListPresetSuggestionModels lists the models available for Enterprise preset suggestions. |
+| `GetSavedPresetSuggestionBaseline` | GetSavedPresetSuggestionBaseline reads a saved Enterprise preset's revision and fingerprint. |
+| `SuggestPreset` | SuggestPreset creates a validated Enterprise preset draft from completed job samples. |
+
 ## RAG
 
 Collections, documents and retrieval.
@@ -78,6 +89,8 @@ Collections, documents and retrieval.
 | `DeleteRagDocuments` | DeleteRagDocuments deletes documents from a RAG collection by ID or filter expression (DELETE /v1/rag/collections/{name}/documents) |
 | `ReindexRagDocument` | ReindexRagDocument reindexes a RAG document (POST /v1/rag/collections/{name}/documents/{id}/reindex). |
 | `RagRetrieve` | RagRetrieve retrieves chunks from a RAG collection (POST /v1/rag/collections/{name}/retrieve). |
+| `RagRankedFullTextAvailability` | RagRankedFullTextAvailability reports whether a collection supports ranked full-text retrieval. |
+| `RagRetrieveRankedFullText` | RagRetrieveRankedFullText searches a collection using ranked full-text retrieval. |
 | `MigrateRagEmbeddings` | MigrateRagEmbeddings kicks off an embedding migration (POST /v1/rag/collections/{name}/migrate-embeddings). |
 | `GetRagMigrationJob` | GetRagMigrationJob polls an embedding-migration job (GET /v1/rag/collections/{name}/migrate-embeddings/{jobID}). |
 | `GetRagJob` | GetRagJob fetches a RAG job's status (GET /v1/rag/jobs/{jobID}). |
@@ -110,7 +123,7 @@ Profiles promoted from auto-tune runs.
 
 ## Documents and lineage
 
-Enterprise-only project documents and their history.
+Project documents on both tiers and document history on Enterprise.
 
 | Method | Description |
 | --- | --- |
@@ -122,7 +135,7 @@ Enterprise-only project documents and their history.
 
 ## Data rooms
 
-Enterprise-only rooms, their items, members, invitations and publication, and the anonymous public view.
+Room management on both tiers. Grants, invitations, publication and anonymous access require Enterprise.
 
 | Method | Description |
 | --- | --- |
@@ -140,6 +153,7 @@ Enterprise-only rooms, their items, members, invitations and publication, and th
 | `DownloadRoomItem` | DownloadRoomItem returns the original bytes of a room item (GET /v1/rooms/{roomID}/items/{documentID}/download) |
 | `GetRoomItemPage` | GetRoomItemPage returns one 1-indexed page of a room item as PNG bytes (GET /v1/rooms/{roomID}/items/{documentID}/pages/{pageNumber}), whatever the room's download setting |
 | `ListRoomMembers` | ListRoomMembers lists the users holding a grant on a room (GET /v1/rooms/{roomID}/members, paginated) |
+| `ListRoomEligibleMembers` | ListRoomEligibleMembers lists project members who can receive a room grant |
 | `AddRoomMember` | AddRoomMember gives a project member a grant on a room (POST /v1/rooms/{roomID}/members) |
 | `ChangeRoomMemberRole` | ChangeRoomMemberRole changes a member's role to an editor or a viewer (PATCH /v1/rooms/{roomID}/members/{userID}) |
 | `RemoveRoomMember` | RemoveRoomMember removes a member's grant on a room (DELETE /v1/rooms/{roomID}/members/{userID}) |
@@ -173,7 +187,7 @@ Read, replace or clear the extraction defaults used by Enterprise projects.
 
 ## Enrich
 
-Enterprise-only text enrichment.
+Asynchronous enrichment on both tiers. Available capabilities depend on the deployment configuration.
 
 | Method | Description |
 | --- | --- |
@@ -182,7 +196,7 @@ Enterprise-only text enrichment.
 
 ## Uploads and usage
 
-Enterprise-only upload staging and metering.
+Upload staging and metering on both tiers.
 
 | Method | Description |
 | --- | --- |

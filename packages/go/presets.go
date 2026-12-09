@@ -46,3 +46,42 @@ func (c *Client) GetPresetSample(ctx context.Context, presetID, name string) ([]
 	path := presetsPath + "/" + escapePathSegment(presetID) + "/sample/" + escapePathSegment(name)
 	return c.getBytes(ctx, path)
 }
+
+const presetSuggestionsPath = "/v1/preset-suggestions"
+
+// ListPresetSuggestionModels lists the models available for Enterprise preset suggestions.
+func (c *Client) ListPresetSuggestionModels(ctx context.Context) (*SuggestionModelsResponse, error) {
+	if err := c.requireTier(ctx, TargetEnterprise, "ListPresetSuggestionModels"); err != nil {
+		return nil, err
+	}
+	var out SuggestionModelsResponse
+	if err := c.getJSON(ctx, presetSuggestionsPath, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// GetSavedPresetSuggestionBaseline reads a saved Enterprise preset's revision and fingerprint.
+func (c *Client) GetSavedPresetSuggestionBaseline(ctx context.Context, presetID string) (*SavedSuggestionBaselineResponse, error) {
+	if err := c.requireTier(ctx, TargetEnterprise, "GetSavedPresetSuggestionBaseline"); err != nil {
+		return nil, err
+	}
+	path := presetSuggestionsPath + "/saved-presets/" + escapePathSegment(presetID)
+	var out SavedSuggestionBaselineResponse
+	if err := c.getJSON(ctx, path, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// SuggestPreset creates a validated Enterprise preset draft from completed job samples.
+func (c *Client) SuggestPreset(ctx context.Context, body PresetSuggestionRequest) (*PresetSuggestionDraftResponse, error) {
+	if err := c.requireTier(ctx, TargetEnterprise, "SuggestPreset"); err != nil {
+		return nil, err
+	}
+	var out PresetSuggestionDraftResponse
+	if err := c.callJSON(ctx, methodPost, presetSuggestionsPath, body, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}

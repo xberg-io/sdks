@@ -67,6 +67,26 @@ func releaseCases(ctx context.Context) []releaseCase {
 		{http.MethodDelete, projectPath, "", "", xberg.TargetPro, 204, func(c *xberg.Client) (any, error) {
 			return nil, c.ProDeleteProject(ctx, project)
 		}},
+		{http.MethodPost, "/v1/extract/registered", `{"data":"eA==","filename":"sample.pdf","mime_type":"application/pdf"}`, `{"job_id":"` + room + `","document_id":"` + link + `","version_sequence":1}`, xberg.TargetPro, 202, func(c *xberg.Client) (any, error) {
+			return c.RegisterExtractionDocument(xberg.WithProProject(ctx, project), xberg.RegisteredDocumentRequest{
+				Data: []byte("x"), Filename: "sample.pdf", MimeType: "application/pdf",
+			})
+		}},
+		{http.MethodGet, "/v1/rag/collections/invoices/ranked-full-text-availability", "", `{"available":true}`, xberg.TargetPro, 200, func(c *xberg.Client) (any, error) {
+			return c.RagRankedFullTextAvailability(ctx, "invoices")
+		}},
+		{http.MethodPost, "/v1/rag/collections/invoices/retrieve-ranked-full-text", `{"query":"phrase"}`, `{"chunks":[],"latency_breakdown":{"retrieve_ms":1,"total_ms":2},"mode":"full_text","rerank":{"status":"not_requested"}}`, xberg.TargetEnterprise, 200, func(c *xberg.Client) (any, error) {
+			return c.RagRetrieveRankedFullText(ctx, "invoices", xberg.RankedRequest{Query: "phrase"})
+		}},
+		{http.MethodGet, "/v1/preset-suggestions", "", `{"models":["fixture-model"]}`, xberg.TargetEnterprise, 200, func(c *xberg.Client) (any, error) {
+			return c.ListPresetSuggestionModels(ctx)
+		}},
+		{http.MethodGet, "/v1/rooms/" + room + "/eligible-members?limit=2", "", `{"members":[],"limit":2,"offset":0,"total":0}`, xberg.TargetEnterprise, 200, func(c *xberg.Client) (any, error) {
+			return c.ListRoomEligibleMembers(ctx, room, 2, 0)
+		}},
+		{http.MethodGet, "/v1/documents", "", `{"documents":[],"limit":50,"offset":0,"total":0}`, xberg.TargetPro, 200, func(c *xberg.Client) (any, error) {
+			return c.ListDocuments(ctx, 0, 0)
+		}},
 	}
 }
 
@@ -89,7 +109,7 @@ func TestReleaseOperations(t *testing.T) {
 					t.Errorf("request body = %q (%v), want %q", payload, err, tc.body)
 				}
 				wantProject := ""
-				if tc.path == configPath {
+				if tc.path == configPath || tc.path == "/v1/extract/registered" {
 					wantProject = project
 				}
 				if got := r.Header.Get("X-Project-ID"); got != wantProject {

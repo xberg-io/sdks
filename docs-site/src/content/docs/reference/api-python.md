@@ -17,6 +17,7 @@ Submit documents and wait for results.
 | `extract` | Submit a single document for extraction via ``POST /v1/extract`` (multipart). |
 | `extract_batch` | Submit multiple documents in a SINGLE multipart request carrying every file. |
 | `extract_keyed` | Submit one retryable inline batch via Pro's ``POST /v1/extract/keyed`` (multipart). |
+| `register_extraction_document` | Register a document using Pro's default extraction plan. |
 | `extract_and_wait` | Submit a document and block until extraction completes (raises on failure/timeout). |
 
 ## Jobs
@@ -36,7 +37,7 @@ Poll, read, page through and cancel extraction jobs.
 
 ## Crawl
 
-Enterprise-only crawl job event stream.
+Crawl job events on supported deployments of both tiers.
 
 | Method | Description |
 | --- | --- |
@@ -64,6 +65,16 @@ Project-scoped presets you create and update.
 | `update_saved_preset` | Replace a saved preset's definition (``PATCH /v1/saved_presets/{preset_id}``). |
 | `delete_saved_preset` | Delete a saved preset (``DELETE /v1/saved_presets/{preset_id}``, 204). |
 
+## Preset suggestions
+
+Enterprise model discovery, saved preset baselines, and draft suggestions.
+
+| Method | Description |
+| --- | --- |
+| `list_preset_suggestion_models` | Enterprise only: list models available for preset suggestions. |
+| `get_saved_preset_suggestion_baseline` | Enterprise only: read a saved preset's revision and fingerprint for a suggestion. |
+| `suggest_preset` | Enterprise only: generate a validated preset draft from completed job samples. |
+
 ## RAG
 
 Collections, documents and retrieval.
@@ -78,6 +89,8 @@ Collections, documents and retrieval.
 | `delete_rag_documents` | Delete documents from a RAG collection by ID or filter (``DELETE .../documents``). |
 | `reindex_rag_document` | Reindex a RAG document (``POST /v1/rag/collections/{name}/documents/{id}/reindex``). |
 | `rag_retrieve` | Retrieve chunks from a RAG collection (``POST /v1/rag/collections/{name}/retrieve``). |
+| `rag_ranked_full_text_availability` | Check whether ranked full-text retrieval is available for a collection. |
+| `rag_retrieve_ranked_full_text` | Search a collection using ranked full-text retrieval. |
 | `migrate_rag_embeddings` | Kick off an embedding migration (``POST /v1/rag/collections/{name}/migrate-embeddings``). |
 | `get_rag_migration_job` | Poll an embedding-migration job (``GET .../migrate-embeddings/{job_id}``). |
 | `get_rag_job` | Fetch a RAG job's status (``GET /v1/rag/jobs/{job_id}``). |
@@ -110,11 +123,11 @@ Profiles promoted from auto-tune runs.
 
 ## Documents and lineage
 
-Enterprise-only project documents and their history.
+Project documents on both tiers and document history on Enterprise.
 
 | Method | Description |
 | --- | --- |
-| `list_documents` | Enterprise only: list the project's documents (``GET /v1/documents``, paginated). |
+| `list_documents` | List the project's documents (``GET /v1/documents``, paginated). |
 | `get_document` | Enterprise only: fetch a document's latest version (``GET /v1/documents/{document_id}``). |
 | `versions` | Enterprise only: list a document's versions (``GET /v1/documents/{id}/versions``). |
 | `diff` | Enterprise only: diff document versions (``GET /v1/documents/{id}/diff``). |
@@ -122,24 +135,25 @@ Enterprise-only project documents and their history.
 
 ## Data rooms
 
-Enterprise-only rooms, their items, members, invitations and publication, and the anonymous public view.
+Room management on both tiers. Grants, invitations, publication and anonymous access require Enterprise.
 
 | Method | Description |
 | --- | --- |
-| `list_rooms` | Enterprise only: list the data rooms the caller can see (``GET /v1/rooms``, paginated). |
-| `create_room` | Enterprise only: create a data room owned by the caller (``POST /v1/rooms``, 201). |
-| `get_room` | Enterprise only: read one live data room (``GET /v1/rooms/{id}``). |
-| `update_room` | Enterprise only: rename a data room or change its description (``PATCH /v1/rooms/{id}``). |
-| `delete_room` | Enterprise only: delete a data room, restorable until its ``restorable_until`` (``DELETE /v1/rooms/{id}``). |
-| `restore_room` | Enterprise only: restore a deleted data room inside its restore window (``POST /v1/rooms/{id}/restore``). |
-| `list_room_items` | Enterprise only: list a data room's documents in room order (``GET /v1/rooms/{id}/items``, paginated). |
-| `add_room_item` | Enterprise only: add a project document to the end of a data room (``POST /v1/rooms/{id}/items``, 201). |
-| `reorder_room_items` | Enterprise only: set the order of every item in a data room (``PUT /v1/rooms/{id}/items/order``). |
-| `remove_room_item` | Enterprise only: remove a document from a data room, keeping it in the project (``DELETE /v1/rooms/{id}/items/{document_id}``). |
+| `list_rooms` | List the data rooms the caller can see (``GET /v1/rooms``, paginated). |
+| `create_room` | Create a data room owned by the caller (``POST /v1/rooms``, 201). |
+| `get_room` | Read one live data room (``GET /v1/rooms/{id}``). |
+| `update_room` | Rename a data room or change its description (``PATCH /v1/rooms/{id}``). |
+| `delete_room` | Delete a data room, restorable until its ``restorable_until`` (``DELETE /v1/rooms/{id}``). |
+| `restore_room` | Restore a deleted data room inside its restore window (``POST /v1/rooms/{id}/restore``). |
+| `list_room_items` | List a data room's documents in room order (``GET /v1/rooms/{id}/items``, paginated). |
+| `add_room_item` | Add a project document to the end of a data room (``POST /v1/rooms/{id}/items``, 201). |
+| `reorder_room_items` | Set the order of every item in a data room (``PUT /v1/rooms/{id}/items/order``). |
+| `remove_room_item` | Remove a document from a data room, keeping it in the project (``DELETE /v1/rooms/{id}/items/{document_id}``). |
 | `get_room_item_content` | Enterprise only: read a room item's extraction result (``GET /v1/rooms/{id}/items/{document_id}/content``). |
 | `download_room_item` | Enterprise only: download a room item's original file (``GET /v1/rooms/{id}/items/{document_id}/download``, bytes). |
 | `get_room_item_page` | Enterprise only: fetch one page of a room item as PNG (``GET /v1/rooms/{id}/items/{document_id}/pages/{n}``, bytes). |
-| `list_room_members` | Enterprise only: list the users holding a grant on a data room (``GET /v1/rooms/{id}/members``, paginated). |
+| `list_room_members` | List the users holding a grant on a data room (``GET /v1/rooms/{id}/members``, paginated). |
+| `list_room_eligible_members` | Enterprise only: list project members who can receive a room grant. |
 | `add_room_member` | Enterprise only: grant a project member a role on a data room (``POST /v1/rooms/{id}/members``, 201). |
 | `change_room_member_role` | Enterprise only: change a room member's role (``PATCH /v1/rooms/{id}/members/{user_id}``). |
 | `remove_room_member` | Enterprise only: remove a member's grant on a data room (``DELETE /v1/rooms/{id}/members/{user_id}``). |
@@ -173,7 +187,7 @@ Read, replace or clear the extraction defaults used by Enterprise projects.
 
 ## Enrich
 
-Enterprise-only text enrichment.
+Asynchronous enrichment on both tiers. Available capabilities depend on the deployment configuration.
 
 | Method | Description |
 | --- | --- |
@@ -182,7 +196,7 @@ Enterprise-only text enrichment.
 
 ## Uploads and usage
 
-Enterprise-only upload staging and metering.
+Upload staging and metering on both tiers.
 
 | Method | Description |
 | --- | --- |

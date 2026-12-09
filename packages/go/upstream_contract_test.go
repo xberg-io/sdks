@@ -160,3 +160,66 @@ func TestUpstreamSandboxAndHealthResponseShapes(t *testing.T) {
 		t.Fatalf("health response = %#v", health)
 	}
 }
+
+func TestEnterpriseSelfHostedLLMOmitsUnsetKey(t *testing.T) {
+	endpoint := "https://provider.example.test"
+	llm := xberg.LlmConfig{BaseUrl: &endpoint, Model: "ollama/example"}
+	encoded, err := json.Marshal(llm)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var object map[string]json.RawMessage
+	if err := json.Unmarshal(encoded, &object); err != nil {
+		t.Fatal(err)
+	}
+	if _, found := object["api_key"]; found {
+		t.Fatalf("unset key on wire: %s", encoded)
+	}
+}
+
+func TestEnterpriseLLMConfigJSONPreservesAnonymousEmbedding(t *testing.T) {
+	type valueEmbed struct {
+		xberg.LlmConfig
+		Label string `json:"label"`
+	}
+	type pointerEmbed struct {
+		*xberg.LlmConfig
+		Label string `json:"label"`
+	}
+
+	for _, key := range []struct {
+		name  string
+		value string
+		wire  string
+	}{
+		{name: "self-hosted"},
+		{name: "keyed", value: "fixture-key", wire: `"fixture-key"`},
+	} {
+		endpoint := "https://provider.example.test"
+		config := xberg.LlmConfig{ApiKey: key.value, BaseUrl: &endpoint, Model: "ollama/example"}
+		for _, embedding := range []struct {
+			name  string
+			value any
+		}{
+			{name: "value", value: valueEmbed{LlmConfig: config, Label: "sibling"}},
+			{name: "pointer", value: pointerEmbed{LlmConfig: &config, Label: "sibling"}},
+		} {
+			t.Run(key.name+"/"+embedding.name, func(t *testing.T) {
+				encoded, err := json.Marshal(embedding.value)
+				if err != nil {
+					t.Fatal(err)
+				}
+				var fields map[string]json.RawMessage
+				if err := json.Unmarshal(encoded, &fields); err != nil {
+					t.Fatal(err)
+				}
+				if string(fields["label"]) != `"sibling"` ||
+					string(fields["model"]) != `"ollama/example"` ||
+					string(fields["base_url"]) != `"https://provider.example.test"` ||
+					string(fields["api_key"]) != key.wire {
+					t.Fatalf("embedded config JSON = %s", encoded)
+				}
+			})
+		}
+	}
+}

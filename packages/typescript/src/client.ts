@@ -117,6 +117,16 @@ import type {
   DiffAsyncAccepted,
   DiffResponse,
   DiffResult,
+  DocumentSubmission,
+  ListRoomEligibleMembersResponse,
+  PresetSuggestionDraftResponse,
+  PresetSuggestionRequest,
+  RankedAvailability,
+  RankedRequest,
+  RegisteredDocumentRequest,
+  RetrieveResponse,
+  SavedSuggestionBaselineResponse,
+  SuggestionModelsResponse,
   DocumentVersionEntry,
   EnrichJobStatus,
   EnrichJobSubmitted,
@@ -1285,6 +1295,18 @@ export class XbergClient {
     });
   }
 
+  /** Register a document using Pro's default extraction plan. */
+  public async registerExtractionDocument(
+    body: RegisteredDocumentRequest,
+    scope: JobScopeParams = {},
+  ): Promise<DocumentSubmission> {
+    await this.requireTier("pro", "registerExtractionDocument");
+    return this.requestJson("POST", "/v1/extract/registered", {
+      json: body,
+      ...(scope.projectId === undefined ? {} : { headers: { [this.projectHeaderName()]: scope.projectId } }),
+    });
+  }
+
   /**
    * Poll {@link getJob} until the job reaches a terminal status. Throws
    * {@link TimeoutError} if the wait exceeds `timeoutMs`. Throws
@@ -1355,6 +1377,24 @@ export class XbergClient {
   }
 
   // -- Shared preset catalogue -------------------------------------------
+
+  /** Enterprise only: list models available for preset suggestions. */
+  public async listPresetSuggestionModels(): Promise<SuggestionModelsResponse> {
+    await this.requireTier("enterprise", "listPresetSuggestionModels");
+    return this.requestJson("GET", "/v1/preset-suggestions");
+  }
+
+  /** Enterprise only: read a saved preset's revision and fingerprint for a suggestion. */
+  public async getSavedPresetSuggestionBaseline(presetId: string): Promise<SavedSuggestionBaselineResponse> {
+    await this.requireTier("enterprise", "getSavedPresetSuggestionBaseline");
+    return this.requestJson("GET", `/v1/preset-suggestions/saved-presets/${encodePathSegment(presetId)}`);
+  }
+
+  /** Enterprise only: generate a validated preset draft from completed job samples. */
+  public async suggestPreset(body: PresetSuggestionRequest): Promise<PresetSuggestionDraftResponse> {
+    await this.requireTier("enterprise", "suggestPreset");
+    return this.requestJson("POST", "/v1/preset-suggestions", { json: body });
+  }
 
   /** List the read-only curated presets (`GET /v1/presets`). */
   public async presets(): Promise<PresetSummary[]> {
@@ -1433,6 +1473,21 @@ export class XbergClient {
   public async reindexRagDocument(name: string, documentId: string, body?: Record<string, unknown>): Promise<unknown> {
     const path = `/v1/rag/collections/${encodePathSegment(name)}/documents/${encodePathSegment(documentId)}/reindex`;
     return await this.requestJson("POST", path, body !== undefined ? { json: body } : {});
+  }
+
+  /** Check whether ranked full-text retrieval is available for a collection. */
+  public async ragRankedFullTextAvailability(name: string): Promise<RankedAvailability> {
+    return await this.requestJson(
+      "GET",
+      `/v1/rag/collections/${encodePathSegment(name)}/ranked-full-text-availability`,
+    );
+  }
+
+  /** Search a collection using ranked full-text retrieval. */
+  public async ragRetrieveRankedFullText(name: string, body: RankedRequest): Promise<RetrieveResponse> {
+    return await this.requestJson("POST", `/v1/rag/collections/${encodePathSegment(name)}/retrieve-ranked-full-text`, {
+      json: body,
+    });
   }
 
   /** Retrieve chunks from a RAG collection (`POST /v1/rag/collections/{name}/retrieve`). */
@@ -2049,53 +2104,49 @@ export class XbergClient {
     return this.requestJson<WebhookDeliveryDetailResponse>("GET", path);
   }
 
-  // -- Enterprise-only documents and data rooms --------------------------
+  // -- Project documents and data rooms --------------------------
   //
   // ~keep Every room route answers 404 `data_room.disabled` on a plan without data
   // rooms; that surfaces as DataRoomsDisabledError, and `enterpriseHealthz()`
   // reports it ahead of time as `data_rooms.enabled === false`.
 
   /**
-   * Enterprise only: list the project's logical documents (`GET /v1/documents`),
+   * list the project's logical documents (`GET /v1/documents`),
    * each shown by its newest finished version, most recently updated first. An
    * entry's `document_id` is the id {@link addRoomItem} takes.
    */
   public async listDocuments(params: PaginationParams = {}): Promise<ListProjectDocumentsResponse> {
-    await this.requireTier("enterprise", "listDocuments");
-    return this.requestJson<ListProjectDocumentsResponse>("GET", DOCUMENTS_PATH, {
+    return await this.requestJson<ListProjectDocumentsResponse>("GET", DOCUMENTS_PATH, {
       params: { limit: params.limit, offset: params.offset },
     });
   }
 
   /**
-   * Enterprise only: list the data rooms the caller can see (`GET /v1/rooms`),
+   * list the data rooms the caller can see (`GET /v1/rooms`),
    * with the rights it holds on each. `state: "deleted"` lists the deleted rooms
    * that can still be restored.
    */
   public async listRooms(params: ListRoomsParams = {}): Promise<ListRoomsResponse> {
-    await this.requireTier("enterprise", "listRooms");
-    return this.requestJson<ListRoomsResponse>("GET", ROOMS_PATH, {
+    return await this.requestJson<ListRoomsResponse>("GET", ROOMS_PATH, {
       params: { limit: params.limit, offset: params.offset, state: params.state },
     });
   }
 
   /**
-   * Enterprise only: create a data room owned by the caller (`POST /v1/rooms`).
+   * create a data room owned by the caller (`POST /v1/rooms`).
    * A project at its room limit answers 409 `quota_exceeded`.
    */
   public async createRoom(body: CreateRoomRequest): Promise<RoomResponse> {
-    await this.requireTier("enterprise", "createRoom");
-    return this.requestJson<RoomResponse>("POST", ROOMS_PATH, { json: body });
+    return await this.requestJson<RoomResponse>("POST", ROOMS_PATH, { json: body });
   }
 
-  /** Enterprise only: fetch one live data room with the caller's rights on it (`GET /v1/rooms/{id}`). */
+  /** fetch one live data room with the caller's rights on it (`GET /v1/rooms/{id}`). */
   public async getRoom(roomId: string): Promise<RoomResponse> {
-    await this.requireTier("enterprise", "getRoom");
-    return this.requestJson<RoomResponse>("GET", this.roomPath(roomId));
+    return await this.requestJson<RoomResponse>("GET", this.roomPath(roomId));
   }
 
   /**
-   * Enterprise only: rename a data room or change its description
+   * rename a data room or change its description
    * (`PATCH /v1/rooms/{id}`).
    *
    * `version` is the room's `version` as last read, sent as `If-Match`. A stale
@@ -2103,56 +2154,53 @@ export class XbergClient {
    * The returned room carries the new `version`. A `null` description clears it.
    */
   public async updateRoom(roomId: string, body: UpdateRoomRequest, version: number): Promise<RoomResponse> {
-    await this.requireTier("enterprise", "updateRoom");
-    return this.requestJson<RoomResponse>("PATCH", this.roomPath(roomId), {
+    return await this.requestJson<RoomResponse>("PATCH", this.roomPath(roomId), {
       json: body,
       headers: ifMatch(version),
     });
   }
 
   /**
-   * Enterprise only: delete a live data room (`DELETE /v1/rooms/{id}`). It stays
+   * delete a live data room (`DELETE /v1/rooms/{id}`). It stays
    * restorable until its `restorable_until`; see {@link restoreRoom}.
    */
   public async deleteRoom(roomId: string): Promise<void> {
-    await this.requireTier("enterprise", "deleteRoom");
     await this.requestJson("DELETE", this.roomPath(roomId));
   }
 
   /**
-   * Enterprise only: restore a deleted data room inside its restore window
+   * restore a deleted data room inside its restore window
    * (`POST /v1/rooms/{id}/restore`). A project at its room limit answers 409.
    */
   public async restoreRoom(roomId: string): Promise<RoomResponse> {
-    await this.requireTier("enterprise", "restoreRoom");
-    return this.requestJson<RoomResponse>("POST", `${this.roomPath(roomId)}/restore`);
+    return await this.requestJson<RoomResponse>("POST", `${this.roomPath(roomId)}/restore`);
   }
 
   /**
-   * Enterprise only: list a room's documents in room order
+   * list a room's documents in room order
    * (`GET /v1/rooms/{id}/items`). The answer's `version` is the one
    * {@link reorderRoomItems} sends.
    */
   public async listRoomItems(roomId: string, params: PaginationParams = {}): Promise<ListRoomItemsResponse> {
-    await this.requireTier("enterprise", "listRoomItems");
-    return this.requestJson<ListRoomItemsResponse>("GET", `${this.roomPath(roomId)}/items`, {
+    return await this.requestJson<ListRoomItemsResponse>("GET", `${this.roomPath(roomId)}/items`, {
       params: { limit: params.limit, offset: params.offset },
     });
   }
 
   /**
-   * Enterprise only: add a project document to the end of a room
+   * add a project document to the end of a room
    * (`POST /v1/rooms/{id}/items`). The document needs a finished version; take
    * its id from {@link listDocuments}. It moves the room version without
    * returning it: read it again before the next versioned write.
    */
   public async addRoomItem(roomId: string, body: AddRoomItemRequest): Promise<RoomItemResponse> {
-    await this.requireTier("enterprise", "addRoomItem");
-    return this.requestJson<RoomItemResponse>("POST", `${this.roomPath(roomId)}/items`, { json: body });
+    return await this.requestJson<RoomItemResponse>("POST", `${this.roomPath(roomId)}/items`, {
+      json: body,
+    });
   }
 
   /**
-   * Enterprise only: set the order of every item in a room
+   * set the order of every item in a room
    * (`PUT /v1/rooms/{id}/items/order`). `body.document_ids` names each item once.
    *
    * `version` is the room version from {@link listRoomItems} or
@@ -2164,21 +2212,19 @@ export class XbergClient {
     body: ReorderRoomItemsRequest,
     version: number,
   ): Promise<ReorderRoomItemsResponse> {
-    await this.requireTier("enterprise", "reorderRoomItems");
-    return this.requestJson<ReorderRoomItemsResponse>("PUT", `${this.roomPath(roomId)}/items/order`, {
+    return await this.requestJson<ReorderRoomItemsResponse>("PUT", `${this.roomPath(roomId)}/items/order`, {
       json: body,
       headers: ifMatch(version),
     });
   }
 
   /**
-   * Enterprise only: remove a document from a room
+   * remove a document from a room
    * (`DELETE /v1/rooms/{id}/items/{document_id}`). The document stays in the project.
    * It moves the room version without returning it. A retried call whose first
    * attempt applied throws {@link NotFoundError}.
    */
   public async removeRoomItem(roomId: string, documentId: string): Promise<void> {
-    await this.requireTier("enterprise", "removeRoomItem");
     await this.requestJson("DELETE", this.roomItemPath(roomId, documentId));
   }
 
@@ -2214,10 +2260,20 @@ export class XbergClient {
     return this.requestBytes("GET", path);
   }
 
-  /** Enterprise only: list the users holding a grant on a room (`GET /v1/rooms/{id}/members`). */
+  /** list the users holding a grant on a room (`GET /v1/rooms/{id}/members`). */
   public async listRoomMembers(roomId: string, params: PaginationParams = {}): Promise<ListRoomMembersResponse> {
-    await this.requireTier("enterprise", "listRoomMembers");
-    return this.requestJson<ListRoomMembersResponse>("GET", `${this.roomPath(roomId)}/members`, {
+    return await this.requestJson<ListRoomMembersResponse>("GET", `${this.roomPath(roomId)}/members`, {
+      params: { limit: params.limit, offset: params.offset },
+    });
+  }
+
+  /** Enterprise only: list project members who can receive a room grant. */
+  public async listRoomEligibleMembers(
+    roomId: string,
+    params: PaginationParams = {},
+  ): Promise<ListRoomEligibleMembersResponse> {
+    await this.requireTier("enterprise", "listRoomEligibleMembers");
+    return this.requestJson("GET", `${this.roomPath(roomId)}/eligible-members`, {
       params: { limit: params.limit, offset: params.offset },
     });
   }

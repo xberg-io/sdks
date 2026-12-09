@@ -22,6 +22,9 @@ HEALTH = {
     "license": {"state": "grace"},
     "rag": {"enabled": False},
     "auto_tune": {"enabled": True},
+    "room_catalog_enabled": True,
+    "self_hosted_structured_extraction_available": False,
+    "standalone_textrank_available": True,
     "future_field": "retained",
 }
 
@@ -49,6 +52,9 @@ def assert_health(value: object) -> None:
     assert value.license_.state == "grace"
     assert value.rag.enabled is False
     assert value.auto_tune.enabled is True
+    assert value.room_catalog_enabled is True
+    assert value.self_hosted_structured_extraction_available is False
+    assert value.standalone_textrank_available is True
     assert value.additional_properties == {"future_field": "retained"}
     assert value.to_dict() == HEALTH
 

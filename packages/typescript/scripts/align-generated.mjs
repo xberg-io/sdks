@@ -39,8 +39,21 @@ for (const tier of ["api", "pro"]) {
   const shadedRows = property("ImagePreprocessingConfig", "normalize_shaded_rows", "boolean", false);
   edits.push({ start: shadedRows.name.end, end: shadedRows.name.end, text: "?" });
 
-  const apiKey = property("LlmConfig", "api_key", "string", tier === "pro");
-  if (tier === "api") edits.push({ start: apiKey.name.end, end: apiKey.name.end, text: "?" });
+  const llm = member(schemas.type.members, "LlmConfig").type;
+  if (tier === "api") {
+    // ~keep Keep accepting options authored for older servers. The released
+    // Enterprise server validates its keyed and self-hosted variants itself.
+    if (!ts.isIntersectionTypeNode(llm) || llm.types.length !== 2 || !ts.isTypeLiteralNode(llm.types[0])) {
+      throw new Error("Unexpected generated declaration: api.LlmConfig");
+    }
+    const apiKey = member(llm.types[0].members, "api_key");
+    if (apiKey.type.getText(parsed) !== "string" || !apiKey.questionToken) {
+      throw new Error("Unexpected generated declaration: api.LlmConfig.api_key");
+    }
+    edits.push({ start: llm.types[0].end, end: llm.end, text: "" });
+  } else {
+    property("LlmConfig", "api_key", "string", true);
+  }
 
   let updated = source;
   for (const edit of edits.sort((left, right) => right.start - left.start)) {

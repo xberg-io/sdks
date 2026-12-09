@@ -39,12 +39,16 @@ spec_retired_tags() {
   esac
 }
 
-# Normalise an OpenAPI document of set $1 at path $2 to the vendored YAML form, dropping retired routes.
+# ~keep Released Pro and Enterprise specs reuse retrieve for ranked and legacy
+# retrieval. Keep the published legacy symbol while giving ranked retrieval its own identifier.
+# Normalise an OpenAPI document of set $1 at path $2 to the vendored YAML form.
 spec_normalise() {
   RETIRED_PATHS="$(spec_retired_paths "$1")" RETIRED_TAGS="$(spec_retired_tags "$1")" yq -P -oy '
     (strenv(RETIRED_PATHS) | split("\n")) as $paths |
     (strenv(RETIRED_TAGS) | split("\n")) as $tags |
     del(.paths[] | select(key as $route | $paths | any_c(. == $route))) |
-    del(.tags[]? | select(.name as $name | $tags | any_c(. == $name)))
+    del(.tags[]? | select(.name as $name | $tags | any_c(. == $name))) |
+    (.paths[] | select(key == "/v1/rag/collections/{name}/retrieve-ranked-full-text") | .post.operationId |
+      select(. == "retrieve")) = "retrieve_ranked_full_text"
   ' "$2"
 }

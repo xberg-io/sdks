@@ -24,7 +24,7 @@ GROUPS: list[tuple[str, str, list[str]]] = [
     (
         "Extraction",
         "Submit documents and wait for results.",
-        ["extract", "extract_batch", "extract_keyed", "extract_and_wait"],
+        ["extract", "extract_batch", "extract_keyed", "register_extraction_document", "extract_and_wait"],
     ),
     (
         "Jobs",
@@ -42,7 +42,7 @@ GROUPS: list[tuple[str, str, list[str]]] = [
     ),
     (
         "Crawl",
-        "Enterprise-only crawl job event stream.",
+        "Crawl job events on supported deployments of both tiers.",
         ["stream_crawl_events"],
     ),
     ("Presets", "The curated preset registry, served by both tiers.", ["presets", "get_preset", "get_preset_sample"]),
@@ -50,6 +50,11 @@ GROUPS: list[tuple[str, str, list[str]]] = [
         "Saved presets",
         "Project-scoped presets you create and update.",
         ["list_saved_presets", "create_saved_preset", "get_saved_preset", "update_saved_preset", "delete_saved_preset"],
+    ),
+    (
+        "Preset suggestions",
+        "Enterprise model discovery, saved preset baselines, and draft suggestions.",
+        ["list_preset_suggestion_models", "get_saved_preset_suggestion_baseline", "suggest_preset"],
     ),
     (
         "RAG",
@@ -63,6 +68,8 @@ GROUPS: list[tuple[str, str, list[str]]] = [
             "delete_rag_documents",
             "reindex_rag_document",
             "rag_retrieve",
+            "rag_ranked_full_text_availability",
+            "rag_retrieve_ranked_full_text",
             "migrate_rag_embeddings",
             "get_rag_migration_job",
             "get_rag_job",
@@ -90,12 +97,12 @@ GROUPS: list[tuple[str, str, list[str]]] = [
     ),
     (
         "Documents and lineage",
-        "Enterprise-only project documents and their history.",
+        "Project documents on both tiers and document history on Enterprise.",
         ["list_documents", "get_document", "versions", "diff", "get_diff_job"],
     ),
     (
         "Data rooms",
-        "Enterprise-only rooms, their items, members, invitations and publication, and the anonymous public view.",
+        "Room management on both tiers. Grants, invitations, publication and anonymous access require Enterprise.",
         [
             "list_rooms",
             "create_room",
@@ -111,6 +118,7 @@ GROUPS: list[tuple[str, str, list[str]]] = [
             "download_room_item",
             "get_room_item_page",
             "list_room_members",
+            "list_room_eligible_members",
             "add_room_member",
             "change_room_member_role",
             "remove_room_member",
@@ -138,10 +146,14 @@ GROUPS: list[tuple[str, str, list[str]]] = [
         "Read, replace or clear the extraction defaults used by Enterprise projects.",
         ["get_project_extraction_config", "set_project_extraction_config", "clear_project_extraction_config"],
     ),
-    ("Enrich", "Enterprise-only text enrichment.", ["submit_enrich", "get_enrich_status"]),
+    (
+        "Enrich",
+        "Asynchronous enrichment on both tiers. Available capabilities depend on the deployment configuration.",
+        ["submit_enrich", "get_enrich_status"],
+    ),
     (
         "Uploads and usage",
-        "Enterprise-only upload staging and metering.",
+        "Upload staging and metering on both tiers.",
         [
             "presign_upload",
             "confirm_upload",

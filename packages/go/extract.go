@@ -126,6 +126,18 @@ func (c *Client) ExtractKeyed(
 	}, len(files))
 }
 
+// RegisterExtractionDocument registers a document using Pro's default extraction plan.
+func (c *Client) RegisterExtractionDocument(ctx context.Context, body RegisteredDocumentRequest) (*DocumentSubmission, error) {
+	if err := c.requireTier(ctx, TargetPro, "RegisterExtractionDocument"); err != nil {
+		return nil, err
+	}
+	var out DocumentSubmission
+	if err := c.callJSON(ctx, methodPost, extractRegisteredPath, body, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // submitExtraction posts an extraction submission and fetches the job record
 // for every job ID it answers with, in submission order.
 func (c *Client) submitExtraction(ctx context.Context, spec requestSpec, fileCount int) ([]*ExtractionJobResponse, error) {

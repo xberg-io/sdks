@@ -641,11 +641,12 @@ describe("tier gating and plan gating", () => {
     expect(error).not.toBeInstanceOf(DataRoomsDisabledError);
   });
 
-  it("room methods refuse a Pro target without a request", async () => {
-    const client = new XbergClient({ apiKey: "k", baseUrl: "https://pro.example.test", target: "pro" });
-    await expect(client.listRooms()).rejects.toThrow("listRooms() is not available on the 'pro' tier");
+  it("lists Pro rooms and gates Enterprise-only sharing", async () => {
+    const client = new XbergClient({ apiKey: "k", baseUrl: TEST_BASE_URL, target: "pro" });
+    const page = { rooms: [], total: 0, limit: 50, offset: 0 };
+    server.use(http.get(url("/v1/rooms"), () => HttpResponse.json(page)));
+    await expect(client.listRooms()).resolves.toEqual(page);
     await expect(client.getPublicRoom("s")).rejects.toThrow("getPublicRoom() is not available on the 'pro' tier");
-    await expect(client.listDocuments()).rejects.toThrow("listDocuments() is not available on the 'pro' tier");
   });
 });
 

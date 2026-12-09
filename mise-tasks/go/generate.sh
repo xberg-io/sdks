@@ -19,9 +19,18 @@ set -euo pipefail
 root="$MISE_CONFIG_ROOT"
 config_tool=github.com/xberg-io/sdks/tools/oapi-schemaset-config
 
-go tool oapi-codegen --config oapi-codegen-api.yaml "$root/spec/api/openapi.yaml"
+# ~keep Keep LlmConfig.ApiKey a string for existing Go callers. Standard JSON encoding
+# omits the empty key for self-hosted providers and preserves anonymous embedding.
+# The compatibility view leaves the published OpenAPI schema intact.
+api_spec=$(mktemp "${TMPDIR:-/tmp}/xberg-sdk-go-api.XXXXXX")
+trap 'rm -f -- "$api_spec"' EXIT
+yq -P -oy '
+  (.components.schemas.LlmConfig | select(has("allOf"))) |= .allOf[0] |
+  (.components.schemas.LlmConfig.properties.api_key | select(. != null))."x-go-type-skip-optional-pointer" = true
+' "$root/spec/api/openapi.yaml" >"$api_spec"
+go tool oapi-codegen --config oapi-codegen-api.yaml "$api_spec"
 go run "$config_tool" \
-  -prior "$root/spec/api/openapi.yaml" \
+  -prior "$api_spec" \
   -spec "$root/spec/pro/openapi.yaml" \
   -prefix Pro \
   -base oapi-codegen-pro.yaml \
@@ -34,7 +43,7 @@ go tool oapi-codegen --config oapi-codegen-pro.gen.yaml spec-pro.gen.yaml
 # the names that run moved behind a `Pro` prefix are what the package declares, and the names it
 # vacated are free here.
 go run "$config_tool" \
-  -prior "$root/spec/api/openapi.yaml" \
+  -prior "$api_spec" \
   -prior spec-pro.gen.yaml \
   -spec "$root/spec/backend/openapi.yaml" \
   -prefix Backend \

@@ -1,17 +1,18 @@
 ---
 title: Data rooms
-description: Share a curated set of project documents with members, guests, or the public on Enterprise.
+description: Manage data rooms on Pro and Enterprise, and share them with guests or the public on Enterprise.
 ---
 
 A data room is an ordered set of a project's documents that you share with project members, invited
-guests, or, once published, anyone holding its public link. Data rooms are Enterprise-only: a room
-method called against Pro fails before sending a request, like every other Enterprise-only method.
+guests, or, on Enterprise, anyone holding its public link. Pro supports listing project documents,
+creating, editing, deleting and restoring rooms, managing item order, and listing room members.
+Content access, member grants, invitations and public sharing require Enterprise.
 Method names follow the spec's operation IDs in each language's casing (`create_room`, `createRoom`,
 `CreateRoom`), and `list_documents` lists the project documents a room can hold.
 
 ## Check availability
 
-The plan decides whether rooms exist. The Enterprise `GET /healthz` reports `data_rooms.enabled`. On a
+The deployment decides which room features are available. The Enterprise `GET /healthz` reports `data_rooms.enabled`. On a
 plan without rooms, every room route, the public ones included, answers 404 with the code
 `data_room.disabled`. Every SDK raises that as `DataRoomsDisabledError`, a subclass of its
 `NotFoundError`, so code that already handles a 404 still matches.
@@ -145,8 +146,7 @@ first attempt applied raises `NotFoundError`; after a retried delete, read that 
 
 ## TypeScript
 
-Every room method checks the Enterprise tier first, like the other Enterprise-only methods, and a Pro
-target throws before any request. Method names follow the spec's operation IDs: `listRooms`,
+Enterprise-only room methods check the tier before sending any request. Method names follow the spec's operation IDs: `listRooms`,
 `createRoom`, `getRoom`, `updateRoom`, `deleteRoom`, `restoreRoom`, the `*RoomItem*`, `*RoomMember*` and
 `*RoomInvitation*` families, `getRoomPublication`, `setRoomPublication`, and the four `*PublicRoom*`
 methods. `listDocuments` lists the project documents a room can hold.
@@ -219,8 +219,8 @@ method.
 
 ## Go
 
-Every room method returns a `*TierError` before any request when the client targets Pro. Check availability first,
-and branch on `*xberg.DataRoomsDisabledError` (a `*NotFoundError`) when a deployment turns the feature off:
+On Enterprise, check room availability and handle `*xberg.DataRoomsDisabledError` (a `*NotFoundError`)
+when a deployment turns the feature off:
 
 ```go
 health, err := client.EnterpriseHealthz(ctx)

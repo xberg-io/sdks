@@ -29,6 +29,8 @@ from xberg_io_sdk import (
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from xberg_io_sdk.client import Target
+
 ROOM_ID = "11111111-1111-4111-8111-111111111111"
 PROJECT_ID = "22222222-2222-4222-8222-222222222222"
 DOCUMENT_ID = "33333333-3333-4333-8333-333333333333"
@@ -242,6 +244,24 @@ OPERATIONS: list[tuple[str, tuple[Any, ...], dict[str, Any], str, str, int, Any]
     ("download_public_room_item", (SLUG, ITEM_REF), {}, "GET", f"{P}/items/{ITEM_REF}/download", 200, PDF_BYTES),
 ]
 
+SHARED_METHODS = {
+    "list_documents",
+    "list_rooms",
+    "create_room",
+    "get_room",
+    "update_room",
+    "delete_room",
+    "restore_room",
+    "list_room_items",
+    "add_room_item",
+    "reorder_room_items",
+    "remove_room_item",
+    "list_room_members",
+}
+ROOM_OPERATIONS_BY_TIER = [("pro", *case) for case in OPERATIONS if case[0] in SHARED_METHODS] + [
+    ("enterprise", *case) for case in OPERATIONS
+]
+
 PUBLIC_METHODS = {name for name, *_ in OPERATIONS if name.endswith("public_room") or "public_room_" in name}
 
 
@@ -265,13 +285,23 @@ def test_the_table_names_every_data_room_operation_once() -> None:
     } == PUBLIC_METHODS
 
 
-@pytest.mark.parametrize(("name", "args", "kwargs", "verb", "path", "status", "body"), OPERATIONS)
+@pytest.mark.parametrize(("tier", "name", "args", "kwargs", "verb", "path", "status", "body"), ROOM_OPERATIONS_BY_TIER)
 @respx.mock
 def test_each_operation_reaches_its_route_sync(
-    *, base_url: str, api_key: str, name: str, args: tuple, kwargs: dict, verb: str, path: str, status: int, body: Any
+    *,
+    base_url: str,
+    api_key: str,
+    tier: Target,
+    name: str,
+    args: tuple,
+    kwargs: dict,
+    verb: str,
+    path: str,
+    status: int,
+    body: Any,
 ) -> None:
     route = respx.request(verb, f"{base_url}{path}").mock(return_value=mock_response(status, body))
-    with XbergClient(api_key=api_key, base_url=base_url, target="enterprise") as client:
+    with XbergClient(api_key=api_key, base_url=base_url, target=tier) as client:
         result = getattr(client, name)(*args, **kwargs)
 
     assert route.call_count == 1
@@ -292,13 +322,23 @@ def test_each_operation_reaches_its_route_sync(
         assert request.headers["authorization"] == f"Bearer {api_key}"
 
 
-@pytest.mark.parametrize(("name", "args", "kwargs", "verb", "path", "status", "body"), OPERATIONS)
+@pytest.mark.parametrize(("tier", "name", "args", "kwargs", "verb", "path", "status", "body"), ROOM_OPERATIONS_BY_TIER)
 @respx.mock
 async def test_each_operation_reaches_its_route_async(
-    *, base_url: str, api_key: str, name: str, args: tuple, kwargs: dict, verb: str, path: str, status: int, body: Any
+    *,
+    base_url: str,
+    api_key: str,
+    tier: Target,
+    name: str,
+    args: tuple,
+    kwargs: dict,
+    verb: str,
+    path: str,
+    status: int,
+    body: Any,
 ) -> None:
     route = respx.request(verb, f"{base_url}{path}").mock(return_value=mock_response(status, body))
-    async with AsyncXbergClient(api_key=api_key, base_url=base_url, target="enterprise") as client:
+    async with AsyncXbergClient(api_key=api_key, base_url=base_url, target=tier) as client:
         result = await getattr(client, name)(*args, **kwargs)
 
     assert route.call_count == 1
@@ -601,7 +641,9 @@ def test_a_plain_room_404_is_not_reported_as_disabled(base_url: str, api_key: st
     assert not isinstance(info.value, DataRoomsDisabledError)
 
 
-@pytest.mark.parametrize(("name", "args", "kwargs"), [(n, a, k) for n, a, k, *_ in OPERATIONS])
+@pytest.mark.parametrize(
+    ("name", "args", "kwargs"), [(n, a, k) for n, a, k, *_ in OPERATIONS if n not in SHARED_METHODS]
+)
 @respx.mock
 def test_data_room_methods_refuse_the_pro_tier_before_the_wire(
     base_url: str, api_key: str, name: str, args: tuple, kwargs: dict

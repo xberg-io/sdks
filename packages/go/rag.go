@@ -92,6 +92,26 @@ func (c *Client) RagRetrieve(ctx context.Context, name string, body any) (json.R
 	return c.rawSend(ctx, methodPost, "/v1/rag/collections/"+escapePathSegment(name)+"/retrieve", body)
 }
 
+// RagRankedFullTextAvailability reports whether a collection supports ranked full-text retrieval.
+func (c *Client) RagRankedFullTextAvailability(ctx context.Context, name string) (*RankedAvailability, error) {
+	path := "/v1/rag/collections/" + escapePathSegment(name) + "/ranked-full-text-availability"
+	var out RankedAvailability
+	if err := c.getJSON(ctx, path, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// RagRetrieveRankedFullText searches a collection using ranked full-text retrieval.
+func (c *Client) RagRetrieveRankedFullText(ctx context.Context, name string, body RankedRequest) (*RetrieveResponse, error) {
+	path := "/v1/rag/collections/" + escapePathSegment(name) + "/retrieve-ranked-full-text"
+	var out RetrieveResponse
+	if err := c.callJSON(ctx, methodPost, path, body, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // MigrateRagEmbeddings kicks off an embedding migration
 // (POST /v1/rag/collections/{name}/migrate-embeddings).
 func (c *Client) MigrateRagEmbeddings(ctx context.Context, name string, body any) (json.RawMessage, error) {
