@@ -209,8 +209,9 @@ def test_parse_retry_after_http_date_in_past_clamps_to_zero() -> None:
     assert parse_retry_after(header_value) == 0.0
 
 
-def test_parse_retry_after_unparseable_value_returns_none() -> None:
-    assert parse_retry_after("not-a-date-or-number") is None
+@pytest.mark.parametrize("value", ["not-a-date-or-number", "NaN", "Infinity", "-Infinity", "-1"])
+def test_parse_retry_after_unparseable_value_returns_none(value: str) -> None:
+    assert parse_retry_after(value) is None
 
 
 @respx.mock

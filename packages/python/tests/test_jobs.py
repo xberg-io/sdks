@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import time
+from typing import TYPE_CHECKING
 from uuid import UUID
 
 import httpx
@@ -11,8 +13,11 @@ import pytest
 import respx
 
 from tests.conftest import make_extraction_result, make_job_payload
-from xberg_io_sdk import AsyncXbergClient, XbergClient, XbergError
+from xberg_io_sdk import AsyncXbergClient, ValidationError, XbergClient, XbergError
 from xberg_io_sdk import TimeoutError as ClientTimeoutError
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
 
 
 @respx.mock
@@ -262,6 +267,182 @@ def test_bulk_wait_obeys_long_retry_after_and_deadline(
     assert sleeps == [pytest.approx(min(timeout, 65.01))]
     assert status.call_count == (2 if can_retry else 1)
     assert detail.call_count == int(can_retry)
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+async def test_bulk_wait_rejects_an_unknown_batch_status(base_url: str, api_key: str, asynchronous: bool) -> None:
+    job_id = "aaaaaaaa-1111-1111-1111-aaaaaaaaaaaa"
+    with respx.mock(assert_all_called=False) as router:
+        batch = router.post(f"{base_url}/v1/jobs/status").mock(
+            side_effect=[
+                httpx.Response(200, json={"jobs": [{"id": job_id, "status": "unexpected"}]}),
+                httpx.Response(200, json={"jobs": [{"id": job_id, "status": "completed"}]}),
+            ]
+        )
+        detail = router.get(f"{base_url}/v1/jobs/{job_id}").mock(
+            return_value=httpx.Response(200, json=make_job_payload(job_id=job_id, status="completed"))
+        )
+        if asynchronous:
+            async with AsyncXbergClient(api_key=api_key, base_url=base_url) as client:
+                with pytest.raises(ValidationError, match="unexpected batch job status entry"):
+                    await client.wait_for_jobs([job_id], poll_interval=0.01)
+        else:
+            with (
+                XbergClient(api_key=api_key, base_url=base_url) as client,
+                pytest.raises(ValidationError, match="unexpected batch job status entry"),
+            ):
+                client.wait_for_jobs([job_id], poll_interval=0.01)
+
+    assert batch.call_count == 1
+    assert detail.call_count == 0
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+@pytest.mark.parametrize("retry_after", ["0", "NaN", "Infinity"])
+async def test_wait_rate_limits_leave_normal_retries_available(
+    base_url: str, api_key: str, asynchronous: bool, retry_after: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from types import SimpleNamespace
+
+    from xberg_io_sdk import client as client_module
+
+    monkeypatch.setattr(client_module, "_RETRY_BACKOFF_BASE", 0.001)
+    monkeypatch.setattr(client_module.secrets, "randbelow", lambda _: 0)
+    sleeps: list[float] = []
+    monkeypatch.setattr(client_module, "time", SimpleNamespace(monotonic=time.monotonic, sleep=sleeps.append))
+    job_id = "aaaaaaaa-1111-1111-1111-aaaaaaaaaaaa"
+    with respx.mock() as router:
+        detail = router.get(f"{base_url}/v1/jobs/{job_id}").mock(
+            side_effect=[
+                httpx.Response(429, headers={"Retry-After": retry_after}),
+                httpx.Response(429, headers={"Retry-After": retry_after}),
+                httpx.Response(503),
+                httpx.Response(200, json=make_job_payload(job_id=job_id, status="completed")),
+            ]
+        )
+        options = {"api_key": api_key, "base_url": base_url, "retries": 1, "retry_on": [503]}
+        if asynchronous:
+            async with AsyncXbergClient(**options) as client:
+                job = await client.wait_for_job(job_id, timeout=1.0)
+        else:
+            with XbergClient(**options) as client:
+                job = client.wait_for_job(job_id, timeout=1.0)
+
+    assert str(job.id) == job_id
+    assert detail.call_count == 4
+    if not asynchronous:
+        assert sleeps[-1] == pytest.approx(0.001)
+
+
+async def test_async_bulk_detail_reads_overlap_with_a_bounded_window(base_url: str, api_key: str) -> None:
+    ids = [str(UUID(int=index)) for index in range(1, 13)]
+    active = high_water_mark = 0
+
+    async def detail(request: httpx.Request) -> httpx.Response:
+        nonlocal active, high_water_mark
+        active += 1
+        high_water_mark = max(high_water_mark, active)
+        job_id = request.url.path.rsplit("/", 1)[1]
+        try:
+            await asyncio.sleep(0.01 if job_id == ids[0] else 0.001)
+            return httpx.Response(200, json=make_job_payload(job_id=job_id, status="completed"))
+        finally:
+            active -= 1
+
+    with respx.mock() as router:
+        router.post(f"{base_url}/v1/jobs/status").mock(
+            return_value=httpx.Response(200, json={"jobs": [{"id": job_id, "status": "completed"} for job_id in ids]})
+        )
+        reads = router.get(path__regex=r"/v1/jobs/[^/]+$").mock(side_effect=detail)
+        async with AsyncXbergClient(api_key=api_key, base_url=base_url) as client:
+            jobs = await client.wait_for_jobs(ids, timeout=1.0)
+
+    assert [str(job.id) for job in jobs] == ids
+    assert 1 < high_water_mark <= 8
+    assert active == 0
+    assert reads.call_count == len(ids)
+
+
+async def test_async_bulk_detail_failure_drains_sibling_reads(base_url: str, api_key: str) -> None:
+    first, second = [str(UUID(int=index)) for index in (1, 2)]
+    sibling_started = asyncio.Event()
+    sibling_closed = asyncio.Event()
+
+    async def failing_detail(_request: httpx.Request) -> httpx.Response:
+        await sibling_started.wait()
+        return httpx.Response(200, json=make_job_payload(job_id=first, status="failed"))
+
+    async def stalled_detail(_request: httpx.Request) -> httpx.Response:
+        sibling_started.set()
+        try:
+            await asyncio.sleep(10)
+        finally:
+            sibling_closed.set()
+        return httpx.Response(200, json=make_job_payload(job_id=second, status="completed"))
+
+    with respx.mock(assert_all_called=False) as router:
+        router.post(f"{base_url}/v1/jobs/status").mock(
+            return_value=httpx.Response(
+                200,
+                json={
+                    "jobs": [
+                        {"id": first, "status": "failed"},
+                        {"id": second, "status": "completed"},
+                    ]
+                },
+            )
+        )
+        router.get(f"{base_url}/v1/jobs/{first}").mock(side_effect=failing_detail)
+        router.get(f"{base_url}/v1/jobs/{second}").mock(side_effect=stalled_detail)
+        async with AsyncXbergClient(api_key=api_key, base_url=base_url) as client:
+            with pytest.raises(XbergError, match="failed"):
+                await client.wait_for_jobs([first, second], timeout=1.0)
+
+    assert sibling_closed.is_set()
+
+
+def test_sync_wait_closes_a_body_stream_when_the_wait_expires(
+    base_url: str, api_key: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from types import SimpleNamespace
+
+    from xberg_io_sdk import client as client_module
+
+    clock = 0.0
+    reads = 0
+    closed = False
+    job_id = "aaaaaaaa-1111-1111-1111-aaaaaaaaaaaa"
+    job_path = f"{base_url}/v1/jobs/{job_id}"
+    payload = json.dumps(make_job_payload(job_id=job_id, status="completed")).encode()
+
+    class DrippingBody(httpx.SyncByteStream):
+        def __iter__(self) -> Iterator[bytes]:
+            nonlocal clock, reads
+            for byte in payload:
+                clock += 0.5
+                reads += 1
+                yield bytes((byte,))
+
+        def close(self) -> None:
+            nonlocal closed
+            closed = True
+
+    def headers(request: httpx.Request) -> httpx.Response:
+        nonlocal clock
+        assert request.extensions["timeout"]["read"] == 1.0
+        clock += 0.25
+        return httpx.Response(200, stream=DrippingBody())
+
+    monkeypatch.setattr(client_module, "time", SimpleNamespace(monotonic=lambda: clock))
+    with respx.mock() as router:
+        route = router.get(job_path).mock(side_effect=headers)
+        with XbergClient(api_key=api_key, base_url=base_url) as client, pytest.raises(ClientTimeoutError):
+            client.wait_for_job(job_id, timeout=1.0)
+
+    assert route.call_count == 1
+    assert route.calls.last.request.extensions["timeout"]["read"] == 0.75
+    assert reads == 2
+    assert closed
 
 
 @pytest.mark.parametrize(("http_status", "code"), [(401, "unauthorized"), (404, "job_not_found")])

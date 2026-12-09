@@ -40,6 +40,7 @@ from urllib.parse import quote
 from uuid import UUID
 
 import httpx
+from typing_extensions import override
 
 from xberg_io_sdk._generated_api.models.accepted_invitation_response import AcceptedInvitationResponse
 from xberg_io_sdk._generated_api.models.auto_tune_capabilities_response import AutoTuneCapabilitiesResponse
@@ -64,6 +65,7 @@ from xberg_io_sdk._generated_api.models.get_job_response_variant_1 import GetJob
 from xberg_io_sdk._generated_api.models.invitation_preview_response import InvitationPreviewResponse
 from xberg_io_sdk._generated_api.models.item_content_response import ItemContentResponse
 from xberg_io_sdk._generated_api.models.job_result import JobResult
+from xberg_io_sdk._generated_api.models.job_status import JOB_STATUS_VALUES
 from xberg_io_sdk._generated_api.models.list_auto_tune_jobs_response import ListAutoTuneJobsResponse
 from xberg_io_sdk._generated_api.models.list_extraction_events_response import ListExtractionEventsResponse
 from xberg_io_sdk._generated_api.models.list_items_response import ListItemsResponse
@@ -356,6 +358,7 @@ _EXTRACTIONS_PATH = "/v1/extractions"
 # ~keep Both extraction submissions take the Pro project selector as `X-Project-ID`, not a query parameter.
 _BATCH_JOB_STATUS_PATH = "/v1/jobs/status"
 _MAX_JOB_STATUS_IDS = 100
+_JOB_DETAIL_CONCURRENCY = 8
 _LEGACY_POLL_SPACING = 0.2
 _MAX_JOB_RETRY_JITTER_MS = 100
 _EXTRACT_PATHS = frozenset({"/v1/extract", "/v1/extract/keyed", "/v1/extract/registered"})
@@ -960,7 +963,7 @@ def _terminal_job_ids(ids: list[str], payload: Any) -> list[str]:
         status = row["status"]
         if status is None:
             raise NotFoundError(f"Job not found: {job_id}", status_code=404, code="job_not_found")
-        if not isinstance(status, str):
+        if not isinstance(status, str) or status not in JOB_STATUS_VALUES:
             raise ValidationError("unexpected batch job status entry", status_code=200, payload=payload)
         if status in _TERMINAL_STATUSES:
             terminal.append(job_id)
@@ -972,6 +975,29 @@ def _remaining_job_wait(deadline: float) -> float:
     if remaining <= 0:
         raise ClientTimeoutError("job did not reach a terminal status within the wait timeout", status_code=None)
     return remaining
+
+
+def _check_job_deadline(deadline: float | None) -> None:
+    if deadline is not None:
+        _remaining_job_wait(deadline)
+
+
+class _SyncJobWaitStream(httpx.SyncByteStream):
+    """Check the wait deadline for each body chunk yielded by the transport."""
+
+    def __init__(self, stream: httpx.SyncByteStream, deadline: float) -> None:
+        self._stream = stream
+        self._deadline = deadline
+
+    @override
+    def __iter__(self) -> Iterator[bytes]:
+        for chunk in self._stream:
+            _remaining_job_wait(self._deadline)
+            yield chunk
+
+    @override
+    def close(self) -> None:
+        self._stream.close()
 
 
 def _job_wait_delay(delay: float, deadline: float | None) -> float:
@@ -986,6 +1012,28 @@ def _job_retry_delay(response: httpx.Response, interval: float, deadline: float 
     if deadline is not None:
         delay += secrets.randbelow(_MAX_JOB_RETRY_JITTER_MS) / 1000
     return _job_wait_delay(delay, deadline)
+
+
+class _RequestRetries:
+    def __init__(self, backoff: BackoffStrategy) -> None:
+        self.attempt = 0
+        self._interval = _RETRY_BACKOFF_BASE
+        self._rate_limit_interval = _RETRY_BACKOFF_BASE
+        self._backoff = backoff
+
+    def next_attempt(self) -> float:
+        self.attempt += 1
+        interval = self._interval
+        self._interval = _next_interval(interval, self._backoff)
+        return interval
+
+    def response_delay(self, response: httpx.Response, deadline: float | None) -> float:
+        if deadline is not None and response.status_code == 429:
+            interval = self._rate_limit_interval
+            self._rate_limit_interval = _next_interval(interval, self._backoff)
+        else:
+            interval = self.next_attempt()
+        return _job_retry_delay(response, interval, deadline)
 
 
 def _uncertain_submission(method: str, path: str) -> bool:
@@ -1304,8 +1352,7 @@ class XbergClient(_BaseClient):
         wait_deadline: float | None = None,
     ) -> httpx.Response:
         """Issue one HTTP request with the configured retry engine, returning the raw response."""
-        attempt = 0
-        interval = _RETRY_BACKOFF_BASE
+        retries = _RequestRetries(self._retry_backoff)
         # ~keep The only raw-body route either spec declares is the octet-stream
         # ~keep local upload, so `content` implies that media type; httpx sets no
         # ~keep Content-Type of its own for a bytes body and the route answers 415.
@@ -1313,7 +1360,7 @@ class XbergClient(_BaseClient):
         if project_id is not None:
             if not project_id.strip():
                 raise ValueError("Pro project ID must not be blank")
-            self._require_tier("pro", "job project selection")
+            self._require_tier("pro", "job project selection", wait_deadline)
             if path in _EXTRACT_PATHS:
                 headers = {**(headers or {}), "X-Project-ID": project_id}
             else:
@@ -1346,35 +1393,48 @@ class XbergClient(_BaseClient):
                     request.headers.pop("X-Project-ID", None)
                 if control_plane or public or token is not None:
                     self._replace_credential(request, control_plane=control_plane, public=public, token=token)
-                response = self._http.send(request, follow_redirects=False)
+                response = self._send_job_request(request, wait_deadline)
             except httpx.TransportError as exc:
+                _check_job_deadline(wait_deadline)
                 if (
-                    attempt < self._retries
+                    retries.attempt < self._retries
                     and not _uncertain_submission(method, path)
                     and self._allows_transport_retry(exc, uncertain_write=uncertain_write)
                 ):
-                    attempt += 1
-                    time.sleep(_job_wait_delay(interval, wait_deadline))
-                    interval = _next_interval(interval, self._retry_backoff)
+                    time.sleep(_job_wait_delay(retries.next_attempt(), wait_deadline))
                     continue
                 raise XbergError(f"network error contacting {path}", status_code=None) from exc
-            if wait_deadline is not None:
-                _remaining_job_wait(wait_deadline)
+            _check_job_deadline(wait_deadline)
             if response.is_success:
                 return response
             if self._should_retry_response(
-                attempt=attempt,
+                attempt=retries.attempt,
                 method=method,
                 path=path,
                 status=response.status_code,
                 conditional=uncertain_write,
                 wait_deadline=wait_deadline,
             ):
-                attempt += 1
-                time.sleep(_job_retry_delay(response, interval, wait_deadline))
-                interval = _next_interval(interval, self._retry_backoff)
+                time.sleep(retries.response_delay(response, wait_deadline))
                 continue
             return response
+
+    def _send_job_request(self, request: httpx.Request, deadline: float | None) -> httpx.Response:
+        if deadline is None:
+            return self._http.send(request, follow_redirects=False)
+
+        # ~keep HTTPX applies a separate timeout to each blocking phase.
+        # Refresh the body timeout after receiving the response headers.
+        request.extensions["timeout"] = httpx.Timeout(min(self._timeout, _remaining_job_wait(deadline))).as_dict()
+        response = self._http.send(request, follow_redirects=False, stream=True)
+        try:
+            request.extensions["timeout"]["read"] = min(self._timeout, _remaining_job_wait(deadline))
+            if isinstance(response.stream, httpx.SyncByteStream):
+                response.stream = _SyncJobWaitStream(response.stream, deadline)
+            response.read()
+            return response
+        finally:
+            response.close()
 
     def _request_json(  # noqa: PLR0913 ~keep Mirrors the transport flags `_request` takes.
         self,
@@ -1457,7 +1517,7 @@ class XbergClient(_BaseClient):
                 raise_for_status(response)
             yield response
 
-    def _resolve_tier(self) -> str:
+    def _resolve_tier(self, wait_deadline: float | None = None) -> str:
         """Return the effective tier — an explicit ``target`` if set, else probed from ``/healthz``.
 
         ``_tier_lock`` makes the probe single-flight: concurrent callers share
@@ -1469,13 +1529,20 @@ class XbergClient(_BaseClient):
         """
         if self._target is not None:
             return self._target
-        with self._tier_lock:
+        lock_timeout = -1.0 if wait_deadline is None else min(_remaining_job_wait(wait_deadline), threading.TIMEOUT_MAX)
+        if not self._tier_lock.acquire(timeout=lock_timeout):
+            raise ClientTimeoutError("tier discovery exceeded the wait timeout", status_code=None)
+        try:
             if self._probed_tier is None:
-                self._probed_tier = _parse_probed_tier(self._request_json("GET", "/healthz"))
+                self._probed_tier = _parse_probed_tier(
+                    self._request_json("GET", "/healthz", wait_deadline=wait_deadline)
+                )
             return self._probed_tier
+        finally:
+            self._tier_lock.release()
 
-    def _require_tier(self, required: Target, method_name: str) -> None:
-        self._require_tier_or_raise(self._resolve_tier(), required, method_name)
+    def _require_tier(self, required: Target, method_name: str, wait_deadline: float | None = None) -> None:
+        self._require_tier_or_raise(self._resolve_tier(wait_deadline), required, method_name)
 
     # -- Shared surface (Enterprise + Pro) ---------------------------------
 
@@ -1650,7 +1717,7 @@ class XbergClient(_BaseClient):
         if wait.pending and project_id is not None:
             if not project_id.strip():
                 raise ValueError("Pro project ID must not be blank")
-            self._require_tier("pro", "job project selection")
+            self._require_tier("pro", "job project selection", wait.deadline)
         interval = poll_interval
         while wait.pending:
             if not wait.legacy:
@@ -3539,8 +3606,7 @@ class AsyncXbergClient(_BaseClient):
         wait_deadline: float | None = None,
     ) -> httpx.Response:
         """Issue one HTTP request with the configured retry engine, returning the raw response."""
-        attempt = 0
-        interval = _RETRY_BACKOFF_BASE
+        retries = _RequestRetries(self._retry_backoff)
         # ~keep The only raw-body route either spec declares is the octet-stream
         # ~keep local upload, so `content` implies that media type; httpx sets no
         # ~keep Content-Type of its own for a bytes body and the route answers 415.
@@ -3548,7 +3614,7 @@ class AsyncXbergClient(_BaseClient):
         if project_id is not None:
             if not project_id.strip():
                 raise ValueError("Pro project ID must not be blank")
-            await self._require_tier("pro", "job project selection")
+            await self._require_tier("pro", "job project selection", wait_deadline)
             if path in _EXTRACT_PATHS:
                 headers = {**(headers or {}), "X-Project-ID": project_id}
             else:
@@ -3583,31 +3649,27 @@ class AsyncXbergClient(_BaseClient):
                     self._replace_credential(request, control_plane=control_plane, public=public, token=token)
                 response = await self._send_job_request(request, wait_deadline)
             except httpx.TransportError as exc:
+                _check_job_deadline(wait_deadline)
                 if (
-                    attempt < self._retries
+                    retries.attempt < self._retries
                     and not _uncertain_submission(method, path)
                     and self._allows_transport_retry(exc, uncertain_write=uncertain_write)
                 ):
-                    attempt += 1
-                    await asyncio.sleep(_job_wait_delay(interval, wait_deadline))
-                    interval = _next_interval(interval, self._retry_backoff)
+                    await asyncio.sleep(_job_wait_delay(retries.next_attempt(), wait_deadline))
                     continue
                 raise XbergError(f"network error contacting {path}", status_code=None) from exc
-            if wait_deadline is not None:
-                _remaining_job_wait(wait_deadline)
+            _check_job_deadline(wait_deadline)
             if response.is_success:
                 return response
             if self._should_retry_response(
-                attempt=attempt,
+                attempt=retries.attempt,
                 method=method,
                 path=path,
                 status=response.status_code,
                 conditional=uncertain_write,
                 wait_deadline=wait_deadline,
             ):
-                attempt += 1
-                await asyncio.sleep(_job_retry_delay(response, interval, wait_deadline))
-                interval = _next_interval(interval, self._retry_backoff)
+                await asyncio.sleep(retries.response_delay(response, wait_deadline))
                 continue
             return response
 
@@ -3692,7 +3754,7 @@ class AsyncXbergClient(_BaseClient):
                 raise_for_status(response)
             yield response
 
-    async def _resolve_tier(self) -> str:
+    async def _resolve_tier(self, wait_deadline: float | None = None) -> str:
         """Return the effective tier — an explicit ``target`` if set, else probed from ``/healthz``.
 
         ``_tier_lock`` makes the probe single-flight: concurrent callers share
@@ -3704,13 +3766,21 @@ class AsyncXbergClient(_BaseClient):
         """
         if self._target is not None:
             return self._target
-        async with self._tier_lock:
-            if self._probed_tier is None:
-                self._probed_tier = _parse_probed_tier(await self._request_json("GET", "/healthz"))
-            return self._probed_tier
+        budget = asyncio.timeout(None if wait_deadline is None else _remaining_job_wait(wait_deadline))
+        try:
+            async with budget, self._tier_lock:
+                if self._probed_tier is None:
+                    self._probed_tier = _parse_probed_tier(
+                        await self._request_json("GET", "/healthz", wait_deadline=wait_deadline)
+                    )
+                return self._probed_tier
+        except TimeoutError:
+            if not budget.expired():
+                raise
+            raise ClientTimeoutError("tier discovery exceeded the wait timeout", status_code=None) from None
 
-    async def _require_tier(self, required: Target, method_name: str) -> None:
-        self._require_tier_or_raise(await self._resolve_tier(), required, method_name)
+    async def _require_tier(self, required: Target, method_name: str, wait_deadline: float | None = None) -> None:
+        self._require_tier_or_raise(await self._resolve_tier(wait_deadline), required, method_name)
 
     # -- Shared surface (Enterprise + Pro) ---------------------------------
 
@@ -3871,7 +3941,7 @@ class AsyncXbergClient(_BaseClient):
         if wait.pending and project_id is not None:
             if not project_id.strip():
                 raise ValueError("Pro project ID must not be blank")
-            await self._require_tier("pro", "job project selection")
+            await self._require_tier("pro", "job project selection", wait.deadline)
         interval = poll_interval
         while wait.pending:
             if not wait.legacy:
@@ -3901,8 +3971,21 @@ class AsyncXbergClient(_BaseClient):
                     raise
                 wait.legacy = True
                 return
-            for job_id in _terminal_job_ids(batch, payload):
-                wait.record(job_id, await self._read_job(job_id, project_id, wait.deadline))
+            await self._read_terminal_jobs(wait, project_id, _terminal_job_ids(batch, payload))
+
+    async def _read_terminal_jobs(self, wait: _BulkJobWait, project_id: str | None, ids: list[str]) -> None:
+        async def record(job_id: str) -> None:
+            wait.record(job_id, await self._read_job(job_id, project_id, wait.deadline))
+
+        for offset in range(0, len(ids), _JOB_DETAIL_CONCURRENCY):
+            group = ids[offset : offset + _JOB_DETAIL_CONCURRENCY]
+            reads = [asyncio.create_task(record(job_id)) for job_id in group]
+            try:
+                await asyncio.gather(*reads)
+            finally:
+                for read in reads:
+                    read.cancel()
+                await asyncio.gather(*reads, return_exceptions=True)
 
     async def extract_and_wait(
         self,

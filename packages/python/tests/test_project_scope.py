@@ -12,10 +12,13 @@ from urllib.parse import parse_qs, urlsplit
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
+import httpx
 import pytest
+import respx
 
 from tests.conftest import make_job_payload, make_job_result_payload
 from xberg_io_sdk import AsyncXbergClient, XbergClient, XbergError
+from xberg_io_sdk import TimeoutError as ClientTimeoutError
 
 PROJECT_ID = "11111111-1111-4111-8111-111111111111"
 JOB_ID = "22222222-2222-4222-8222-222222222222"
@@ -186,3 +189,36 @@ def test_scoped_call_does_not_change_client_headers_or_later_unscoped_url(projec
         ("GET", f"/v1/jobs/{JOB_ID}?project_id={PROJECT_ID}", "default-project"),
         ("GET", f"/v1/jobs/{JOB_ID}", "default-project"),
     ]
+
+
+@pytest.mark.parametrize("bulk", [False, True])
+def test_sync_wait_tier_probe_uses_the_caller_budget(base_url: str, bulk: bool) -> None:
+    with respx.mock() as router:
+        probe = router.get(f"{base_url}/healthz").mock(return_value=httpx.Response(200, json={"tier": "pro"}))
+        if bulk:
+            router.post(f"{base_url}/v1/jobs/status").mock(
+                return_value=httpx.Response(200, json={"jobs": [{"id": JOB_ID, "status": "completed"}]})
+            )
+        router.get(f"{base_url}/v1/jobs/{JOB_ID}", params={"project_id": PROJECT_ID}).mock(
+            return_value=httpx.Response(200, json=make_job_payload(job_id=JOB_ID, status="completed"))
+        )
+        with XbergClient(base_url=base_url, timeout=30.0) as client:
+            if bulk:
+                client.wait_for_jobs([JOB_ID], project_id=PROJECT_ID, timeout=1.0)
+            else:
+                client.wait_for_job(JOB_ID, project_id=PROJECT_ID, timeout=1.0)
+
+    assert probe.call_count == 1
+    assert 0 < probe.calls.last.request.extensions["timeout"]["read"] <= 1.0
+
+
+@pytest.mark.parametrize("bulk", [False, True])
+async def test_async_wait_tier_lock_uses_the_caller_budget(base_url: str, bulk: bool) -> None:
+    async with AsyncXbergClient(base_url=base_url) as client, client._tier_lock:
+        request = (
+            client.wait_for_jobs([JOB_ID], project_id=PROJECT_ID, timeout=0.01)
+            if bulk
+            else client.wait_for_job(JOB_ID, project_id=PROJECT_ID, timeout=0.01)
+        )
+        with pytest.raises(ClientTimeoutError):
+            await asyncio.wait_for(request, timeout=0.3)
