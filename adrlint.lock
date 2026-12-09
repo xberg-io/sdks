@@ -40,3 +40,13 @@ blake3 = "08a7587214a61faa6939ef52f469479e0945aa106951de79533827e990fc5ada"
 number = 7
 status = "accepted"
 blake3 = "cbaa01ce563e220c6b83282cc4d9456798937c572752a6eb8058007e8003af63"
+
+[adrs."adrs/0008-use-product-main-for-unpinned-sdk-spec-sync.md"]
+number = 8
+status = "accepted"
+blake3 = "d0916877e8dc30f50e74ffc077b2211c80e1ccc9e4b6293d6bc92532accbe290"
+
+[adrs."adrs/0009-refresh-released-specs-by-product-edition.md"]
+number = 9
+status = "accepted"
+blake3 = "9c7a7266dd443c1c1b4601788d04a3af3f6a18a444f4ff7d6d650286f4614f4b"
