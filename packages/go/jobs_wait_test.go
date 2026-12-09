@@ -58,9 +58,16 @@ func TestWaitForJobsChunksAndOnlyRePollsActiveJobs(t *testing.T) {
 		polls := [][]string{ids[:100], ids[100:], ids[100:]}
 		var numPolls int
 		reads := make(map[string]int)
+		const fixtureKey = "fixture-pro-job-key"
 		client := waitClient(t, func(r *http.Request) (*http.Response, error) {
+			if !slices.Equal(r.Header.Values("Authorization"), []string{"Bearer " + fixtureKey}) {
+				t.Errorf("%s %s did not carry the configured bearer", r.Method, r.URL.Path)
+			}
+			if len(r.Header.Values("X-Project-ID")) != 0 {
+				t.Errorf("%s %s unexpectedly sent an X-Project-ID header", r.Method, r.URL.Path)
+			}
 			if r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/v1/jobs/") {
-				if r.URL.Query().Get("project_id") != scopeProjectID {
+				if r.URL.RawQuery != "project_id="+scopeProjectID {
 					t.Errorf("missing project on detail read: %s", r.URL)
 				}
 				id := strings.TrimPrefix(r.URL.Path, "/v1/jobs/")
@@ -91,7 +98,7 @@ func TestWaitForJobsChunksAndOnlyRePollsActiveJobs(t *testing.T) {
 				return nil, err
 			}
 			return waitResponse(r, http.StatusOK, string(body)), nil
-		}, xberg.WithTarget(xberg.TargetPro))
+		}, xberg.WithTarget(xberg.TargetPro), xberg.WithAPIKey(fixtureKey))
 		ctx := xberg.WithProProject(context.Background(), scopeProjectID)
 		results, err := client.WaitForJobs(ctx, input, nil)
 		if err != nil || len(results) != len(input) || numPolls != len(polls) {
