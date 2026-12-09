@@ -45,6 +45,7 @@ export type PresetSuggestionRequest = components["schemas"]["PresetSuggestionReq
 export type RankedAvailability = components["schemas"]["RankedAvailability"];
 export type RankedRequest = components["schemas"]["RankedRequest"];
 export type RegisteredDocumentRequest = proComponents["schemas"]["RegisteredDocumentRequest"];
+export type RegistrationAttemptResponse = proComponents["schemas"]["RegistrationAttemptResponse"];
 export type RetrieveResponse = components["schemas"]["RetrieveResponse"];
 export type SavedSuggestionBaselineResponse = components["schemas"]["SavedSuggestionBaselineResponse"];
 export type SuggestionModelsResponse = components["schemas"]["SuggestionModelsResponse"];

@@ -133,6 +133,66 @@ describe("Product 0.8.10 routes", () => {
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
+  it("reserves, submits and reads the exact signed Pro registration receipt", async () => {
+    const attemptId = "22222222-2222-4222-8222-222222222222";
+    const receipt = {
+      attempt_id: attemptId,
+      job_id: "44444444-4444-4444-8444-444444444444",
+      expires_at: "2026-12-09T15:00:00Z",
+      status: "pending",
+    };
+    const accepted = { ...receipt, status: "accepted" };
+    const fetchImpl = vi.fn(async (_url, init) => {
+      const headers = new Headers(init.headers);
+      expect(headers.get("Authorization")).toBe("Bearer fixture-session");
+      expect(headers.get("X-Project-ID")).toBe(projectId);
+      expect(headers.has("Cookie")).toBe(false);
+      expect(headers.has("X-API-Key")).toBe(false);
+      expect(init.redirect).toBe("manual");
+      if (headers.has("X-Xberg-Registration-Attempt")) {
+        expect(headers.get("X-Xberg-Registration-Attempt")).toBe(attemptId);
+        return Response.json({ job_id: receipt.job_id, status: "queued" });
+      }
+      expect(init.body).toBeUndefined();
+      return init.method === "GET" ? Response.json(accepted) : Response.json(receipt, { status: 201 });
+    });
+    const pro = clientWithFetch(fetchImpl, "pro");
+    await expect(pro.reserveRegisteredExtractionAttempt("fixture-session", projectId)).resolves.toEqual(receipt);
+    await expect(
+      pro.registerExtractionDocument(
+        { data: "Zml4dHVyZQ==", mime_type: "text/plain", filename: "fixture.txt" },
+        { registrationAttemptId: attemptId, sessionToken: "fixture-session", projectId },
+      ),
+    ).resolves.toMatchObject({ job_id: receipt.job_id });
+    await expect(pro.getRegisteredExtractionAttempt(attemptId, "fixture-session", projectId)).resolves.toEqual(
+      accepted,
+    );
+    expect(fetchImpl.mock.calls.map(([url, { method }]) => [String(url), method])).toEqual([
+      [dataOrigin + "/v1/extract/registered/attempts", "POST"],
+      [dataOrigin + "/v1/extract/registered", "POST"],
+      [dataOrigin + "/v1/extract/registered/attempts/" + attemptId, "GET"],
+    ]);
+  });
+
+  it.each(["transport", "gateway"] as const)(
+    "does not replay a Pro reservation after a %s failure",
+    async (failure) => {
+      const fetchImpl = vi.fn(async () => {
+        if (failure === "transport") throw new Error("response lost");
+        return Response.json({ error: "gateway_timeout" }, { status: 504 });
+      });
+      const pro = new XbergClient({
+        baseUrl: dataOrigin,
+        target: "pro",
+        retries: 2,
+        retryNonIdempotent: true,
+        fetch: fetchImpl,
+      });
+      await expect(pro.reserveRegisteredExtractionAttempt("fixture-session")).rejects.toThrow();
+      expect(fetchImpl).toHaveBeenCalledTimes(1);
+    },
+  );
+
   it("refuses blank sessions and Enterprise classification capability before any request", async () => {
     const fetchImpl = vi.fn();
     const enterprise = clientWithFetch(fetchImpl);

@@ -124,6 +124,7 @@ import type {
   RankedAvailability,
   RankedRequest,
   RegisteredDocumentRequest,
+  RegistrationAttemptResponse,
   RetrieveResponse,
   SavedSuggestionBaselineResponse,
   SuggestionModelsResponse,
@@ -255,6 +256,8 @@ const SAVED_PRESETS_PATH = "/v1/saved_presets";
 const AUTO_TUNE_PATH = "/v1/auto-tune";
 const TUNING_PROFILES_PATH = "/v1/tuning-profiles";
 const ENRICH_PATH = "/v1/enrich";
+const REGISTERED_EXTRACTION_PATH = "/v1/extract/registered";
+const REGISTRATION_ATTEMPT_HEADER = "X-Xberg-Registration-Attempt";
 const TEXT_REDACTION_PATH = "/v1/enrich/redact";
 const CLASSIFICATION_CAPABILITIES_PATH = "/v1/enrich/classification-capabilities";
 const EXTRACTIONS_PATH = "/v1/extractions";
@@ -333,6 +336,12 @@ export interface XbergClientOptions {
 export interface JobScopeParams {
   /** ~keep Pro only: select a visible project instead of the credential's default project. */
   projectId?: string;
+}
+
+/** Opt in to a reserved upload attempt using the same signed project session. */
+export interface RegisteredExtractionOptions extends JobScopeParams {
+  registrationAttemptId?: string;
+  sessionToken?: string;
 }
 
 export interface ExtractParams extends JobScopeParams {
@@ -1399,15 +1408,64 @@ export class XbergClient {
     });
   }
 
-  /** Register a document using Pro's default extraction plan. */
+  /** Register a document. Pass the original signed session when submitting a reserved attempt. */
   public async registerExtractionDocument(
     body: RegisteredDocumentRequest,
-    scope: JobScopeParams = {},
+    scope: RegisteredExtractionOptions = {},
   ): Promise<DocumentSubmission> {
-    await this.requireTier("pro", "registerExtractionDocument");
-    return this.requestJson("POST", "/v1/extract/registered", {
+    const { projectId, registrationAttemptId, sessionToken } = scope;
+    if (registrationAttemptId === undefined && sessionToken === undefined) {
+      await this.requireTier("pro", "registerExtractionDocument");
+      return this.requestJson("POST", REGISTERED_EXTRACTION_PATH, {
+        json: body,
+        ...(projectId === undefined ? {} : { headers: { [this.projectHeaderName()]: projectId } }),
+      });
+    }
+    if (!registrationAttemptId?.trim() || !sessionToken?.trim()) {
+      throw new ValidationError("registrationAttemptId and sessionToken are required for an attempt", {
+        status: 0,
+        body: null,
+      });
+    }
+    this.checkTier(this.target ?? this.probedTier, "pro", "registerExtractionDocument");
+    const configuredHeader = Object.keys(this.headers).find(
+      (name) => name.toLowerCase() === REGISTRATION_ATTEMPT_HEADER.toLowerCase(),
+    );
+    return this.requestJson("POST", REGISTERED_EXTRACTION_PATH, {
       json: body,
-      ...(scope.projectId === undefined ? {} : { headers: { [this.projectHeaderName()]: scope.projectId } }),
+      headers: {
+        ...this.explicitProjectHeaders(projectId),
+        [configuredHeader ?? REGISTRATION_ATTEMPT_HEADER]: registrationAttemptId,
+      },
+      bearerToken: requiredSessionToken(sessionToken),
+      retryOnlyRateLimit: true,
+    });
+  }
+
+  /** Reserve a Pro upload attempt with a signed human session. */
+  public async reserveRegisteredExtractionAttempt(
+    sessionToken: string,
+    projectId?: string,
+  ): Promise<RegistrationAttemptResponse> {
+    this.checkTier(this.target ?? this.probedTier, "pro", "reserveRegisteredExtractionAttempt");
+    return this.requestJson("POST", `${REGISTERED_EXTRACTION_PATH}/attempts`, {
+      headers: this.explicitProjectHeaders(projectId),
+      bearerToken: requiredSessionToken(sessionToken),
+      retryOnlyRateLimit: true,
+    });
+  }
+
+  /** Read a Pro upload receipt. A pending receipt or a 404 leaves the upload outcome unconfirmed. */
+  public async getRegisteredExtractionAttempt(
+    attemptId: string,
+    sessionToken: string,
+    projectId?: string,
+  ): Promise<RegistrationAttemptResponse> {
+    this.checkTier(this.target ?? this.probedTier, "pro", "getRegisteredExtractionAttempt");
+    const path = `${REGISTERED_EXTRACTION_PATH}/attempts/${encodePathSegment(attemptId)}`;
+    return this.requestJson("GET", path, {
+      headers: this.explicitProjectHeaders(projectId),
+      bearerToken: requiredSessionToken(sessionToken),
     });
   }
 
@@ -3230,6 +3288,7 @@ export class XbergClient {
           attempt < this.retries &&
           init.retryUncertainWrite !== false &&
           init.retryTransport !== false &&
+          !init.retryOnlyRateLimit &&
           !isUncertainSubmission(method, path)
         ) {
           attempt += 1;
@@ -3263,7 +3322,11 @@ export class XbergClient {
         continue;
       }
 
-      if (attempt < this.retries && this.shouldRetryStatus(retryMethod, response.status, uncertainWrite)) {
+      if (
+        attempt < this.retries &&
+        (!init.retryOnlyRateLimit || response.status === 429) &&
+        this.shouldRetryStatus(retryMethod, response.status, uncertainWrite)
+      ) {
         attempt += 1;
         if (response.body !== null) await beforeJobDeadline(response.body.cancel(), init.wait);
         await this.sleepBeforeRetry(interval, init.wait, response);
@@ -3291,6 +3354,8 @@ interface RequestParts {
   retryUncertainWrite?: false;
   /** Some writes cannot distinguish a lost response from an uncommitted request. */
   retryTransport?: false;
+  /** Retry only a response that explicitly rejected the request for rate limiting. */
+  retryOnlyRateLimit?: boolean;
   backendPublic?: boolean;
   sandboxToken?: string;
   acceptRedirect?: boolean;
