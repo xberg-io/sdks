@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Align Go, Python and TypeScript with the Pro 0.8.7 and Enterprise 0.8.8 APIs.
 - Enable the shared data room and project document methods on Pro.
+- Go omits the empty `LlmConfig.ApiKey` string from JSON for Enterprise self-hosted providers.
 
 ## [0.13.0] - 2026-11-26
 
