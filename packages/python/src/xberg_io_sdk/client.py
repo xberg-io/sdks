@@ -223,6 +223,7 @@ from xberg_io_sdk._generated_pro.models.pro_integration_list_response import (
 )
 from xberg_io_sdk._generated_pro.models.pro_publication_response import ProPublicationResponse
 from xberg_io_sdk._generated_pro.models.project_response import ProjectResponse
+from xberg_io_sdk._generated_pro.models.registration_attempt_response import RegistrationAttemptResponse
 from xberg_io_sdk.errors import NotFoundError, ValidationError, XbergError, parse_retry_after, raise_for_status
 from xberg_io_sdk.errors import TimeoutError as ClientTimeoutError
 
@@ -366,7 +367,10 @@ _MAX_JOB_STATUS_IDS = 100
 _JOB_DETAIL_CONCURRENCY = 8
 _LEGACY_POLL_SPACING = 0.2
 _MAX_JOB_RETRY_JITTER_MS = 100
-_EXTRACT_PATHS = frozenset({"/v1/extract", "/v1/extract/keyed", "/v1/extract/registered"})
+_REGISTERED_EXTRACT_PATH = "/v1/extract/registered"
+_REGISTRATION_ATTEMPTS_PATH = f"{_REGISTERED_EXTRACT_PATH}/attempts"
+_REGISTRATION_ATTEMPT_HEADER = "X-Xberg-Registration-Attempt"
+_EXTRACT_PATHS = frozenset({"/v1/extract", "/v1/extract/keyed", _REGISTERED_EXTRACT_PATH})
 _ROOMS_PATH = "/v1/rooms"
 _PUBLIC_ROOMS_PATH = "/public/rooms"
 _PRO_ACCEPT_INVITATION_PATH = "/v1/invitations/accept"
@@ -873,6 +877,19 @@ def _project_selection_header(project_id: str | None) -> dict[str, str]:
     return {"X-Project-ID": project_id}
 
 
+def _registration_headers(
+    project_id: str | None, session_token: str | None, registration_attempt_id: str | UUID | None
+) -> dict[str, str]:
+    _check_session_token(session_token, required=registration_attempt_id is not None)
+    headers = _project_selection_header(project_id)
+    if registration_attempt_id is not None:
+        attempt_id = UUID(str(registration_attempt_id))
+        if not attempt_id.int:
+            raise ValueError("registration_attempt_id must not be nil")
+        headers[_REGISTRATION_ATTEMPT_HEADER] = str(attempt_id)
+    return headers
+
+
 _PublicRoomMetadata = TypeVar("_PublicRoomMetadata", PublicRoomResponse, PublicItemsResponse)
 
 
@@ -1065,10 +1082,18 @@ class _RequestRetries:
         return _job_wait_delay(delay, deadline)
 
 
+def _registration_attempt_write(method: str, path: str, extra_headers: Mapping[str, str] | None) -> bool:
+    return method == "POST" and (
+        path == _REGISTRATION_ATTEMPTS_PATH
+        or (path == _REGISTERED_EXTRACT_PATH and _REGISTRATION_ATTEMPT_HEADER in (extra_headers or {}))
+    )
+
+
 def _uncertain_submission(method: str, path: str) -> bool:
     return method == "POST" and path in {
         "/v1/extract",
-        "/v1/extract/registered",
+        _REGISTERED_EXTRACT_PATH,
+        _REGISTRATION_ATTEMPTS_PATH,
         "/auth/session/project",
         _REDACTION_PATH,
     }
@@ -1402,6 +1427,7 @@ class XbergClient(_BaseClient):
     ) -> httpx.Response:
         """Issue one HTTP request with the configured retry engine, returning the raw response."""
         retries = _RequestRetries(self._retry_backoff, self._job_cooldown(method, path, wait_deadline))
+        registration_attempt_write = _registration_attempt_write(method, path, extra_headers)
         # ~keep The only raw-body route either spec declares is the octet-stream
         # ~keep local upload, so `content` implies that media type; httpx sets no
         # ~keep Content-Type of its own for a bytes body and the route answers 415.
@@ -1439,6 +1465,8 @@ class XbergClient(_BaseClient):
                     self._replace_credential(request, control_plane=control_plane, public=public, token=token)
                 if omit_project_header:
                     request.headers.pop("X-Project-ID", None)
+                if path == _REGISTERED_EXTRACT_PATH and not registration_attempt_write:
+                    request.headers.pop(_REGISTRATION_ATTEMPT_HEADER, None)
                 response = self._send_job_request(request, wait_deadline, retries)
             except httpx.TransportError as exc:
                 _check_job_deadline(wait_deadline)
@@ -1451,7 +1479,7 @@ class XbergClient(_BaseClient):
                     continue
                 raise XbergError(f"network error contacting {path}", status_code=None) from exc
             _check_job_deadline(wait_deadline)
-            if response.is_success:
+            if response.is_success or (registration_attempt_write and response.status_code != 429):
                 return response
             if self._should_retry_response(
                 attempt=retries.attempt,
@@ -1696,14 +1724,66 @@ class XbergClient(_BaseClient):
         return [_extraction_job(self.get_job(job_id, project_id=project_id)) for job_id in job_ids]
 
     def register_extraction_document(
-        self, body: RegisteredDocumentRequest | Mapping[str, Any], *, project_id: str | None = None
+        self,
+        body: RegisteredDocumentRequest | Mapping[str, Any],
+        *,
+        project_id: str | None = None,
+        registration_attempt_id: str | UUID | None = None,
+        session_token: str | None = None,
     ) -> DocumentSubmission:
-        """Register a document using Pro's default extraction plan."""
-        self._require_tier("pro", "register_extraction_document")
+        """Register a document using Pro's default extraction plan.
+
+        To bind the submission to a receipt, pass the reserved attempt ID with the
+        same signed session and project used for reservation. If the upload outcome
+        is unconfirmed, read its receipt with :meth:`get_registered_extraction_attempt`.
+        """
+        headers = _registration_headers(project_id, session_token, registration_attempt_id)
+        if session_token is None:
+            self._require_tier("pro", "register_extraction_document")
+        else:
+            self._require_known_pro_tier("register_extraction_document")
         payload = self._request_json(
-            "POST", "/v1/extract/registered", json_body=_coerce_body(body), project_id=project_id
+            "POST",
+            _REGISTERED_EXTRACT_PATH,
+            json_body=_coerce_body(body),
+            token=session_token,
+            extra_headers=headers,
+            omit_project_header=session_token is not None and project_id is None,
         )
         return DocumentSubmission.from_dict(_expect_object(payload, "registered extraction"))
+
+    def reserve_registered_extraction_attempt(
+        self, *, session_token: str, project_id: str | None = None
+    ) -> RegistrationAttemptResponse:
+        """Reserve a Pro document registration attempt with a signed project session."""
+        _check_session_token(session_token, required=True)
+        self._require_known_pro_tier("reserve_registered_extraction_attempt")
+        payload = self._request_json(
+            "POST",
+            _REGISTRATION_ATTEMPTS_PATH,
+            token=session_token,
+            extra_headers=_project_selection_header(project_id),
+            omit_project_header=project_id is None,
+        )
+        return RegistrationAttemptResponse.from_dict(_expect_object(payload, "registration attempt"))
+
+    def get_registered_extraction_attempt(
+        self, attempt_id: str | UUID, *, session_token: str, project_id: str | None = None
+    ) -> RegistrationAttemptResponse:
+        """Read a Pro receipt with its original signed session and project.
+
+        A pending receipt or a :class:`NotFoundError` leaves the upload outcome unconfirmed.
+        """
+        _check_session_token(session_token, required=True)
+        self._require_known_pro_tier("get_registered_extraction_attempt")
+        payload = self._request_json(
+            "GET",
+            f"{_REGISTRATION_ATTEMPTS_PATH}/{_q(attempt_id)}",
+            token=session_token,
+            extra_headers=_project_selection_header(project_id),
+            omit_project_header=project_id is None,
+        )
+        return RegistrationAttemptResponse.from_dict(_expect_object(payload, "registration attempt"))
 
     def get_job(self, job_id: str, *, project_id: str | None = None) -> GetJobResponse:
         """Fetch a tagged extraction or crawl job record (``GET /v1/jobs/{id}``)."""
@@ -3738,6 +3818,7 @@ class AsyncXbergClient(_BaseClient):
     ) -> httpx.Response:
         """Issue one HTTP request with the configured retry engine, returning the raw response."""
         retries = _RequestRetries(self._retry_backoff, self._job_cooldown(method, path, wait_deadline))
+        registration_attempt_write = _registration_attempt_write(method, path, extra_headers)
         # ~keep The only raw-body route either spec declares is the octet-stream
         # ~keep local upload, so `content` implies that media type; httpx sets no
         # ~keep Content-Type of its own for a bytes body and the route answers 415.
@@ -3775,6 +3856,8 @@ class AsyncXbergClient(_BaseClient):
                     self._replace_credential(request, control_plane=control_plane, public=public, token=token)
                 if omit_project_header:
                     request.headers.pop("X-Project-ID", None)
+                if path == _REGISTERED_EXTRACT_PATH and not registration_attempt_write:
+                    request.headers.pop(_REGISTRATION_ATTEMPT_HEADER, None)
                 response = await self._send_job_request(request, wait_deadline, retries)
             except httpx.TransportError as exc:
                 _check_job_deadline(wait_deadline)
@@ -3787,7 +3870,7 @@ class AsyncXbergClient(_BaseClient):
                     continue
                 raise XbergError(f"network error contacting {path}", status_code=None) from exc
             _check_job_deadline(wait_deadline)
-            if response.is_success:
+            if response.is_success or (registration_attempt_write and response.status_code != 429):
                 return response
             if self._should_retry_response(
                 attempt=retries.attempt,
@@ -4024,14 +4107,66 @@ class AsyncXbergClient(_BaseClient):
         ]
 
     async def register_extraction_document(
-        self, body: RegisteredDocumentRequest | Mapping[str, Any], *, project_id: str | None = None
+        self,
+        body: RegisteredDocumentRequest | Mapping[str, Any],
+        *,
+        project_id: str | None = None,
+        registration_attempt_id: str | UUID | None = None,
+        session_token: str | None = None,
     ) -> DocumentSubmission:
-        """Register a document using Pro's default extraction plan."""
-        await self._require_tier("pro", "register_extraction_document")
+        """Register a document using Pro's default extraction plan.
+
+        To bind the submission to a receipt, pass the reserved attempt ID with the
+        same signed session and project used for reservation. If the upload outcome
+        is unconfirmed, read its receipt with :meth:`get_registered_extraction_attempt`.
+        """
+        headers = _registration_headers(project_id, session_token, registration_attempt_id)
+        if session_token is None:
+            await self._require_tier("pro", "register_extraction_document")
+        else:
+            self._require_known_pro_tier("register_extraction_document")
         payload = await self._request_json(
-            "POST", "/v1/extract/registered", json_body=_coerce_body(body), project_id=project_id
+            "POST",
+            _REGISTERED_EXTRACT_PATH,
+            json_body=_coerce_body(body),
+            token=session_token,
+            extra_headers=headers,
+            omit_project_header=session_token is not None and project_id is None,
         )
         return DocumentSubmission.from_dict(_expect_object(payload, "registered extraction"))
+
+    async def reserve_registered_extraction_attempt(
+        self, *, session_token: str, project_id: str | None = None
+    ) -> RegistrationAttemptResponse:
+        """Reserve a Pro document registration attempt with a signed project session."""
+        _check_session_token(session_token, required=True)
+        self._require_known_pro_tier("reserve_registered_extraction_attempt")
+        payload = await self._request_json(
+            "POST",
+            _REGISTRATION_ATTEMPTS_PATH,
+            token=session_token,
+            extra_headers=_project_selection_header(project_id),
+            omit_project_header=project_id is None,
+        )
+        return RegistrationAttemptResponse.from_dict(_expect_object(payload, "registration attempt"))
+
+    async def get_registered_extraction_attempt(
+        self, attempt_id: str | UUID, *, session_token: str, project_id: str | None = None
+    ) -> RegistrationAttemptResponse:
+        """Read a Pro receipt with its original signed session and project.
+
+        A pending receipt or a :class:`NotFoundError` leaves the upload outcome unconfirmed.
+        """
+        _check_session_token(session_token, required=True)
+        self._require_known_pro_tier("get_registered_extraction_attempt")
+        payload = await self._request_json(
+            "GET",
+            f"{_REGISTRATION_ATTEMPTS_PATH}/{_q(attempt_id)}",
+            token=session_token,
+            extra_headers=_project_selection_header(project_id),
+            omit_project_header=project_id is None,
+        )
+        return RegistrationAttemptResponse.from_dict(_expect_object(payload, "registration attempt"))
 
     async def get_job(self, job_id: str, *, project_id: str | None = None) -> GetJobResponse:
         """Async equivalent of :meth:`XbergClient.get_job`."""

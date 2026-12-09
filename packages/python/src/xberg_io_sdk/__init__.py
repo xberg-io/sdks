@@ -49,7 +49,9 @@ from xberg_io_sdk._generated_pro.models.health_response import HealthResponse as
 from xberg_io_sdk._generated_pro.models.member_response import MemberResponse as ProMemberResponse
 from xberg_io_sdk._generated_pro.models.pro_integration_list_response import ProIntegrationListResponse
 from xberg_io_sdk._generated_pro.models.pro_publication_response import ProPublicationResponse
+from xberg_io_sdk._generated_pro.models.receipt_state import ReceiptState
 from xberg_io_sdk._generated_pro.models.registered_document_request import RegisteredDocumentRequest
+from xberg_io_sdk._generated_pro.models.registration_attempt_response import RegistrationAttemptResponse
 from xberg_io_sdk._generated_pro.models.set_publication_request import SetPublicationRequest as ProSetPublicationRequest
 from xberg_io_sdk._generated_pro.models.update_project_request import UpdateProjectRequest as ProUpdateProjectRequest
 from xberg_io_sdk.client import AsyncXbergClient, EnterpriseHealth, GetJobResponse, ProPublicRoomMetadata, XbergClient
@@ -132,9 +134,11 @@ __all__ = [
     "RankedAvailability",
     "RankedRequest",
     "RateLimitError",
+    "ReceiptState",
     "RedactTextRequest",
     "RedactTextResponse",
     "RegisteredDocumentRequest",
+    "RegistrationAttemptResponse",
     "RequestTimeoutError",
     "ResultExpiredError",
     "RetrieveResponse",
