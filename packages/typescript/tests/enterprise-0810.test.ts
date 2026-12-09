@@ -16,7 +16,12 @@ function clientWithFetch(
     baseUrl: dataOrigin,
     controlPlaneBaseUrl: controlOrigin,
     controlPlaneToken: "fixture-control-token",
-    headers: { Cookie: "fixture-cookie=old", "X-API-Key": "old-key", "x-project-id": "previous-project", ...headers },
+    headers: {
+      Cookie: "fixture-cookie=old",
+      "X-API-Key": "old-key",
+      "x-project-id": "33333333-3333-4333-8333-333333333333",
+      ...headers,
+    },
     target,
     fetch: fetchImpl,
   });
@@ -89,10 +94,10 @@ describe("Enterprise 0.8.10 routes", () => {
     const fetchImpl = vi.fn(async (url, init) => {
       expect(String(url)).toBe(dataOrigin + "/v1/jobs/job-1/pages?project_id=" + projectId);
       expect(init.method).toBe("GET");
-      return Response.json({ job_id: "job-1", pages: [1, 3] });
+      expect(new Headers(init.headers).has("X-Project-ID")).toBe(false);
+      return Response.json({ pages: [1, 3] });
     });
     await expect(clientWithFetch(fetchImpl).getJobPageInventory("job-1", { projectId })).resolves.toEqual({
-      job_id: "job-1",
       pages: [1, 3],
     });
     expect(fetchImpl).toHaveBeenCalledTimes(1);

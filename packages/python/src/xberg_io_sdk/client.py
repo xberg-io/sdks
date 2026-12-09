@@ -1347,6 +1347,7 @@ class XbergClient(_BaseClient):
         token: str | None = None,
         project_id: str | None = None,
         extra_headers: Mapping[str, str] | None = None,
+        omit_project_header: bool = False,
         wait_deadline: float | None = None,
     ) -> httpx.Response:
         """Issue one HTTP request with the configured retry engine, returning the raw response."""
@@ -1384,6 +1385,8 @@ class XbergClient(_BaseClient):
                 )
                 if control_plane or public or token is not None:
                     self._replace_credential(request, control_plane=control_plane, public=public, token=token)
+                if omit_project_header:
+                    request.headers.pop("X-Project-ID", None)
                 response = self._send_job_request(request, wait_deadline, retries)
             except httpx.TransportError as exc:
                 _check_job_deadline(wait_deadline)
@@ -1451,6 +1454,7 @@ class XbergClient(_BaseClient):
         public: bool = False,
         token: str | None = None,
         extra_headers: Mapping[str, str] | None = None,
+        omit_project_header: bool = False,
         wait_deadline: float | None = None,
     ) -> Any:
         """Issue a request, raise on non-2xx, and decode the JSON body (``None`` for empty bodies)."""
@@ -1466,6 +1470,7 @@ class XbergClient(_BaseClient):
             public=public,
             token=token,
             extra_headers=extra_headers,
+            omit_project_header=omit_project_header,
             wait_deadline=wait_deadline,
         )
         raise_for_status(response)
@@ -2018,7 +2023,12 @@ class XbergClient(_BaseClient):
         """List stored one-based page image numbers for an extraction job."""
         if project_id is not None and not project_id.strip():
             raise ValueError("project ID must not be blank")
-        payload = self._request_json("GET", f"/v1/jobs/{_q(job_id)}/pages", params=_query_params(project_id=project_id))
+        payload = self._request_json(
+            "GET",
+            f"/v1/jobs/{_q(job_id)}/pages",
+            params=_query_params(project_id=project_id),
+            omit_project_header=project_id is not None,
+        )
         return JobPageInventory.from_dict(_expect_object(payload, "job page inventory"))
 
     def get_job_page(self, job_id: str, page_number: int, *, project_id: str | None = None) -> bytes:
@@ -2382,7 +2392,7 @@ class XbergClient(_BaseClient):
         """Exchange an original Enterprise session for one with a new default project and the same expiry."""
         _check_session_token(session_token, required=True)
         payload = self._request_control_json(
-            "POST", "/auth/session/project", json_body=_coerce_body(body), token=session_token
+            "POST", "/auth/session/project", json_body=_coerce_body(body), token=session_token, omit_project_header=True
         )
         return BackendRebindProjectResponse.from_dict(_expect_object(payload, "replacement session"))
 
@@ -3399,6 +3409,7 @@ class AsyncXbergClient(_BaseClient):
         token: str | None = None,
         project_id: str | None = None,
         extra_headers: Mapping[str, str] | None = None,
+        omit_project_header: bool = False,
         wait_deadline: float | None = None,
     ) -> httpx.Response:
         """Issue one HTTP request with the configured retry engine, returning the raw response."""
@@ -3436,6 +3447,8 @@ class AsyncXbergClient(_BaseClient):
                 )
                 if control_plane or public or token is not None:
                     self._replace_credential(request, control_plane=control_plane, public=public, token=token)
+                if omit_project_header:
+                    request.headers.pop("X-Project-ID", None)
                 response = await self._send_job_request(request, wait_deadline, retries)
             except httpx.TransportError as exc:
                 _check_job_deadline(wait_deadline)
@@ -3500,6 +3513,7 @@ class AsyncXbergClient(_BaseClient):
         public: bool = False,
         token: str | None = None,
         extra_headers: Mapping[str, str] | None = None,
+        omit_project_header: bool = False,
         wait_deadline: float | None = None,
     ) -> Any:
         """Issue a request, raise on non-2xx, and decode the JSON body (``None`` for empty bodies)."""
@@ -3515,6 +3529,7 @@ class AsyncXbergClient(_BaseClient):
             public=public,
             token=token,
             extra_headers=extra_headers,
+            omit_project_header=omit_project_header,
             wait_deadline=wait_deadline,
         )
         raise_for_status(response)
@@ -4082,7 +4097,10 @@ class AsyncXbergClient(_BaseClient):
         if project_id is not None and not project_id.strip():
             raise ValueError("project ID must not be blank")
         payload = await self._request_json(
-            "GET", f"/v1/jobs/{_q(job_id)}/pages", params=_query_params(project_id=project_id)
+            "GET",
+            f"/v1/jobs/{_q(job_id)}/pages",
+            params=_query_params(project_id=project_id),
+            omit_project_header=project_id is not None,
         )
         return JobPageInventory.from_dict(_expect_object(payload, "job page inventory"))
 
@@ -4438,7 +4456,7 @@ class AsyncXbergClient(_BaseClient):
         """Exchange an original Enterprise session for one with a new default project and the same expiry."""
         _check_session_token(session_token, required=True)
         payload = await self._request_control_json(
-            "POST", "/auth/session/project", json_body=_coerce_body(body), token=session_token
+            "POST", "/auth/session/project", json_body=_coerce_body(body), token=session_token, omit_project_header=True
         )
         return BackendRebindProjectResponse.from_dict(_expect_object(payload, "replacement session"))
 

@@ -37,7 +37,11 @@ async def test_enterprise_redaction_and_rebind_use_request_scoped_credentials(
             "control_plane_token": "fixture-control-token",
             "control_plane_base_url": _CONTROL,
             "base_url": base_url,
-            "headers": {"Cookie": "fixture=1", "X-Api-Key": "fixture-header-key"},
+            "headers": {
+                "Cookie": "fixture=1",
+                "X-Api-Key": "fixture-header-key",
+                "X-Project-ID": "33333333-3333-4333-8333-333333333333",
+            },
         }
         if asynchronous:
             async with AsyncXbergClient(**options, target="enterprise") as client:
@@ -68,6 +72,7 @@ async def test_enterprise_redaction_and_rebind_use_request_scoped_credentials(
         assert "Cookie" not in request.headers
         assert "X-Api-Key" not in request.headers
     assert identities[0].headers["X-Project-ID"] == _PROJECT
+    assert "X-Project-ID" not in identities[1].headers
     assert identities[2].headers["X-Project-ID"] == _PROJECT
     assert identities[2].headers["X-Xberg-Redaction-Mode"] == "signed-session"
     assert all(not request.url.query for request in identities)
@@ -76,7 +81,7 @@ async def test_enterprise_redaction_and_rebind_use_request_scoped_credentials(
     ordinary_headers = redaction.calls[1].request.headers
     assert ordinary_headers["Authorization"] == "Bearer fixture-api-key"
     assert "X-Xberg-Redaction-Mode" not in ordinary_headers
-    assert "X-Project-ID" not in ordinary_headers
+    assert ordinary_headers["X-Project-ID"] == "33333333-3333-4333-8333-333333333333"
 
 
 @pytest.mark.parametrize("asynchronous", [False, True])

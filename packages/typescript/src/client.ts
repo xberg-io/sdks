@@ -1732,6 +1732,7 @@ export class XbergClient {
   public async getJobPageInventory(jobId: string, scope: JobScopeParams = {}): Promise<JobPageInventory> {
     return await this.requestJson<JobPageInventory>("GET", `${JOBS_PATH}/${encodePathSegment(jobId)}/pages`, {
       params: { project_id: scope.projectId },
+      omitProjectHeader: scope.projectId !== undefined,
     });
   }
 
@@ -2845,14 +2846,17 @@ export class XbergClient {
    */
   private dataPlaneHeaders(init: RequestParts): Record<string, string> {
     const merged = { ...this.headers, ...init.headers };
-    if (init.isolateTransport) {
-      for (const name of Object.keys(merged)) if (name.toLowerCase() === "cookie") delete merged[name];
-    }
-    if (!init.anonymous && init.bearerToken === undefined) {
+    if (!init.anonymous && !init.isolateTransport && !init.omitProjectHeader && init.bearerToken === undefined) {
       return merged;
     }
     const headers = new Headers(merged);
-    for (const name of CREDENTIAL_HEADERS) headers.delete(name);
+    if (init.isolateTransport) {
+      headers.delete("Cookie");
+      if (init.json !== undefined) headers.delete("Content-Type");
+    }
+    if (init.anonymous || init.bearerToken !== undefined) {
+      for (const name of CREDENTIAL_HEADERS) headers.delete(name);
+    }
     if (init.omitProjectHeader) headers.delete("X-Project-ID");
     if (!init.anonymous && init.bearerToken !== undefined) {
       headers.set("Authorization", `Bearer ${init.bearerToken}`);
@@ -3087,7 +3091,7 @@ interface RequestParts {
   anonymous?: boolean;
   /** Replace stored credentials with this per-call bearer. */
   bearerToken?: string;
-  /** Let the invitation token choose its own project. */
+  /** Let the request body or query select the project. */
   omitProjectHeader?: boolean;
   /** Omit cookies and keep the request on its configured origin. */
   isolateTransport?: boolean;
