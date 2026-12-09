@@ -2912,7 +2912,7 @@ export class XbergClient {
       .finally(() => {
         this.tierProbe = undefined;
       }));
-    return wait === undefined ? probe : tierBeforeJobDeadline(probe, wait);
+    return beforeJobDeadline(probe, wait);
   }
 
   /**
@@ -2998,7 +2998,7 @@ export class XbergClient {
     if (response.status === 204) {
       return { status: response.status, body: undefined as T, headers: response.headers };
     }
-    const text = await response.text();
+    const text = await beforeJobDeadline<string>(response.text(), init.wait);
     const body = (text.length > 0 ? JSON.parse(text) : undefined) as T;
     return { status: response.status, body, headers: response.headers };
   }
@@ -3089,19 +3089,6 @@ export class XbergClient {
     return !uncertainWrite && IDEMPOTENT_METHODS.has(method.toUpperCase());
   }
 
-  private shouldRetryResponse(
-    method: string,
-    path: string,
-    status: number,
-    uncertainWrite: boolean,
-    attempt: number,
-    wait: JobWait | undefined,
-  ): boolean {
-    if (wait !== undefined && status === 429) return true;
-    const retryMethod = path === JOB_STATUS_PATH ? "GET" : method;
-    return attempt < this.retries && this.shouldRetryStatus(retryMethod, status, uncertainWrite);
-  }
-
   private async sleepBeforeRetry(interval: number, wait: JobWait | undefined, response?: Response): Promise<void> {
     const retryAfter = response === undefined ? undefined : parseRetryAfterHeader(response.headers.get("retry-after"));
     const delay = retryAfter === undefined ? interval : retryAfter * 1000;
@@ -3123,12 +3110,14 @@ export class XbergClient {
       Object.keys(init.headers ?? {}).some((name) => name.toLowerCase() === "if-match");
     let attempt = 0;
     let interval = DEFAULT_RETRY_BACKOFF_BASE_MS;
+    let rateLimitInterval = DEFAULT_RETRY_BACKOFF_BASE_MS;
+    const retryMethod = path === JOB_STATUS_PATH ? "GET" : method;
     for (;;) {
       const requestInit = this.prepareRequest(method, init);
 
       let response: Response;
       try {
-        response = await this.fetchImpl(url, requestInit);
+        response = await beforeJobDeadline(this.fetchImpl(url, requestInit), init.wait);
       } catch (cause) {
         remainingJobWait(init.wait);
         if (attempt < this.retries && init.retryUncertainWrite !== false && !isUncertainSubmission(method, path)) {
@@ -3151,15 +3140,28 @@ export class XbergClient {
         return response;
       }
 
-      if (this.shouldRetryResponse(method, path, response.status, uncertainWrite, attempt, init.wait)) {
+      if (init.wait !== undefined && response.status === 429) {
+        if (response.body !== null) {
+          // A truncated body does not invalidate the response status or Retry-After header.
+          await beforeJobDeadline(
+            response.body.cancel().catch(() => undefined),
+            init.wait,
+          );
+        }
+        await this.sleepBeforeRetry(rateLimitInterval, init.wait, response);
+        rateLimitInterval = nextBackoffInterval(rateLimitInterval, this.retryBackoff);
+        continue;
+      }
+
+      if (attempt < this.retries && this.shouldRetryStatus(retryMethod, response.status, uncertainWrite)) {
         attempt += 1;
-        await response.body?.cancel();
+        if (response.body !== null) await beforeJobDeadline(response.body.cancel(), init.wait);
         await this.sleepBeforeRetry(interval, init.wait, response);
         interval = nextBackoffInterval(interval, this.retryBackoff);
         continue;
       }
 
-      throw await raiseForStatus(response);
+      throw await beforeJobDeadline(raiseForStatus(response), init.wait);
     }
   }
 }
@@ -3217,14 +3219,14 @@ function jobWaitTimeoutError(): TimeoutError {
   });
 }
 
-async function tierBeforeJobDeadline(probe: Promise<Target>, wait: JobWait): Promise<Target> {
-  remainingJobWait(wait);
+async function beforeJobDeadline<T>(operation: Promise<T>, wait: JobWait | undefined): Promise<T> {
+  if (wait === undefined) return operation;
   const { deadline, signal } = wait;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let onAbort: (() => void) | undefined;
   try {
-    return await Promise.race([
-      probe,
+    const result = await Promise.race([
+      operation,
       new Promise<never>((_, reject) => {
         const checkDeadline = () => {
           const remaining = deadline - Date.now();
@@ -3237,10 +3239,16 @@ async function tierBeforeJobDeadline(probe: Promise<Target>, wait: JobWait): Pro
         checkDeadline();
         if (signal !== undefined) {
           onAbort = () => reject(signal.reason);
-          signal.addEventListener("abort", onAbort, { once: true });
+          if (signal.aborted) onAbort();
+          else signal.addEventListener("abort", onAbort, { once: true });
         }
       }),
     ]);
+    remainingJobWait(wait);
+    return result;
+  } catch (error) {
+    remainingJobWait(wait);
+    throw error;
   } finally {
     clearTimeout(timer);
     if (onAbort !== undefined) signal?.removeEventListener("abort", onAbort);

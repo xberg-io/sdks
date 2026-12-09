@@ -242,12 +242,14 @@ describe("waitForJob", () => {
 
   it("throws TimeoutError when the wait deadline is exceeded", async () => {
     server.use(
-      http.get(url("/v1/jobs/job-1"), () =>
-        HttpResponse.json(makeJob({ id: "job-1", status: "processing" }), { status: 200 }),
+      http.get(url("/v1/jobs/job-timeout"), () =>
+        HttpResponse.json(makeJob({ id: "job-timeout", status: "processing" }), { status: 200 }),
       ),
     );
     const client = makeClient();
-    await expect(client.waitForJob("job-1", { timeoutMs: 1, pollIntervalMs: 1 })).rejects.toBeInstanceOf(TimeoutError);
+    await expect(client.waitForJob("job-timeout", { timeoutMs: 1, pollIntervalMs: 1 })).rejects.toBeInstanceOf(
+      TimeoutError,
+    );
   });
 
   it("uses exponential backoff between polls by default", async () => {
@@ -380,6 +382,69 @@ describe("waitForJob", () => {
     } finally {
       jitter.mockRestore();
       clock.mockRestore();
+    }
+  });
+
+  it("bounds body reads even when the fetch implementation ignores the abort signal", async () => {
+    vi.useFakeTimers();
+    try {
+      const id = "aaaaaaaa-1111-1111-1111-aaaaaaaaaaaa";
+      const fetchImpl = vi.fn(async () => {
+        const body = new ReadableStream<Uint8Array>({
+          start(controller) {
+            setTimeout(() => {
+              controller.enqueue(new TextEncoder().encode(JSON.stringify(makeJob({ id, status: "completed" }))));
+              controller.close();
+            }, 60);
+          },
+        });
+        return new Response(body, { status: 200 });
+      });
+      const client = new XbergClient({ apiKey: "k", baseUrl: TEST_BASE_URL, fetch: fetchImpl });
+      const check = expect(client.waitForJob(id, { timeoutMs: 20 })).rejects.toBeInstanceOf(TimeoutError);
+      await vi.advanceTimersByTimeAsync(60);
+      await check;
+      expect(fetchImpl).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps configured gateway retries after a deadline-driven 429", async () => {
+    const id = "aaaaaaaa-1111-1111-1111-aaaaaaaaaaaa";
+    const statuses = [429, 503, 200];
+    const delays: number[] = [];
+    const jitter = vi.spyOn(Math, "random").mockReturnValue(0);
+    try {
+      const client = new XbergClient({
+        apiKey: "k",
+        baseUrl: TEST_BASE_URL,
+        retries: 1,
+        fetch: async (_url, init) => {
+          if (init?.method === "GET") return Response.json(makeJob({ id, status: "completed" }));
+          const status = statuses.shift();
+          if (status === 429) {
+            const body = new ReadableStream({
+              start(controller) {
+                controller.error(new Error("truncated rate limit response"));
+              },
+            });
+            return new Response(body, { status, headers: { "Retry-After": "1" } });
+          }
+          if (status === 503) return Response.json({}, { status });
+          return Response.json({ jobs: [{ id, status: "completed" }] });
+        },
+        sleep: async (delay) => {
+          delays.push(delay);
+        },
+      });
+      await expect(client.waitForJobs([id])).resolves.toEqual([
+        { ...makeJob({ id, status: "completed" }), job_type: "extraction" },
+      ]);
+      expect(statuses).toEqual([]);
+      expect(delays).toEqual([1_000, 200]);
+    } finally {
+      jitter.mockRestore();
     }
   });
 
