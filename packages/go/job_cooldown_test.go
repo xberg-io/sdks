@@ -101,13 +101,21 @@ func TestPollCooldownFromHeadersBlocksSiblingWaitsButNotGetOrCancel(t *testing.T
 		if err := <-batch; err != nil {
 			t.Errorf("batch wait: %v", err)
 		}
-		if len(batches) != 2 || batches[1] < 5*time.Second || len(waits) != 2 || waits[0] < 5*time.Second || waits[1] < 5*time.Second {
-			t.Errorf("batch sends=%v, wait GET sends=%v; want all after the five-second cooldown except the first POST", batches, waits)
-		}
+		checkPollWakeTimes(t, batches, waits)
 		if len(ordinary) != 1 || ordinary[0] != 0 || len(cancels) != 1 || cancels[0] != 0 {
 			t.Errorf("ordinary GET sends=%v, cancel sends=%v; want immediate independent requests", ordinary, cancels)
 		}
 	})
+}
+
+func checkPollWakeTimes(t *testing.T, batches, waits []time.Duration) {
+	t.Helper()
+	if len(batches) != 2 || batches[1] < 5*time.Second || len(waits) != 2 || waits[0] < 5*time.Second || waits[1] < 5*time.Second {
+		t.Fatalf("batch sends=%v, wait GET sends=%v; want all after the five-second cooldown except the first POST", batches, waits)
+	}
+	if batches[1] == waits[0] && waits[0] == waits[1] {
+		t.Errorf("all waiting status requests shared the same wake time %v", batches[1])
+	}
 }
 
 func checkJobCooldownTimeout(t *testing.T, err error, elapsed time.Duration) {

@@ -31,7 +31,7 @@ import re
 import secrets
 import threading
 import time
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -367,6 +367,7 @@ _MAX_JOB_STATUS_IDS = 100
 _JOB_DETAIL_CONCURRENCY = 8
 _LEGACY_POLL_SPACING = 0.2
 _MAX_JOB_RETRY_JITTER_MS = 100
+_MIN_JOB_COOLDOWN_SECONDS = 0.001
 _REGISTERED_EXTRACT_PATH = "/v1/extract/registered"
 _REGISTRATION_ATTEMPTS_PATH = f"{_REGISTERED_EXTRACT_PATH}/attempts"
 _REGISTRATION_ATTEMPT_HEADER = "X-Xberg-Registration-Attempt"
@@ -1047,15 +1048,25 @@ class _JobCooldown:
         with self._lock:
             self._until = max(self._until, time.monotonic() + delay)
 
-    def remaining(self) -> float:
+    def remaining(self, jitter: float = 0.0) -> float:
         with self._lock:
-            return max(0.0, self._until - time.monotonic())
+            return max(0.0, self._until + jitter - time.monotonic())
+
+    def wait_delays(self, deadline: float) -> Iterator[float]:
+        if self.remaining() > 0:
+            jitter = _job_retry_jitter()
+            while (delay := self.remaining(jitter)) > 0:
+                yield _job_wait_delay(delay, deadline)
+
+
+def _job_retry_jitter() -> float:
+    return secrets.randbelow(_MAX_JOB_RETRY_JITTER_MS) / 1000
 
 
 def _response_retry_delay(response: httpx.Response, interval: float, *, jitter: bool) -> float:
     retry_after = parse_retry_after(response.headers.get("Retry-After"))
     delay = retry_after if retry_after is not None else interval
-    return delay + (secrets.randbelow(_MAX_JOB_RETRY_JITTER_MS) / 1000 if jitter else 0)
+    return delay + (_job_retry_jitter() if jitter else 0)
 
 
 class _RequestRetries:
@@ -1072,20 +1083,20 @@ class _RequestRetries:
         self._interval = _next_interval(interval, self._backoff)
         return interval
 
-    def _rate_limit_delay(self, response: httpx.Response) -> float:
+    def _rate_limit_delay(self, response: httpx.Response, *, jitter: bool) -> float:
         interval = self._rate_limit_interval
         self._rate_limit_interval = _next_interval(interval, self._backoff)
-        return _response_retry_delay(response, interval, jitter=True)
+        return _response_retry_delay(response, interval, jitter=jitter)
 
     def publish_rate_limit(self, response: httpx.Response) -> None:
         if self.cooldown is not None:
-            self.cooldown.defer(self._rate_limit_delay(response))
+            self.cooldown.defer(max(_MIN_JOB_COOLDOWN_SECONDS, self._rate_limit_delay(response, jitter=False)))
 
     def response_delay(self, response: httpx.Response, deadline: float | None) -> float | None:
         if deadline is not None and response.status_code == 429:
             if self.cooldown is not None:
                 return None
-            delay = self._rate_limit_delay(response)
+            delay = self._rate_limit_delay(response, jitter=True)
         else:
             delay = _response_retry_delay(response, self.next_attempt(), jitter=deadline is not None)
         return _job_wait_delay(delay, deadline)
@@ -1527,8 +1538,8 @@ class XbergClient(_BaseClient):
         if deadline is None:
             return self._http.send(request, follow_redirects=False)
         if retries.cooldown is not None:
-            while (delay := retries.cooldown.remaining()) > 0:
-                time.sleep(_job_wait_delay(delay, deadline))
+            for delay in retries.cooldown.wait_delays(deadline):
+                time.sleep(delay)
 
         # ~keep HTTPX applies a separate timeout to each blocking phase.
         # Refresh the body timeout after receiving the response headers.
@@ -3921,8 +3932,8 @@ class AsyncXbergClient(_BaseClient):
         if deadline is None:
             return await self._http.send(request, follow_redirects=False)
         if retries.cooldown is not None:
-            while (delay := retries.cooldown.remaining()) > 0:
-                await asyncio.sleep(_job_wait_delay(delay, deadline))
+            for delay in retries.cooldown.wait_delays(deadline):
+                await asyncio.sleep(delay)
         try:
             async with asyncio.timeout(_remaining_job_wait(deadline)):
                 response = await self._http.send(request, follow_redirects=False, stream=True)
