@@ -7818,13 +7818,17 @@ type InvitationPreviewResponse struct {
 	RoomName      string  `json:"room_name"`
 }
 
-// ItemContentResponse The extraction result of one room item.
+// ItemContentResponse The extraction preview of one pinned room item.
 type ItemContentResponse struct {
 	DocumentId openapi_types.UUID `json:"document_id"`
 	Filename   string             `json:"filename"`
 	MimeType   string             `json:"mime_type"`
-	Result     *ExtractedDocument `json:"result,omitempty"`
-	Status     string             `json:"status"`
+
+	// PreviewPages Explicit inventory of verified preview rasters when the service reports it.
+	// An empty list means no page image is available for this preview.
+	PreviewPages *[]int32           `json:"preview_pages,omitempty"`
+	Result       *ExtractedDocument `json:"result,omitempty"`
+	Status       string             `json:"status"`
 }
 
 // JatsMetadata JATS (Journal Article Tag Suite) metadata.
