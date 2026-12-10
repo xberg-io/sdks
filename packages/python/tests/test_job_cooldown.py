@@ -116,6 +116,45 @@ async def test_async_waiter_shares_cooldown_and_can_cancel_its_own_wait(
         assert first.call_count == 2
 
 
+async def test_async_pollers_use_independent_jitter_after_the_shared_floor(
+    base_url: str, api_key: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    first_sleep = asyncio.Event()
+    both_sleeping = asyncio.Event()
+    release = asyncio.Event()
+    delays: list[float] = []
+    clock = 0.0
+
+    async def sleep(delay: float) -> None:
+        delays.append(delay)
+        first_sleep.set()
+        if len(delays) == 2:
+            both_sleeping.set()
+        await release.wait()
+
+    monkeypatch.setattr(client_module, "time", SimpleNamespace(monotonic=lambda: clock))
+    monkeypatch.setattr(client_module.asyncio, "sleep", sleep)
+    jitter = iter([10, 25])
+    monkeypatch.setattr(client_module.secrets, "randbelow", lambda _: next(jitter))
+    with respx.mock() as router:
+        first = router.get(f"{base_url}/v1/jobs/{FIRST}").mock(side_effect=[rate_limited(), completed(FIRST)])
+        second = router.get(f"{base_url}/v1/jobs/{SECOND}").mock(return_value=completed(SECOND))
+        async with AsyncXbergClient(api_key=api_key, base_url=base_url) as client:
+            owner = asyncio.create_task(client.wait_for_job(FIRST, timeout=5))
+            await asyncio.wait_for(first_sleep.wait(), timeout=3)
+            sibling = asyncio.create_task(client.wait_for_job(SECOND, timeout=5))
+            try:
+                await asyncio.wait_for(both_sleeping.wait(), timeout=3)
+                assert first.call_count == 1
+                assert second.call_count == 0
+                assert delays == pytest.approx([1.010, 1.025])
+            finally:
+                clock = 1.1
+                release.set()
+                results = await asyncio.gather(owner, sibling)
+            assert [str(result.id) for result in results] == [FIRST, SECOND]
+
+
 async def test_async_cancels_share_only_the_cancellation_cooldown(
     base_url: str, api_key: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:

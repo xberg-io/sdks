@@ -105,6 +105,6 @@ The wait timeout includes status requests, backoff, and rate-limit cooldowns. A 
 that arrives after the deadline yields a timeout. Blocking Python transports receive the remaining
 budget for the request, but their phase timeouts can allow the call to return after that deadline.
 
-When a job poll receives HTTP 429, the same SDK client pauses subsequent job status requests in the
-same rate-limit scope. It uses the server retry delay when present. Cancellation has an independent
-cooldown, and a job ending in `failed` or `cancelled` causes the wait to raise.
+When a job poll receives HTTP 429, waits on the same SDK client share the server's retry delay.
+Each waiting request adds its own small random delay before retrying. Cancellation has a separate
+cooldown. A job ending in `failed` or `cancelled` causes the wait to raise.

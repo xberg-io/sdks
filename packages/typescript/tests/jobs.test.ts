@@ -469,7 +469,7 @@ describe("waitForJob", () => {
   it("does not send early if the cooldown sleeper returns before its timer", async () => {
     let now = 0;
     const clock = vi.spyOn(Date, "now").mockImplementation(() => now);
-    const jitter = vi.spyOn(Math, "random").mockReturnValue(0);
+    const jitter = vi.spyOn(Math, "random").mockReturnValue(0.12345);
     try {
       const sends: number[] = [];
       const client = new XbergClient({
@@ -482,11 +482,13 @@ describe("waitForJob", () => {
             : Response.json(makeJob({ id: "job-1", status: "completed" }));
         },
         sleep: async (delay) => {
-          now += Math.min(delay, 500);
+          const elapsed = Math.floor(Math.min(delay, 500));
+          if (elapsed === 0) throw new Error("timer would not advance");
+          now += elapsed;
         },
       });
       expect((await client.waitForJob("job-1")).status).toBe("completed");
-      expect(sends).toEqual([0, 1_000]);
+      expect(sends).toEqual([0, 1_013]);
     } finally {
       jitter.mockRestore();
       clock.mockRestore();
@@ -554,6 +556,40 @@ describe("waitForJob", () => {
       await vi.advanceTimersByTimeAsync(1);
       expect((await first).id).toBe(firstId);
       expect(attempts).toEqual([`GET /v1/jobs/${firstId}`, `DELETE /v1/jobs/${secondId}`, `GET /v1/jobs/${firstId}`]);
+    } finally {
+      jitter.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it("uses independent jitter after the shared polling floor", async () => {
+    vi.useFakeTimers();
+    const jitter = vi.spyOn(Math, "random").mockReturnValueOnce(0.1).mockReturnValueOnce(0.5);
+    try {
+      const firstId = "aaaaaaaa-1111-1111-1111-aaaaaaaaaaaa";
+      const secondId = "bbbbbbbb-1111-1111-1111-bbbbbbbbbbbb";
+      const sends: Array<[string, number]> = [];
+      const started = Date.now();
+      const client = new XbergClient({
+        apiKey: "k",
+        baseUrl: TEST_BASE_URL,
+        fetch: async (input) => {
+          const id = new URL(String(input)).pathname.split("/").at(-1) ?? "";
+          sends.push([id, Date.now() - started]);
+          if (sends.length === 1) return new Response(null, { status: 429, headers: { "Retry-After": "1" } });
+          return Response.json(makeJob({ id, status: "completed" }));
+        },
+      });
+      const first = client.waitForJob(firstId);
+      await vi.advanceTimersByTimeAsync(0);
+      const second = client.waitForJob(secondId);
+      await vi.advanceTimersByTimeAsync(1_050);
+      expect((await Promise.all([first, second])).map((job) => job.id)).toEqual([firstId, secondId]);
+      expect(sends).toEqual([
+        [firstId, 0],
+        [firstId, 1_010],
+        [secondId, 1_050],
+      ]);
     } finally {
       jitter.mockRestore();
       vi.useRealTimers();

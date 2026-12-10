@@ -247,7 +247,7 @@ func waitDelay(ctx context.Context, delay time.Duration) error {
 // 2xx body reads happen after this call returns.
 func (c *Client) doOnce(ctx context.Context, spec requestSpec, attempt int) (io.ReadCloser, time.Duration, error) {
 	if spec.cooldown != nil {
-		if err := spec.cooldown.wait(ctx); err != nil {
+		if err := spec.cooldown.wait(ctx, retryJitter()); err != nil {
 			return nil, 0, err
 		}
 	}
@@ -302,7 +302,7 @@ func (c *Client) doOnceWithCancel(
 	defer cancel()
 	// ~keep Share the server hint before reading an error body that may stall or truncate.
 	if spec.cooldown != nil && resp.StatusCode == http.StatusTooManyRequests {
-		spec.cooldown.extend(nextBackoff(attempt, parseRetryAfter(resp.Header)))
+		spec.cooldown.extend(retryBackoffFloor(attempt, parseRetryAfter(resp.Header)))
 	}
 	body, readErr := io.ReadAll(resp.Body)
 	if readErr != nil {
@@ -401,16 +401,23 @@ func isIdempotentMethod(method string) bool {
 	}
 }
 
-// nextBackoff caps only the client's own backoff. A positive server delay
-// remains a minimum even when it exceeds that cap.
-func nextBackoff(attempt int, suggested time.Duration) time.Duration {
+// retryBackoffFloor caps only the client's own backoff. A positive server
+// delay remains a minimum even when it exceeds that cap.
+func retryBackoffFloor(attempt int, suggested time.Duration) time.Duration {
 	delay := initialRetryBackoff
 	for i := 0; i < attempt && delay < maxRetryBackoff; i++ {
 		delay = min(delay*retryBackoffFactor, maxRetryBackoff)
 	}
-	delay = max(delay, suggested)
-	jitter := rand.N(maxRetryJitter) //nolint:gosec // Use non-cryptographic jitter for retry timing.
-	return delay + min(jitter, math.MaxInt64-delay)
+	return max(delay, suggested)
+}
+
+func retryJitter() time.Duration {
+	return rand.N(maxRetryJitter) //nolint:gosec // Use non-cryptographic jitter for retry timing.
+}
+
+func nextBackoff(attempt int, suggested time.Duration) time.Duration {
+	delay := retryBackoffFloor(attempt, suggested)
+	return delay + min(retryJitter(), math.MaxInt64-delay)
 }
 
 // closeQuietly closes c, swallowing the error. We intentionally drop the

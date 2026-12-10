@@ -21,11 +21,18 @@ func (c *requestCooldown) extend(delay time.Duration) {
 	c.mu.Unlock()
 }
 
-func (c *requestCooldown) wait(ctx context.Context) error {
+func (c *requestCooldown) deadline() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.until
+}
+
+func (c *requestCooldown) wait(ctx context.Context, jitter time.Duration) error {
+	if !c.deadline().After(time.Now()) {
+		return ctx.Err()
+	}
 	for {
-		c.mu.Lock()
-		remaining := time.Until(c.until)
-		c.mu.Unlock()
+		remaining := time.Until(c.deadline().Add(jitter))
 		if remaining <= 0 {
 			return ctx.Err()
 		}

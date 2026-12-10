@@ -3257,10 +3257,7 @@ export class XbergClient {
   private recordJobCooldown(bucket: "poll" | "cancel", response: Response, interval: number): void {
     const retryAfter = parseRetryAfterHeader(response.headers.get("retry-after"));
     const delay = retryAfter === undefined ? interval : retryAfter * 1000;
-    this.jobCooldownUntil[bucket] = Math.max(
-      this.jobCooldownUntil[bucket],
-      Date.now() + delay + Math.random() * MAX_JOB_RETRY_JITTER_MS,
-    );
+    this.jobCooldownUntil[bucket] = Math.max(this.jobCooldownUntil[bucket], Date.now() + Math.max(1, delay));
   }
 
   private async observeJobResponse(
@@ -3294,11 +3291,17 @@ export class XbergClient {
     let rateLimitInterval = DEFAULT_RETRY_BACKOFF_BASE_MS;
     const retryMethod = path === JOB_STATUS_PATH ? "GET" : method;
     const jobBucket = method === "DELETE" ? "cancel" : "poll";
+    let cooldownJitter: number | undefined;
     for (;;) {
       const cooldown = this.jobCooldownUntil[jobBucket] - Date.now();
-      if (init.wait !== undefined && cooldown > 0) {
-        await this.sleepForJobWait(init.wait, Math.min(cooldown, MAX_TIMER_DELAY_MS));
-        continue;
+      if (init.wait !== undefined && (cooldown > 0 || cooldownJitter !== undefined)) {
+        cooldownJitter ??= Math.random() * MAX_JOB_RETRY_JITTER_MS;
+        const delay = cooldown + cooldownJitter;
+        if (delay > 0) {
+          await this.sleepForJobWait(init.wait, Math.min(Math.ceil(delay), MAX_TIMER_DELAY_MS));
+          continue;
+        }
+        cooldownJitter = undefined;
       }
       const requestInit = this.prepareRequest(method, init);
 
