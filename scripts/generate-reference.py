@@ -164,7 +164,11 @@ GROUPS: list[tuple[str, str, list[str]]] = [
     ),
     (
         "Enrich",
-        "Asynchronous enrichment and standalone text redaction on supported deployments.",
+        (
+            "Submit enrichment jobs and poll for results in Xberg Pro and Enterprise. "
+            "Available stages depend on the edition and deployment configuration. "
+            "Standalone text redaction is available on supported deployments."
+        ),
         [
             "submit_enrich",
             "get_enrich_status",

@@ -195,7 +195,7 @@ Read, replace or clear the extraction defaults used by Enterprise projects.
 
 ## Enrich
 
-Asynchronous enrichment and standalone text redaction on supported deployments.
+Submit enrichment jobs and poll for results in Xberg Pro and Enterprise. Available stages depend on the edition and deployment configuration. Standalone text redaction is available on supported deployments.
 
 | Method | Description |
 | --- | --- |
