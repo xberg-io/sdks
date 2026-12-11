@@ -18,7 +18,8 @@ type proProjectKey struct{}
 // WithProProject selects a Pro project for extraction/job operations,
 // usage/audit, upload preparation and shared RAG collection/document,
 // retrieval, migration, job-status, saved-preset, auto-tune, tuning-profile,
-// room-membership, publication and project-invitation operations. Preset suggestions
+// room-membership, room sharing, signed-original, publication, project-member and
+// project-invitation operations. Preset suggestions
 // also accept this selector on Enterprise. Extraction and /v1/jobs selection require
 // Pro. Enterprise ignores selection on other shared routes. Context deadlines and
 // cancellation are preserved. ~keep
@@ -162,44 +163,77 @@ func ownsSuggestionProjectHeader(method, path string) bool {
 		parts[1] == "preset-suggestions" && parts[2] == "saved-presets" && parts[3] != ""
 }
 
+// Route segments whose requests carry the Pro project selector.
+const (
+	scopeMembers              = "members"
+	scopeInvitations          = "invitations"
+	scopeLinks                = "links"
+	scopePublication          = "publication"
+	scopeSignedOriginalPolicy = "signed-original-policy"
+)
+
 func ownsInvitationProjectHeader(method, path string) bool {
 	if path == "/v1/invitations/accept" {
 		return method == methodPost
 	}
 	parts := strings.Split(strings.TrimPrefix(path, "/"), "/")
-	if len(parts) < 4 || parts[0] != "v1" || parts[1] != "projects" || parts[2] == "" || parts[3] != "invitations" {
+	if len(parts) < 4 || parts[0] != "v1" || parts[1] != "projects" || parts[2] == "" {
 		return false
 	}
-	return (len(parts) == 4 && method == methodPost) ||
-		(len(parts) == 5 && parts[4] != "" && method == methodDelete)
+	if parts[3] == scopeMembers {
+		return len(parts) == 4 && method == methodGet
+	}
+	if parts[3] != scopeInvitations {
+		return false
+	}
+	return (len(parts) == 4 && (method == methodPost || method == methodGet)) ||
+		(len(parts) == 5 && parts[4] != "" && method == methodDelete) ||
+		(len(parts) == 5 && parts[4] == "capabilities" && method == methodGet)
 }
 
 func ownsRoomProjectHeader(method, path string) bool {
-	const (
-		members     = "members"
-		publication = "publication"
-	)
 	parts := strings.Split(strings.TrimPrefix(path, "/"), "/")
 	if len(parts) < 4 || parts[0] != "v1" || parts[1] != "rooms" || parts[2] == "" {
 		return false
 	}
 	switch len(parts) {
 	case 4:
-		switch method {
-		case methodGet:
-			return parts[3] == "eligible-members" || parts[3] == members || parts[3] == publication
-		case methodPost:
-			return parts[3] == "leave" || parts[3] == "ownership" || parts[3] == members
-		case methodPut:
-			return parts[3] == publication
-		}
+		return ownsRoomCollectionProjectHeader(method, parts[3])
 	case 5:
-		switch parts[3] {
-		case members:
-			return parts[4] != "" && (method == methodDelete || method == methodPatch)
-		case publication:
-			return parts[4] == "approval" && method == methodPost
+		return ownsRoomEntryProjectHeader(method, parts[3], parts[4])
+	case 6:
+		return method == methodGet && parts[3] == "items" && parts[4] != "" &&
+			(parts[5] == "content" || parts[5] == "download")
+	}
+	return false
+}
+
+func ownsRoomCollectionProjectHeader(method, resource string) bool {
+	switch method {
+	case methodGet:
+		switch resource {
+		case "eligible-members", scopeMembers, scopePublication, scopeLinks, scopeInvitations, scopeSignedOriginalPolicy:
+			return true
 		}
+	case methodPost:
+		switch resource {
+		case "leave", "ownership", scopeMembers, scopeLinks, scopeInvitations:
+			return true
+		}
+	case methodPut:
+		return resource == scopePublication || resource == scopeLinks || resource == scopeSignedOriginalPolicy
+	}
+	return false
+}
+
+func ownsRoomEntryProjectHeader(method, resource, entry string) bool {
+	switch resource {
+	case scopeMembers:
+		return entry != "" && (method == methodDelete || method == methodPatch)
+	case scopeLinks, scopeInvitations:
+		return entry != "" && method == methodDelete
+	case scopePublication:
+		return entry == "approval" && method == methodPost
 	}
 	return false
 }

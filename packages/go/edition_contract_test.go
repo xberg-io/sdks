@@ -77,6 +77,7 @@ func TestEditionRoutesSharedAcrossTargets(t *testing.T) {
 		}},
 	}
 	tests = append(tests, editionRoomGrantWrites(room)...)
+	tests = append(tests, editionRoomSharingRoutes(room)...)
 	for _, target := range []xberg.Target{xberg.TargetPro, xberg.TargetEnterprise} {
 		t.Run(string(target), func(t *testing.T) {
 			for _, tt := range tests {
@@ -106,6 +107,38 @@ func editionRoomGrantWrites(room string) []editionRoute {
 		}},
 		{"transfer ownership", "POST", room + "/ownership", `{"user_id":"user-7"}`, func(ctx context.Context, c *xberg.Client) error {
 			return c.TransferRoomOwnership(ctx, testRoomID, xberg.RoomTransferOwnershipRequest{UserId: testRoomUser})
+		}},
+	}
+}
+
+func editionRoomSharingRoutes(room string) []editionRoute {
+	return []editionRoute{
+		{"download item", "GET", room + "/items/doc%2Fid/download", "", func(ctx context.Context, c *xberg.Client) error {
+			_, err := c.DownloadRoomItem(ctx, testRoomID, "doc/id")
+			return err
+		}},
+		{"list links", "GET", room + "/links?limit=2", "", func(ctx context.Context, c *xberg.Client) error {
+			_, err := c.ListRoomLinks(ctx, testRoomID, 2, 0)
+			return err
+		}},
+		{"create link", "POST", room + "/links", `{"role":"VIEWER"}`, func(ctx context.Context, c *xberg.Client) error {
+			_, err := c.CreateRoomLink(ctx, testRoomID, xberg.CreateRoomLinkRequest{Role: "VIEWER"})
+			return err
+		}},
+		{"revoke link", "DELETE", room + "/links/link%2Fid", "", func(ctx context.Context, c *xberg.Client) error {
+			return c.RevokeRoomLink(ctx, testRoomID, "link/id")
+		}},
+		{"list invitations", "GET", room + "/invitations?offset=1", "", func(ctx context.Context, c *xberg.Client) error {
+			_, err := c.ListRoomInvitations(ctx, testRoomID, 0, 1)
+			return err
+		}},
+		{"create invitation", "POST", room + "/invitations", `{"email":"fixture@example.invalid","role":"VIEWER"}`,
+			func(ctx context.Context, c *xberg.Client) error {
+				_, err := c.CreateRoomInvitation(ctx, testRoomID, xberg.RoomInviteRequest{Email: "fixture@example.invalid", Role: "VIEWER"})
+				return err
+			}},
+		{"revoke invitation", "DELETE", room + "/invitations/invite%2Fid", "", func(ctx context.Context, c *xberg.Client) error {
+			return c.RevokeRoomInvitation(ctx, testRoomID, "invite/id")
 		}},
 	}
 }
@@ -199,6 +232,95 @@ func TestEditionProInvitationsUseProOriginAndProjectScope(t *testing.T) {
 	}
 	if acceptCalls.Load() != 2 {
 		t.Errorf("invitation accept calls = %d, want 2", acceptCalls.Load())
+	}
+}
+
+func TestEditionProRoomSignedOriginalsAndPreviewUseProjectScope(t *testing.T) {
+	t.Parallel()
+	const auth = "Bearer room-manager-fixture"
+	room := "/v1/rooms/" + testRoomID
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method + " " + r.URL.Path {
+		case "GET " + room + "/signed-original-policy":
+			editionRequest{"GET", room + "/signed-original-policy", auth, testRoomID, "", ""}.check(t, r)
+			_, _ = io.WriteString(w, `{"enabled":false,"room_version":7}`)
+		case "PUT " + room + "/signed-original-policy":
+			editionRequest{"PUT", room + "/signed-original-policy", auth, testRoomID, `"7"`, `{"enabled":true}`}.check(t, r)
+			_, _ = io.WriteString(w, `{"enabled":true,"room_version":8}`)
+		case "PUT " + room + "/links":
+			editionRequest{"PUT", room + "/links", auth, testRoomID, `"8"`, `{"enabled":true}`}.check(t, r)
+			_, _ = io.WriteString(w, `{"enabled":true,"room_version":9}`)
+		case "GET " + room + "/items/doc%2Fid/content", "GET " + room + "/items/doc/id/content":
+			editionRequest{"GET", room + "/items/doc%2Fid/content", auth, testRoomID, "", ""}.check(t, r)
+			_, _ = io.WriteString(w, `{"document_id":"`+testRoomID+`","filename":"a.pdf","mime_type":"application/pdf","preview_pages":[],"status":"completed"}`)
+		default:
+			t.Errorf("unexpected request %s %s", r.Method, r.URL)
+			w.WriteHeader(http.StatusBadRequest)
+		}
+	}))
+	defer server.Close()
+	c := mustClient(t, xberg.WithTarget(xberg.TargetPro), xberg.WithBaseURL(server.URL), xberg.WithAPIKey("room-manager-fixture"))
+	ctx := xberg.WithProProject(context.Background(), testRoomID)
+	policy, err := c.GetRoomSignedOriginalPolicy(ctx, testRoomID)
+	if err != nil || policy.Enabled || policy.RoomVersion != 7 {
+		t.Fatalf("get policy = %#v, %v", policy, err)
+	}
+	policy, err = c.SetRoomSignedOriginalPolicy(ctx, testRoomID, 7, xberg.SignedOriginalPolicyRequest{Enabled: true})
+	if err != nil || !policy.Enabled || policy.RoomVersion != 8 {
+		t.Fatalf("set policy = %#v, %v", policy, err)
+	}
+	access, err := c.SetRoomLinkAccess(ctx, testRoomID, 8, xberg.SetRoomLinkAccessRequest{Enabled: true})
+	if err != nil || !access.Enabled || access.RoomVersion != 9 {
+		t.Fatalf("link access = %#v, %v", access, err)
+	}
+	preview, err := c.GetProRoomItemContent(ctx, testRoomID, "doc/id")
+	if err != nil || preview.Filename != "a.pdf" || preview.PreviewPages == nil || len(*preview.PreviewPages) != 0 {
+		t.Fatalf("item preview = %#v, %v", preview, err)
+	}
+}
+
+func TestEditionProProjectMembershipReadsUseHumanSession(t *testing.T) {
+	t.Parallel()
+	const auth = "Bearer human-session-fixture"
+	project := "/v1/projects/" + testRoomID
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case project + "/members":
+			editionRequest{"GET", project + "/members?limit=2", auth, "", "", ""}.check(t, r)
+			_, _ = io.WriteString(w, `{"members":[],"total":0,"limit":2,"offset":0}`)
+		case project + "/invitations":
+			editionRequest{"GET", project + "/invitations?offset=1", auth, "", "", ""}.check(t, r)
+			_, _ = io.WriteString(w, `{"invitations":[],"total":3,"limit":50,"offset":1}`)
+		case project + "/invitations/capabilities":
+			editionRequest{"GET", project + "/invitations/capabilities", auth, "", "", ""}.check(t, r)
+			_, _ = io.WriteString(w, `{"allow_owner_role":true}`)
+		default:
+			t.Errorf("unexpected request %s %s", r.Method, r.URL)
+			w.WriteHeader(http.StatusBadRequest)
+		}
+	}))
+	defer server.Close()
+	c := mustClient(t, xberg.WithTarget(xberg.TargetPro), xberg.WithBaseURL(server.URL), xberg.WithAPIKey("store-data-plane-fixture"))
+	ctx := context.Background()
+	members, err := c.ProListMembers(ctx, testRoomID, 2, 0, "human-session-fixture")
+	if err != nil || members.Limit != 2 {
+		t.Fatalf("members = %#v, %v", members, err)
+	}
+	invitations, err := c.ProListInvitations(ctx, testRoomID, 0, 1, "human-session-fixture")
+	if err != nil || invitations.Total != 3 {
+		t.Fatalf("invitations = %#v, %v", invitations, err)
+	}
+	capabilities, err := c.ProGetInvitationCapabilities(ctx, testRoomID, "human-session-fixture")
+	if err != nil || !capabilities.AllowOwnerRole {
+		t.Fatalf("capabilities = %#v, %v", capabilities, err)
+	}
+	if _, err := c.ProListMembers(ctx, testRoomID, 0, 0, " "); err == nil {
+		t.Fatal("blank session token was accepted")
+	}
+	enterprise := mustClient(t, xberg.WithTarget(xberg.TargetEnterprise), xberg.WithBaseURL(newRefusingServer(t)))
+	var tier *xberg.TierError
+	if _, err := enterprise.GetRoomSignedOriginalPolicy(ctx, testRoomID); !errors.As(err, &tier) || tier.Required != "pro" {
+		t.Fatalf("Enterprise signed-original policy = %v, want TierError requiring pro", err)
 	}
 }
 

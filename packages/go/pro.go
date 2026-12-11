@@ -425,6 +425,52 @@ func (c *Client) ProRevokeInvitation(ctx context.Context, projectID, invitationI
 	return c.callSessionJSON(ctx, sessionToken, spec, nil, nil)
 }
 
+// ProListMembers lists a project's members using a verified Pro OIDC session
+// (GET /v1/projects/{projectID}/members, paginated).
+func (c *Client) ProListMembers(ctx context.Context, projectID string, limit, offset int, sessionToken string) (*ListMembersResponse, error) {
+	if err := c.requireTier(ctx, TargetPro, "ProListMembers"); err != nil {
+		return nil, err
+	}
+	var out ListMembersResponse
+	spec := requestSpec{method: methodGet, path: projectPath(projectID, "/members") + pageQuery(limit, offset)}
+	if err := c.callSessionJSON(ctx, sessionToken, spec, nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ProListInvitations lists a project's pending invitations, without their
+// tokens, using a verified Pro OIDC session
+// (GET /v1/projects/{projectID}/invitations, paginated).
+func (c *Client) ProListInvitations(ctx context.Context, projectID string, limit, offset int, sessionToken string) (*ListInvitationsResponse, error) {
+	if err := c.requireTier(ctx, TargetPro, "ProListInvitations"); err != nil {
+		return nil, err
+	}
+	var out ListInvitationsResponse
+	spec := requestSpec{method: methodGet, path: projectPath(projectID, "/invitations") + pageQuery(limit, offset)}
+	if err := c.callSessionJSON(ctx, sessionToken, spec, nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ProGetInvitationCapabilities reports whether the signed-in account can
+// invite project teammates (GET /v1/projects/{projectID}/invitations/capabilities).
+func (c *Client) ProGetInvitationCapabilities(
+	ctx context.Context,
+	projectID, sessionToken string,
+) (*ProjectInvitationCapabilitiesResponse, error) {
+	if err := c.requireTier(ctx, TargetPro, "ProGetInvitationCapabilities"); err != nil {
+		return nil, err
+	}
+	var out ProjectInvitationCapabilitiesResponse
+	spec := requestSpec{method: methodGet, path: projectPath(projectID, "/invitations/capabilities")}
+	if err := c.callSessionJSON(ctx, sessionToken, spec, nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // ProAcceptInvitation consumes a project invitation as the verified invitee.
 // Without [WithProProject], the invitation token determines the project.
 func (c *Client) ProAcceptInvitation(ctx context.Context, body AcceptInvitationRequest, sessionToken string) (*MemberResponse, error) {
