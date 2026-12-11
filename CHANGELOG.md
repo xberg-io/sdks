@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-11
+
 ### Added
 
 - Support Pro room share links, room invitations, item downloads, signed original download policy and verified text previews.
@@ -15,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Align Go, Python and TypeScript with the Pro 0.8.16 API, including its `room_signed_text_preview_available` health flag.
+- Align Go, Python and TypeScript with the Enterprise 0.8.14 API.
 
 ## [0.15.0] - 2026-12-09
 
@@ -648,7 +651,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - All three packages generated from `services/api`'s public extraction OpenAPI spec.
 - Comprehensive test coverage: 53 tests (Python), 57 tests (TypeScript), ~44 tests (Go).
 
-[Unreleased]: https://github.com/xberg-io/sdks/compare/v0.15.0...HEAD
+[Unreleased]: https://github.com/xberg-io/sdks/compare/v0.16.0...HEAD
+[0.16.0]: https://github.com/xberg-io/sdks/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/xberg-io/sdks/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/xberg-io/sdks/compare/v0.13.0...v0.14.0
 [0.11.0]: https://github.com/xberg-io/sdks/compare/v0.10.0...v0.11.0
