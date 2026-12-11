@@ -145,17 +145,19 @@ Tier-specific methods are capability-gated — calling one against the wrong tie
 raises a clear error instead of a raw 404:
 
 - **Pro only:** `login`, `auth_config`, `get_rag_config`/`set_rag_config`, `get_license_info`, `put_local_upload`
-- **Pro only (control plane):** `list_projects`/`create_project`, `list_api_keys`/`create_api_key`/`revoke_api_key`, `list_integrations`/`create_integration`/`get_integration`/`delete_integration`, `connect_integration`/`disconnect_integration`, `list_integration_documents`/`fetch_integration_document`
+- **Pro only (control plane):** `list_projects`/`create_project`, `list_api_keys`/`create_api_key`/`revoke_api_key`, `list_integrations`/`create_integration`/`get_integration`/`delete_integration`, `connect_integration`/`disconnect_integration`, `list_integration_documents`/`fetch_integration_document`, and with a signed human session `pro_list_members`, `pro_list_invitations`, `pro_get_invitation_capabilities`, `pro_invite_user`, `pro_revoke_invitation`, `pro_accept_invitation`
 - **Enterprise only:** `enterprise_healthz` (returns `EnterpriseHealth`: `tier`, `rag`, `auto_tune`, `data_rooms`, decoded leniently), `versions`, `get_document`, `diff`/`get_diff_job`, `list_extraction_events`, `list_subscription_deliveries`/`get_subscription_delivery`
 - **Both tiers (data rooms)** — use `list_documents`, room management, item ordering,
-  `list_room_members`, `list_room_eligible_members`, `add_room_member`, `change_room_member_role`,
-  `remove_room_member`, `transfer_room_ownership`, and `leave_room`.
-- **Pro only (data rooms)** — use `get_pro_room_publication`, `set_pro_room_publication`, and
-  `approve_pro_room_publication` for reviewed publication. Read public metadata and its publication ID
-  with `get_pro_public_room` and `list_pro_public_room_items`.
-- **Enterprise only (data rooms)** — use the room item content, download, and page methods, the guest
-  invitation methods, `get_room_publication` and `set_room_publication`, and the credential-free
-  public room and item methods. [Data rooms guide](https://docs.sdks.xberg.io/guides/data-rooms/)
+  `download_room_item`, `list_room_members`, `list_room_eligible_members`, `add_room_member`,
+  `change_room_member_role`, `remove_room_member`, `transfer_room_ownership`, `leave_room`, the share-link
+  methods and the guest invitation methods. Pro takes `project_id` and `session_token` on these.
+- **Pro only (data rooms)** — use `get_pro_room_item_content` for the signed text preview,
+  `get_room_signed_original_policy` and `set_room_signed_original_policy` for signed original downloads, and
+  `get_pro_room_publication`, `set_pro_room_publication`, and `approve_pro_room_publication` for reviewed
+  publication. Read public metadata and its publication ID with `get_pro_public_room` and
+  `list_pro_public_room_items`.
+- **Enterprise only (data rooms)** — use `get_room_item_content`, `get_room_item_page`,
+  `get_room_publication` and `set_room_publication`, and the credential-free public room and item methods. [Data rooms guide](https://docs.sdks.xberg.io/guides/data-rooms/)
 
 ### Deliberately not exposed
 

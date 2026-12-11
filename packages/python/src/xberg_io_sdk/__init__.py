@@ -46,13 +46,23 @@ from xberg_io_sdk._generated_pro.models.create_invitation_response import (
 )
 from xberg_io_sdk._generated_pro.models.document_submission import DocumentSubmission
 from xberg_io_sdk._generated_pro.models.health_response import HealthResponse as ProHealthResponse
+from xberg_io_sdk._generated_pro.models.item_content_response import ItemContentResponse as ProItemContentResponse
+from xberg_io_sdk._generated_pro.models.list_invitations_response import (
+    ListInvitationsResponse as ProListInvitationsResponse,
+)
+from xberg_io_sdk._generated_pro.models.list_members_response import ListMembersResponse as ProListMembersResponse
 from xberg_io_sdk._generated_pro.models.member_response import MemberResponse as ProMemberResponse
 from xberg_io_sdk._generated_pro.models.pro_integration_list_response import ProIntegrationListResponse
 from xberg_io_sdk._generated_pro.models.pro_publication_response import ProPublicationResponse
+from xberg_io_sdk._generated_pro.models.project_invitation_capabilities_response import (
+    ProjectInvitationCapabilitiesResponse,
+)
 from xberg_io_sdk._generated_pro.models.receipt_state import ReceiptState
 from xberg_io_sdk._generated_pro.models.registered_document_request import RegisteredDocumentRequest
 from xberg_io_sdk._generated_pro.models.registration_attempt_response import RegistrationAttemptResponse
 from xberg_io_sdk._generated_pro.models.set_publication_request import SetPublicationRequest as ProSetPublicationRequest
+from xberg_io_sdk._generated_pro.models.signed_original_policy_request import SignedOriginalPolicyRequest
+from xberg_io_sdk._generated_pro.models.signed_original_policy_response import SignedOriginalPolicyResponse
 from xberg_io_sdk._generated_pro.models.update_project_request import UpdateProjectRequest as ProUpdateProjectRequest
 from xberg_io_sdk.client import AsyncXbergClient, EnterpriseHealth, GetJobResponse, ProPublicRoomMetadata, XbergClient
 from xberg_io_sdk.errors import (
@@ -125,12 +135,16 @@ __all__ = [
     "ProCreateInvitationResponse",
     "ProHealthResponse",
     "ProIntegrationListResponse",
+    "ProItemContentResponse",
+    "ProListInvitationsResponse",
+    "ProListMembersResponse",
     "ProMemberResponse",
     "ProPublicRoomMetadata",
     "ProPublicationResponse",
     "ProSetPublicationRequest",
     "ProUpdateProjectRequest",
     "ProjectExtractionConfigResponse",
+    "ProjectInvitationCapabilitiesResponse",
     "RankedAvailability",
     "RankedRequest",
     "RateLimitError",
@@ -146,6 +160,8 @@ __all__ = [
     "RoomLinkResponse",
     "SavedSuggestionBaselineResponse",
     "ServerError",
+    "SignedOriginalPolicyRequest",
+    "SignedOriginalPolicyResponse",
     "SuggestionModelsResponse",
     "TextRedactionCapabilities",
     "TimeoutError",
