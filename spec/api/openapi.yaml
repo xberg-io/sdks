@@ -7685,7 +7685,7 @@ paths:
       tags:
         - rooms
       summary: Get the extraction result of a room item
-      description: Returns the extraction result of the newest finished version of a room item. `result` is null while the extraction has not finished. A result kept in protected storage is refused with a 409.
+      description: Returns the extraction result of the exact version pinned to the room item. `result` is null while the extraction has not finished. A result kept in protected storage is refused with a 409.
       operationId: get_room_item_content
       parameters:
         - name: id
@@ -17219,7 +17219,7 @@ components:
           type: string
     ItemContentResponse:
       type: object
-      description: The extraction result of one room item.
+      description: The extraction preview of one pinned room item.
       required:
         - document_id
         - filename
@@ -17233,6 +17233,17 @@ components:
           type: string
         mime_type:
           type: string
+        preview_pages:
+          type:
+            - array
+            - "null"
+          items:
+            type: integer
+            format: int32
+            minimum: 0
+          description: |-
+            Explicit inventory of verified preview rasters when the service reports it.
+            An empty list means no page image is available for this preview.
         result:
           oneOf:
             - $ref: '#/components/schemas/ExtractedDocument'
