@@ -153,7 +153,8 @@ Room management and grants on both tiers, with edition-specific publication and 
 | `reorderRoomItems` | set the order of every item in a room |
 | `removeRoomItem` | remove a document from a room |
 | `getRoomItemContent` | Enterprise only: fetch the extraction result of a room item's newest |
-| `downloadRoomItem` | Enterprise only: download a room item's original file |
+| `getProRoomItemContent` | Pro only: preview the verified text of a pinned room item |
+| `downloadRoomItem` | download a room item's original file |
 | `getRoomItemPage` | Enterprise only: download one rendered page of a room item as a PNG |
 | `listRoomMembers` |  |
 | `listRoomEligibleMembers` |  |
@@ -163,14 +164,17 @@ Room management and grants on both tiers, with edition-specific publication and 
 | `transferRoomOwnership` |  |
 | `leaveRoom` |  |
 | `listRoomLinks` |  |
+| `setRoomLinkAccess` |  |
 | `createRoomLink` |  |
 | `revokeRoomLink` |  |
 | `acceptRoomLink` |  |
-| `listRoomInvitations` | Enterprise only: list a room's invitations (`GET /v1/rooms/{id}/invitations`). |
-| `createRoomInvitation` | Enterprise only: invite an email address to a room |
-| `revokeRoomInvitation` | Enterprise only: revoke a pending room invitation |
-| `previewRoomInvitation` | Enterprise only: show a signed-in invitee the room an invitation token opens |
-| `acceptRoomInvitation` | Enterprise only: accept an invitation token for the signed-in user |
+| `listRoomInvitations` | list a room's invitations (`GET /v1/rooms/{id}/invitations`). The answer |
+| `createRoomInvitation` | invite an email address to a room (`POST /v1/rooms/{id}/invitations`). |
+| `revokeRoomInvitation` | revoke a pending room invitation |
+| `previewRoomInvitation` | show a signed-in invitee the room an invitation token opens |
+| `acceptRoomInvitation` | accept an invitation token for the signed-in user |
+| `getRoomSignedOriginalPolicy` | Pro only: read whether signed room readers may download originals |
+| `setRoomSignedOriginalPolicy` | Pro only: enable or disable signed original downloads |
 | `getRoomPublication` | Enterprise only: read a room's publication settings |
 | `setRoomPublication` | Enterprise only: publish or unpublish a room, optionally changing its mode |
 | `getProRoomPublication` |  |
@@ -227,6 +231,9 @@ Pro projects, keys, integrations, and project invitations.
 | `proGetProject` |  |
 | `proUpdateProject` |  |
 | `proDeleteProject` |  |
+| `proListMembers` |  |
+| `proListInvitations` |  |
+| `proGetInvitationCapabilities` |  |
 | `proInviteUser` |  |
 | `proRevokeInvitation` |  |
 | `proAcceptInvitation` |  |
@@ -359,7 +366,6 @@ Pro-only session and configuration reads.
 | `putLocalUpload` | Pro only: upload a document's bytes against a presigned local capability |
 | `revokeScimConnection` |  |
 | `setIntegrationSync` |  |
-| `setRoomLinkAccess` |  |
 | `startSamlConnectionTest` |  |
 | `stopAutoTuneJob` | Stop a running auto-tune job (`POST /v1/auto-tune/{id}/stop`). |
 | `updateSamlAttributeMapping` |  |

@@ -153,7 +153,8 @@ Room management and grants on both tiers, with edition-specific publication and 
 | `reorder_room_items` | Set the order of every item in a data room (``PUT /v1/rooms/{id}/items/order``). |
 | `remove_room_item` | Remove a document from a data room, keeping it in the project (``DELETE /v1/rooms/{id}/items/{document_id}``). |
 | `get_room_item_content` | Enterprise only: read a room item's extraction result (``GET /v1/rooms/{id}/items/{document_id}/content``). |
-| `download_room_item` | Enterprise only: download a room item's original file (``GET /v1/rooms/{id}/items/{document_id}/download``, bytes). |
+| `get_pro_room_item_content` | Pro: preview the verified text of a pinned room item (``GET /v1/rooms/{id}/items/{document_id}/content``). |
+| `download_room_item` | Download a room item's original file (``GET /v1/rooms/{id}/items/{document_id}/download``, bytes). |
 | `get_room_item_page` | Enterprise only: fetch one page of a room item as PNG (``GET /v1/rooms/{id}/items/{document_id}/pages/{n}``, bytes). |
 | `list_room_members` | List the users holding a room grant. Supply a project selector for Pro. |
 | `list_room_eligible_members` | List project members who can receive a room grant. |
@@ -162,15 +163,18 @@ Room management and grants on both tiers, with edition-specific publication and 
 | `remove_room_member` | Remove a member's grant on a data room (``DELETE /v1/rooms/{id}/members/{user_id}``). |
 | `transfer_room_ownership` | Make another room member the owner (``POST /v1/rooms/{id}/ownership``, 204). |
 | `leave_room` | Drop the caller's own grant on a data room (``POST /v1/rooms/{id}/leave``, 204). |
-| `list_room_links` | Enterprise only: list a data room's share links. |
-| `create_room_link` | Enterprise only: create a share link for a data room. |
-| `revoke_room_link` | Enterprise only: revoke a data room share link and its grants. |
-| `accept_room_link` | Enterprise only: accept a share link with a signed-in user's session. |
-| `list_room_invitations` | Enterprise only: list a data room's invitations (``GET /v1/rooms/{id}/invitations``, paginated). |
-| `create_room_invitation` | Enterprise only: invite an email address to a data room (``POST /v1/rooms/{id}/invitations``, 201). |
-| `revoke_room_invitation` | Enterprise only: revoke a pending room invitation (``DELETE /v1/rooms/{id}/invitations/{invitation_id}``). |
-| `preview_room_invitation` | Enterprise only: show a signed-in invitee the room a token opens (``POST /v1/room-invitations/preview``). |
-| `accept_room_invitation` | Enterprise only: accept a room invitation for the signed-in user (``POST /v1/room-invitations/accept``). |
+| `list_room_links` | List a data room's link settings and share links. Supply a project selector for Pro. |
+| `set_room_link_access` | Enable or disable share-link access using the version from the link list. |
+| `create_room_link` | Create a share link for a data room. The token is returned only once. |
+| `revoke_room_link` | Revoke a data room share link and the grants derived from it. |
+| `accept_room_link` | Accept a share link with a signed-in user's session. It grants the room, not project membership. |
+| `list_room_invitations` | List a data room's invitations (``GET /v1/rooms/{id}/invitations``, paginated). |
+| `create_room_invitation` | Invite an email address to a data room (``POST /v1/rooms/{id}/invitations``, 201). |
+| `revoke_room_invitation` | Revoke a pending room invitation (``DELETE /v1/rooms/{id}/invitations/{invitation_id}``). |
+| `preview_room_invitation` | Show a signed-in invitee the room a token opens (``POST /v1/room-invitations/preview``). |
+| `accept_room_invitation` | Accept a room invitation for the signed-in user (``POST /v1/room-invitations/accept``). |
+| `get_room_signed_original_policy` | Pro only: read whether signed room readers may download originals (``GET /v1/rooms/{id}/signed-original-policy``). |
+| `set_room_signed_original_policy` | Pro only: enable or disable signed original downloads (``PUT /v1/rooms/{id}/signed-original-policy``). |
 | `get_room_publication` | Enterprise only: read a data room's publication settings (``GET /v1/rooms/{id}/publication``). |
 | `set_room_publication` | Enterprise only: publish or unpublish a data room (``PUT /v1/rooms/{id}/publication``). |
 | `get_pro_room_publication` | Pro: read settings and approval expiry for a metadata publication. |
@@ -227,6 +231,9 @@ Pro projects, keys, integrations, and project invitations.
 | `pro_get_project` | Pro only: read a live project visible to the caller. |
 | `pro_update_project` | Pro only: rename a project. |
 | `pro_delete_project` | Pro only: soft-delete a project and revoke its API keys. |
+| `pro_list_members` | Pro Standard: list a project's members with a signed human session (paginated). |
+| `pro_list_invitations` | Pro Standard: list a project's pending invitations, without their tokens, with a signed human session. |
+| `pro_get_invitation_capabilities` | Pro Standard: check whether the signed-in account can invite project teammates, and with which roles. |
 | `pro_invite_user` | Pro Standard: invite a verified email with a signed human session. Deliver the returned token privately. |
 | `pro_revoke_invitation` | Pro Standard: revoke a pending project invitation with a signed human session. |
 | `pro_accept_invitation` | Pro Standard: accept an invitation with the recipient's verified human session. |
@@ -359,7 +366,6 @@ Pro-only session and configuration reads.
 | `put_local_upload` | Pro only: write document bytes against a presigned capability (``PUT /v1/uploads/local/{project_id}/{token}``, 204). |
 | `revoke_scim_connection` | Enterprise backend: revoke SCIM credentials and tokens without changing provisioned members. |
 | `set_integration_sync` | Pro only: enable or disable durable synchronization for an integration. |
-| `set_room_link_access` | Enterprise only: update share-link access using the version from the link list. |
 | `start_saml_connection_test` | Enterprise backend: start a SAML connection test without authorizing a login. |
 | `stop_auto_tune_job` | Stop a running auto-tune job, keeping its artifacts (``POST /v1/auto-tune/{id}/stop``, 204). |
 | `update_saml_attribute_mapping` | Enterprise backend: replace a SAML provider's claim mapping. |

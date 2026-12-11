@@ -155,6 +155,7 @@ Room management and grants on both tiers, with edition-specific publication and 
 | `ReorderRoomItems` | ReorderRoomItems sets the order of every item in a room (PUT /v1/rooms/{roomID}/items/order), sending version as If-Match |
 | `RemoveRoomItem` | RemoveRoomItem removes a document from a room (DELETE /v1/rooms/{roomID}/items/{documentID}); the document stays in the project |
 | `GetRoomItemContent` | GetRoomItemContent fetches the extraction result of a room item's newest finished version (GET /v1/rooms/{roomID}/items/{documentID}/content) |
+| `GetProRoomItemContent` | GetProRoomItemContent previews the verified text of a pinned room item (GET /v1/rooms/{roomID}/items/{documentID}/content) |
 | `DownloadRoomItem` | DownloadRoomItem returns the original bytes of a room item (GET /v1/rooms/{roomID}/items/{documentID}/download) |
 | `GetRoomItemPage` | GetRoomItemPage returns one 1-indexed page of a room item as PNG bytes (GET /v1/rooms/{roomID}/items/{documentID}/pages/{pageNumber}), whatever the room's download setting |
 | `ListRoomMembers` | ListRoomMembers lists the users holding a grant on a room (GET /v1/rooms/{roomID}/members, paginated) |
@@ -164,15 +165,18 @@ Room management and grants on both tiers, with edition-specific publication and 
 | `RemoveRoomMember` | RemoveRoomMember removes a member's grant on a room (DELETE /v1/rooms/{roomID}/members/{userID}) |
 | `TransferRoomOwnership` | TransferRoomOwnership makes another member the room's owner (POST /v1/rooms/{roomID}/ownership) |
 | `LeaveRoom` | LeaveRoom removes the caller's own grant on a room (POST /v1/rooms/{roomID}/leave) |
-| `ListRoomLinks` | ListRoomLinks lists a room's share links |
-| `CreateRoomLink` | CreateRoomLink creates a share link for a data room |
-| `RevokeRoomLink` | RevokeRoomLink revokes a data room share link and its grants |
-| `AcceptRoomLink` | AcceptRoomLink accepts a share link |
+| `ListRoomLinks` | ListRoomLinks lists a room's link settings and share links (GET /v1/rooms/{roomID}/links, paginated). |
+| `SetRoomLinkAccess` | SetRoomLinkAccess enables or disables share-link access using the room's current version (PUT /v1/rooms/{roomID}/links) |
+| `CreateRoomLink` | CreateRoomLink creates a share link for a data room (POST /v1/rooms/{roomID}/links) |
+| `RevokeRoomLink` | RevokeRoomLink revokes a data room share link and the grants derived from it (DELETE /v1/rooms/{roomID}/links/{linkID}). |
+| `AcceptRoomLink` | AcceptRoomLink accepts a share link (POST /v1/room-links/accept) |
 | `ListRoomInvitations` | ListRoomInvitations lists a room's invitations with status, role and expiry (GET /v1/rooms/{roomID}/invitations, paginated); never their tokens |
 | `CreateRoomInvitation` | CreateRoomInvitation invites an email address to a room with a role (POST /v1/rooms/{roomID}/invitations) |
 | `RevokeRoomInvitation` | RevokeRoomInvitation revokes a pending invitation (DELETE /v1/rooms/{roomID}/invitations/{invitationID}) |
 | `PreviewRoomInvitation` | PreviewRoomInvitation shows the room an invitation token opens before it is accepted (POST /v1/room-invitations/preview) |
 | `AcceptRoomInvitation` | AcceptRoomInvitation accepts an invitation token for the signed-in user and grants them the room (POST /v1/room-invitations/accept) |
+| `GetRoomSignedOriginalPolicy` | GetRoomSignedOriginalPolicy reads whether signed room readers may download originals (GET /v1/rooms/{roomID}/signed-original-policy) |
+| `SetRoomSignedOriginalPolicy` | SetRoomSignedOriginalPolicy enables or disables signed original downloads (PUT /v1/rooms/{roomID}/signed-original-policy), sending version as If-Match |
 | `GetRoomPublication` | GetRoomPublication reads a room's public-view settings (GET /v1/rooms/{roomID}/publication) |
 | `SetRoomPublication` | SetRoomPublication publishes or unpublishes a room and optionally sets its mode and download setting (PUT /v1/rooms/{roomID}/publication), sending version as If-Match; a nil field keeps its stored value |
 | `GetProRoomPublication` | GetProRoomPublication reads publication settings, including the review generation, pinned revision and any approval expiry |
@@ -231,6 +235,9 @@ Pro projects, keys, integrations, and project invitations.
 | `ProGetProject` | ProGetProject reads a live project visible to the caller |
 | `ProUpdateProject` | ProUpdateProject renames a project |
 | `ProDeleteProject` | ProDeleteProject soft-deletes a project and revokes its API keys |
+| `ProListMembers` | ProListMembers lists a project's members using a verified Pro OIDC session (GET /v1/projects/{projectID}/members, paginated). |
+| `ProListInvitations` | ProListInvitations lists a project's pending invitations, without their tokens, using a verified Pro OIDC session (GET /v1/projects/{projectID}/invitations, paginated). |
+| `ProGetInvitationCapabilities` | ProGetInvitationCapabilities reports whether the signed-in account can invite project teammates (GET /v1/projects/{projectID}/invitations/capabilities). |
 | `ProInviteUser` | ProInviteUser creates a project invitation using a verified Pro OIDC session. |
 | `ProRevokeInvitation` | ProRevokeInvitation revokes a pending invitation using a verified Pro OIDC session. |
 | `ProAcceptInvitation` | ProAcceptInvitation consumes a project invitation as the verified invitee |
@@ -374,7 +381,6 @@ Read back what the client was configured with. Go only; the other two expose the
 | `PutLocalUpload` | PutLocalUpload writes raw document bytes against a presigned capability (PUT /v1/uploads/local/{projectID}/{token}, 204) |
 | `RevokeScimConnection` | RevokeScimConnection revokes an Enterprise SCIM connection. |
 | `SetIntegrationSync` | SetIntegrationSync enables or disables durable synchronization |
-| `SetRoomLinkAccess` | SetRoomLinkAccess enables or disables share-link access using the room's current version (PUT /v1/rooms/{roomID}/links) |
 | `StartSamlConnectionTest` | StartSamlConnectionTest starts an Enterprise SAML provider test and returns the redirect URL the administrator can open. |
 | `StopAutoTuneJob` | StopAutoTuneJob stops a running auto-tune job, keeping its artifacts (POST /v1/auto-tune/{autoTuneJobID}/stop) |
 | `UpdateSamlAttributeMapping` | UpdateSamlAttributeMapping replaces an Enterprise SAML provider's attribute mapping. |

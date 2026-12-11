@@ -10,6 +10,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Support Pro room share links, room invitations, item downloads, signed original download policy and verified text previews.
+- List Pro project members, pending project invitations and invitation capabilities with a signed human session.
+
+### Changed
+
+- Align Go, Python and TypeScript with the Pro 0.8.16 API, including its `room_signed_text_preview_available` health flag.
+
 ## [0.15.0] - 2026-12-09
 
 ### Added
