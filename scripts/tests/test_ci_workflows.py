@@ -9,7 +9,7 @@ from ruamel.yaml import YAML
 ROOT = Path(__file__).resolve().parents[2]
 GENERATED_GO = tuple(f"packages/go/generated_{name}.go" for name in ("api", "pro", "backend"))
 SETUP_MISE = "xberg-io/actions/setup-mise@"
-PATCHED_GO = "1.27.4"
+PATCHED_GO = "1.27.5"
 
 
 def setup_mise_tools(step: dict) -> set[str]:
