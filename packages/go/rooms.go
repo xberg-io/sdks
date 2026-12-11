@@ -282,8 +282,8 @@ func (c *Client) RemoveRoomItem(ctx context.Context, roomID, documentID string) 
 
 // GetRoomItemContent fetches the extraction result of a room item's newest
 // finished version (GET /v1/rooms/{roomID}/items/{documentID}/content). Result
-// is nil until the extraction finishes. Enterprise only; Pro answers with a
-// different shape through [Client.GetProRoomItemContent].
+// is nil until the extraction finishes. Enterprise only; on Pro use
+// [Client.GetProRoomItemContent], which applies the Pro room grant.
 func (c *Client) GetRoomItemContent(ctx context.Context, roomID, documentID string) (*ItemContentResponse, error) {
 	call := roomCall{method: methodGet, path: roomPath(roomID, "/items/"+escapePathSegment(documentID)+"/content")}
 	return roomJSON[ItemContentResponse](ctx, c, "GetRoomItemContent", call)
@@ -293,9 +293,9 @@ func (c *Client) GetRoomItemContent(ctx context.Context, roomID, documentID stri
 // (GET /v1/rooms/{roomID}/items/{documentID}/content). It needs a signed room
 // reader; an all-zero [WithProProject] selects only an explicit room grant.
 // Pro only.
-func (c *Client) GetProRoomItemContent(ctx context.Context, roomID, documentID string) (*ProItemContentResponse, error) {
+func (c *Client) GetProRoomItemContent(ctx context.Context, roomID, documentID string) (*ItemContentResponse, error) {
 	call := roomCall{tier: TargetPro, method: methodGet, path: roomPath(roomID, "/items/"+escapePathSegment(documentID)+"/content")}
-	return roomJSON[ProItemContentResponse](ctx, c, "GetProRoomItemContent", call)
+	return roomJSON[ItemContentResponse](ctx, c, "GetProRoomItemContent", call)
 }
 
 // DownloadRoomItem returns the original bytes of a room item

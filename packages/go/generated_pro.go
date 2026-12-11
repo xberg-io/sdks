@@ -1133,19 +1133,6 @@ type ProIntegrationListResponse struct {
 	Total int64 `json:"total"`
 }
 
-// ProItemContentResponse The extraction preview of one pinned room item.
-type ProItemContentResponse struct {
-	DocumentId openapi_types.UUID `json:"document_id"`
-	Filename   string             `json:"filename"`
-	MimeType   string             `json:"mime_type"`
-
-	// PreviewPages Explicit inventory of verified preview rasters when the service reports it.
-	// An empty list means no page image is available for this preview.
-	PreviewPages *[]int32           `json:"preview_pages,omitempty"`
-	Result       *ExtractedDocument `json:"result,omitempty"`
-	Status       string             `json:"status"`
-}
-
 // ProJobResult Result envelope returned by GET /v1/jobs/{id}/result. The results array contains the extracted documents produced by this Pro job, in discovery order. The endpoint returns 409 until the job reaches completed or partial_success.
 type ProJobResult struct {
 	// Cached This job's recorded extraction-cache hit, independent of child jobs and billing.
