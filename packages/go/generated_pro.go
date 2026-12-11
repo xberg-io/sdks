@@ -1737,6 +1737,11 @@ type ListProjectMembersParams struct {
 	XProjectID *openapi_types.UUID `json:"X-Project-ID,omitempty"`
 }
 
+// RemoveProjectMemberParams defines parameters for RemoveProjectMember.
+type RemoveProjectMemberParams struct {
+	XProjectID *openapi_types.UUID `json:"X-Project-ID,omitempty"`
+}
+
 // ApproveRoomPublicationParams defines parameters for ApproveRoomPublication.
 type ApproveRoomPublicationParams struct {
 	// XProjectID Optional authorized project UUID. Defaults to the project in the session.

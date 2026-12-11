@@ -6895,6 +6895,11 @@ paths:
       responses:
         "200":
           description: Project member page
+          headers:
+            X-Project-Member-Remove:
+              schema:
+                type: string
+              description: Present with value allowed for an owner who can remove an ordinary project member.
           content:
             application/json:
               schema:
@@ -6948,6 +6953,105 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         "503":
           description: The required deployment profile is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "504":
+          description: The server did not produce a response in time (`details.limit` is `handler`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+      security:
+        - bearer_auth: []
+  /v1/projects/{project_id}/members/{membership_id}:
+    delete:
+      tags:
+        - members
+      summary: Remove an ordinary project teammate
+      description: Removes the exact manual MEMBER membership and its linked Room seats. Owners must transfer any rooms the member owns first. Requires a current signed owner on Standard singleton filesystem storage.
+      operationId: remove_project_member
+      parameters:
+        - name: project_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: membership_id
+          in: path
+          description: Exact membership ID from Team, distinct from the user ID.
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: X-Project-ID
+          in: header
+          required: false
+          schema:
+            type:
+              - string
+              - "null"
+            format: uuid
+      responses:
+        "204":
+          description: Member removed
+        "400":
+          description: Invalid project selector or membership ID; X-Project-ID must be a UUID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "401":
+          description: No current signed session
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "403":
+          description: A project owner with member removal permission is required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "404":
+          description: The selected project or eligible membership is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "409":
+          description: The teammate owns a room
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "429":
+          description: Rate limit exceeded for this caller. The body is the shared error envelope with code `rate_limited`; `Retry-After` and the `x-ratelimit-*` headers carry the wait.
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+              description: Seconds until this request may be retried.
+            x-ratelimit-after:
+              schema:
+                type: integer
+              description: Seconds until the rate-limit bucket admits another request.
+            x-ratelimit-limit:
+              schema:
+                type: integer
+              description: Maximum requests allowed in the current rate-limit burst.
+            x-ratelimit-remaining:
+              schema:
+                type: integer
+              description: Requests remaining in the current rate-limit burst.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "503":
+          description: The required deployment profile or membership store is unavailable
           content:
             application/json:
               schema:
