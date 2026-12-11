@@ -49,6 +49,29 @@ MEMBER_RESPONSE = {
 }
 
 
+DOCUMENT = "44444444-4444-4444-8444-444444444444"
+ROOM_LINK = {
+    "id": INVITE,
+    "role": "VIEWER",
+    "role_name": "data_room.viewer",
+    "status": "active",
+    "created_by": "owner",
+    "created_at": NOW,
+}
+ROOM_INVITATION = {
+    "id": INVITE,
+    "email": "fixture@example.test",
+    "role": "VIEWER",
+    "role_name": "data_room.viewer",
+    "status": "pending",
+    "invited_by": "owner",
+    "delivery_channel": "api_response",
+    "expires_at": NOW,
+    "created_at": NOW,
+}
+ROOM_GRANT = {"room_id": ROOM, "project_id": PROJECT, "kind": "invitation", "role": "VIEWER"}
+
+
 class Operation(NamedTuple):
     name: str
     verb: str
@@ -198,6 +221,152 @@ class Operation(NamedTuple):
             {"generation": 2, "published_revision": 1},
         ),
         Operation(
+            "get_pro_room_item_content",
+            "GET",
+            f"{ROOM_PATH}/items/{DOCUMENT}/content",
+            (ROOM, DOCUMENT),
+            {"document_id": DOCUMENT, "filename": "a.pdf", "mime_type": "application/pdf", "status": "completed"},
+            {"project_id": PROJECT, "session_token": TOKEN},
+        ),
+        Operation(
+            "list_room_links",
+            "GET",
+            f"{ROOM_PATH}/links?limit=2",
+            (ROOM,),
+            {"enabled": True, "room_version": 3, "links": [ROOM_LINK], "total": 1, "limit": 2, "offset": 0},
+            {"limit": 2, "project_id": PROJECT, "session_token": TOKEN},
+        ),
+        Operation(
+            "set_room_link_access",
+            "PUT",
+            f"{ROOM_PATH}/links",
+            (ROOM, {"enabled": True}),
+            {"enabled": True, "room_version": 4},
+            {"if_match": 3, "project_id": PROJECT},
+            {"enabled": True},
+        ),
+        Operation(
+            "create_room_link",
+            "POST",
+            f"{ROOM_PATH}/links",
+            (ROOM, {"role": "VIEWER"}),
+            {**ROOM_LINK, "token": "link-token"},
+            {"project_id": PROJECT, "session_token": TOKEN},
+            {"role": "VIEWER"},
+            201,
+        ),
+        Operation(
+            "revoke_room_link",
+            "DELETE",
+            f"{ROOM_PATH}/links/{INVITE}",
+            (ROOM, INVITE),
+            None,
+            {"project_id": PROJECT},
+            status=204,
+        ),
+        Operation(
+            "accept_room_link",
+            "POST",
+            "/v1/room-links/accept",
+            ({"token": "link-token"},),
+            ROOM_GRANT,
+            {"session_token": TOKEN},
+            {"token": "link-token"},
+        ),
+        Operation(
+            "list_room_invitations",
+            "GET",
+            f"{ROOM_PATH}/invitations?offset=1",
+            (ROOM,),
+            {"invitations": [ROOM_INVITATION], "total": 2, "limit": 50, "offset": 1},
+            {"offset": 1, "project_id": PROJECT, "session_token": TOKEN},
+        ),
+        Operation(
+            "create_room_invitation",
+            "POST",
+            f"{ROOM_PATH}/invitations",
+            (ROOM, {"email": "fixture@example.test", "role": "VIEWER"}),
+            {**ROOM_INVITATION, "token": "invitation-token"},
+            {"project_id": PROJECT, "session_token": TOKEN},
+            {"email": "fixture@example.test", "role": "VIEWER"},
+            201,
+        ),
+        Operation(
+            "revoke_room_invitation",
+            "DELETE",
+            f"{ROOM_PATH}/invitations/{INVITE}",
+            (ROOM, INVITE),
+            None,
+            {"project_id": PROJECT, "session_token": TOKEN},
+            status=204,
+        ),
+        Operation(
+            "preview_room_invitation",
+            "POST",
+            "/v1/room-invitations/preview",
+            ({"token": "invitation-token"},),
+            {"room_name": "Board pack", "item_count": 2},
+            {"session_token": TOKEN},
+            {"token": "invitation-token"},
+        ),
+        Operation(
+            "accept_room_invitation",
+            "POST",
+            "/v1/room-invitations/accept",
+            ({"token": "invitation-token"},),
+            ROOM_GRANT,
+            {"session_token": TOKEN},
+            {"token": "invitation-token"},
+        ),
+        Operation(
+            "get_room_signed_original_policy",
+            "GET",
+            f"{ROOM_PATH}/signed-original-policy",
+            (ROOM,),
+            {"enabled": False, "room_version": 3},
+            {"project_id": PROJECT, "session_token": TOKEN},
+        ),
+        Operation(
+            "set_room_signed_original_policy",
+            "PUT",
+            f"{ROOM_PATH}/signed-original-policy",
+            (ROOM, {"enabled": True}),
+            {"enabled": True, "room_version": 4},
+            {"if_match": 3, "project_id": PROJECT, "session_token": TOKEN},
+            {"enabled": True},
+        ),
+        Operation(
+            "pro_list_members",
+            "GET",
+            f"/v1/projects/{PROJECT}/members?limit=2",
+            (PROJECT,),
+            {"members": [MEMBER_RESPONSE], "total": 1, "limit": 2, "offset": 0},
+            {"limit": 2, "session_token": TOKEN},
+        ),
+        Operation(
+            "pro_list_invitations",
+            "GET",
+            f"{INVITE_PATH}?offset=1",
+            (PROJECT,),
+            {
+                "invitations": [
+                    {**INVITATION_BODY, "id": INVITE, "status": "PENDING", "expires_at": NOW, "created_at": NOW}
+                ],
+                "total": 2,
+                "limit": 50,
+                "offset": 1,
+            },
+            {"offset": 1, "session_token": TOKEN},
+        ),
+        Operation(
+            "pro_get_invitation_capabilities",
+            "GET",
+            f"{INVITE_PATH}/capabilities",
+            (PROJECT,),
+            {"allow_owner_role": False},
+            {"session_token": TOKEN},
+        ),
+        Operation(
             "rebind_session_project",
             "POST",
             "/auth/session/project",
@@ -241,6 +410,26 @@ async def test_feature_operation_routing(
         assert result is None
     else:
         assert result.to_dict() == operation.response
+
+
+@pytest.mark.parametrize("client_type", [XbergClient, AsyncXbergClient])
+@respx.mock
+async def test_pro_room_item_download_sends_the_room_selector_and_session(
+    base_url: str, api_key: str, client_type: type[XbergClient | AsyncXbergClient]
+) -> None:
+    route = respx.get(f"{base_url}{ROOM_PATH}/items/{DOCUMENT}/download").respond(200, content=b"%PDF-1.7")
+    client = client_type(api_key=api_key, base_url=base_url, target="pro")
+    kwargs = {"project_id": PROJECT, "session_token": TOKEN}
+    if isinstance(client, AsyncXbergClient):
+        async with client:
+            result = await client.download_room_item(ROOM, DOCUMENT, **kwargs)
+    else:
+        with client:
+            result = client.download_room_item(ROOM, DOCUMENT, **kwargs)
+    assert result == b"%PDF-1.7"
+    request = route.calls.last.request
+    assert request.headers.get("authorization") == f"Bearer {TOKEN}"
+    assert request.headers.get("x-project-id") == PROJECT
 
 
 @pytest.mark.parametrize("client_type", [XbergClient, AsyncXbergClient])

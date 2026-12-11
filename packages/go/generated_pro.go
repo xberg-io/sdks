@@ -146,9 +146,10 @@ func (e ProJobStatus) Valid() bool {
 
 // Defines values for ReceiptState.
 const (
-	ReceiptStateAccepted            ReceiptState = "accepted"
-	ReceiptStateAcceptedUnavailable ReceiptState = "accepted_unavailable"
-	ReceiptStatePending             ReceiptState = "pending"
+	ReceiptStateAccepted             ReceiptState = "accepted"
+	ReceiptStateAcceptedUnavailable  ReceiptState = "accepted_unavailable"
+	ReceiptStateDefinitivelyRejected ReceiptState = "definitively_rejected"
+	ReceiptStatePending              ReceiptState = "pending"
 )
 
 // Valid indicates whether the value is a known member of the ReceiptState enum.
@@ -157,6 +158,8 @@ func (e ReceiptState) Valid() bool {
 	case ReceiptStateAccepted:
 		return true
 	case ReceiptStateAcceptedUnavailable:
+		return true
+	case ReceiptStateDefinitivelyRejected:
 		return true
 	case ReceiptStatePending:
 		return true
@@ -457,6 +460,33 @@ type IntegrationSyncResponse struct {
 	IntervalSeconds int32 `json:"interval_seconds"`
 }
 
+// InvitationResponse Invitation details, as returned by list.
+type InvitationResponse struct {
+	// CreatedAt ISO 8601 creation timestamp.
+	CreatedAt string `json:"created_at"`
+
+	// CustomRoleId First custom role for compatibility with singular-role clients.
+	CustomRoleId *openapi_types.UUID `json:"custom_role_id,omitempty"`
+
+	// CustomRoleIds Additive custom roles assigned on acceptance.
+	CustomRoleIds *[]openapi_types.UUID `json:"custom_role_ids,omitempty"`
+
+	// Email Invited email address.
+	Email string `json:"email"`
+
+	// ExpiresAt ISO 8601 expiration timestamp.
+	ExpiresAt string `json:"expires_at"`
+
+	// Id Unique invitation identifier.
+	Id string `json:"id"`
+
+	// Role Assigned role.
+	Role string `json:"role"`
+
+	// Status Invitation status (e.g. `"PENDING"`, `"ACCEPTED"`, `"REVOKED"`).
+	Status string `json:"status"`
+}
+
 // KeyedExtractMultipartForm Multipart body for a retryable keyed extraction. Repeat the binary part
 // for each file. Use `X-Project-ID` to select an authorized project and
 // `config-<filename>` for an optional JSON per-file configuration.
@@ -537,6 +567,36 @@ type ListIntegrationsResponse struct {
 	Offset int64 `json:"offset"`
 
 	// Total Total number of integrations for the project.
+	Total int64 `json:"total"`
+}
+
+// ListInvitationsResponse Response for the paginated pending-invitation list endpoint.
+type ListInvitationsResponse struct {
+	// Invitations Pending invitations in the current page.
+	Invitations []InvitationResponse `json:"invitations"`
+
+	// Limit Page size used.
+	Limit int64 `json:"limit"`
+
+	// Offset Offset used for pagination.
+	Offset int64 `json:"offset"`
+
+	// Total Total number of pending invitations for the project.
+	Total int64 `json:"total"`
+}
+
+// ListMembersResponse Response for the paginated project member list endpoint.
+type ListMembersResponse struct {
+	// Limit Page size used.
+	Limit int64 `json:"limit"`
+
+	// Members Members in the current page.
+	Members []MemberResponse `json:"members"`
+
+	// Offset Offset used for pagination.
+	Offset int64 `json:"offset"`
+
+	// Total Total number of members in the project.
 	Total int64 `json:"total"`
 }
 
@@ -1032,6 +1092,9 @@ type ProHealthResponse struct {
 	// RoomPublicMetadataAvailable Whether this opted-in profile can serve explicitly approved public room metadata.
 	RoomPublicMetadataAvailable bool `json:"room_public_metadata_available"`
 
+	// RoomSignedTextPreviewAvailable Whether this profile serves signed text previews of verified private room pins.
+	RoomSignedTextPreviewAvailable bool `json:"room_signed_text_preview_available"`
+
 	// SelfHostedStructuredExtractionAvailable Whether this deployment accepts explicit self-hosted structured extraction endpoints.
 	// Project authorization and endpoint policy still apply to every request.
 	SelfHostedStructuredExtractionAvailable bool `json:"self_hosted_structured_extraction_available"`
@@ -1353,6 +1416,11 @@ type ProjectInfo struct {
 	Role string `json:"role"`
 }
 
+// ProjectInvitationCapabilitiesResponse defines model for ProjectInvitationCapabilitiesResponse.
+type ProjectInvitationCapabilitiesResponse struct {
+	AllowOwnerRole bool `json:"allow_owner_role"`
+}
+
 // ProjectResponse Project details, as returned by create/get/list.
 //
 // Mirrors the Enterprise backend's `ProjectResponse` exactly. Pro's current
@@ -1459,6 +1527,17 @@ type SetRagConfigRequest struct {
 
 	// Enabled Whether RAG should be enabled for this project.
 	Enabled bool `json:"enabled"`
+}
+
+// SignedOriginalPolicyRequest defines model for SignedOriginalPolicyRequest.
+type SignedOriginalPolicyRequest struct {
+	Enabled bool `json:"enabled"`
+}
+
+// SignedOriginalPolicyResponse defines model for SignedOriginalPolicyResponse.
+type SignedOriginalPolicyResponse struct {
+	Enabled     bool  `json:"enabled"`
+	RoomVersion int64 `json:"room_version"`
 }
 
 // StructuredExtractionHealth Whether structured extraction can run on this deployment without a model in the request.
@@ -1614,15 +1693,47 @@ type ListIntegrationDocumentsParams struct {
 	Offset *int64 `form:"offset,omitempty" json:"offset,omitempty"`
 }
 
+// ListPendingProjectInvitationsParams defines parameters for ListPendingProjectInvitations.
+type ListPendingProjectInvitationsParams struct {
+	// Limit Page size. A value outside 1..=1000 is rejected with a 400, on both
+	// tiers.
+	Limit *int64 `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Offset Number of items to skip. A negative value is rejected with a 400; a
+	// value above 1,000,000 is accepted but clamped to 1,000,000, which
+	// selects an empty page rather than erroring.
+	Offset     *int64              `form:"offset,omitempty" json:"offset,omitempty"`
+	XProjectID *openapi_types.UUID `json:"X-Project-ID,omitempty"`
+}
+
 // InviteUserParams defines parameters for InviteUser.
 type InviteUserParams struct {
 	// XProjectID Optional selection that must match the path project. Repeated headers are rejected.
 	XProjectID *openapi_types.UUID `json:"X-Project-ID,omitempty"`
 }
 
+// ProjectInvitationCapabilitiesParams defines parameters for ProjectInvitationCapabilities.
+type ProjectInvitationCapabilitiesParams struct {
+	// XProjectID Optional selection that must match the path project.
+	XProjectID *openapi_types.UUID `json:"X-Project-ID,omitempty"`
+}
+
 // RevokeInvitationParams defines parameters for RevokeInvitation.
 type RevokeInvitationParams struct {
 	// XProjectID Optional selection that must match the path project. Repeated headers are rejected.
+	XProjectID *openapi_types.UUID `json:"X-Project-ID,omitempty"`
+}
+
+// ListProjectMembersParams defines parameters for ListProjectMembers.
+type ListProjectMembersParams struct {
+	// Limit Page size. A value outside 1..=1000 is rejected with a 400, on both
+	// tiers.
+	Limit *int64 `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Offset Number of items to skip. A negative value is rejected with a 400; a
+	// value above 1,000,000 is accepted but clamped to 1,000,000, which
+	// selects an empty page rather than erroring.
+	Offset     *int64              `form:"offset,omitempty" json:"offset,omitempty"`
 	XProjectID *openapi_types.UUID `json:"X-Project-ID,omitempty"`
 }
 
@@ -1633,6 +1744,17 @@ type ApproveRoomPublicationParams struct {
 
 	// IfMatch Room version shown by the publication settings
 	IfMatch string `json:"If-Match"`
+}
+
+// GetRoomSignedOriginalPolicyParams defines parameters for GetRoomSignedOriginalPolicy.
+type GetRoomSignedOriginalPolicyParams struct {
+	XProjectID *openapi_types.UUID `json:"X-Project-ID,omitempty"`
+}
+
+// SetRoomSignedOriginalPolicyParams defines parameters for SetRoomSignedOriginalPolicy.
+type SetRoomSignedOriginalPolicyParams struct {
+	XProjectID *openapi_types.UUID `json:"X-Project-ID,omitempty"`
+	IfMatch    string              `json:"If-Match"`
 }
 
 // LoginJSONRequestBody defines body for Login for application/json ContentType.
@@ -1676,6 +1798,9 @@ type SetRagConfigJSONRequestBody = SetRagConfigRequest
 
 // ApproveRoomPublicationJSONRequestBody defines body for ApproveRoomPublication for application/json ContentType.
 type ApproveRoomPublicationJSONRequestBody = ApprovePublicationRequest
+
+// SetRoomSignedOriginalPolicyJSONRequestBody defines body for SetRoomSignedOriginalPolicy for application/json ContentType.
+type SetRoomSignedOriginalPolicyJSONRequestBody = SignedOriginalPolicyRequest
 
 // AsProExtractRequest0 returns the union data inside the ProExtractRequest as a ProExtractRequest0
 func (t ProExtractRequest) AsProExtractRequest0() (ProExtractRequest0, error) {

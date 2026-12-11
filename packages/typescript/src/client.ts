@@ -224,6 +224,12 @@ import type {
   ProRoomPublicationResponse,
   ProSetRoomPublicationRequest,
   ProApproveRoomPublicationRequest,
+  ProRoomItemContentResponse,
+  ProListMembersResponse,
+  ProListInvitationsResponse,
+  ProInvitationCapabilitiesResponse,
+  RoomSignedOriginalPolicyRequest,
+  RoomSignedOriginalPolicyResponse,
   ProPublicRoomMetadata,
 } from "./types.js";
 import { SUCCESS_JOB_STATUSES, TERMINAL_JOB_STATUSES } from "./types.js";
@@ -865,6 +871,47 @@ export class XbergClient {
       omitProjectHeader: options.projectId === undefined,
       bearerToken: requiredSessionToken(options.sessionToken),
       retryUncertainWrite: false,
+    });
+  }
+
+  /** Pro only: list a project's members with a signed human session (paginated). */
+  public async proListMembers(
+    projectId: string,
+    options: ProInvitationOptions & PaginationParams,
+  ): Promise<ProListMembersResponse> {
+    await this.requireTier("pro", "proListMembers");
+    return this.requestJson("GET", `${this.projectPath(projectId)}/members`, {
+      headers: this.projectSelection(options),
+      omitProjectHeader: options.projectId === undefined,
+      bearerToken: requiredSessionToken(options.sessionToken),
+      params: { limit: options.limit, offset: options.offset },
+    });
+  }
+
+  /** Pro only: list a project's pending invitations, without their tokens. */
+  public async proListInvitations(
+    projectId: string,
+    options: ProInvitationOptions & PaginationParams,
+  ): Promise<ProListInvitationsResponse> {
+    await this.requireTier("pro", "proListInvitations");
+    return this.requestJson("GET", `${this.projectPath(projectId)}/invitations`, {
+      headers: this.projectSelection(options),
+      omitProjectHeader: options.projectId === undefined,
+      bearerToken: requiredSessionToken(options.sessionToken),
+      params: { limit: options.limit, offset: options.offset },
+    });
+  }
+
+  /** Pro only: check whether the signed-in account can invite project teammates. */
+  public async proGetInvitationCapabilities(
+    projectId: string,
+    options: ProInvitationOptions,
+  ): Promise<ProInvitationCapabilitiesResponse> {
+    await this.requireTier("pro", "proGetInvitationCapabilities");
+    return this.requestJson("GET", `${this.projectPath(projectId)}/invitations/capabilities`, {
+      headers: this.projectSelection(options),
+      omitProjectHeader: options.projectId === undefined,
+      bearerToken: requiredSessionToken(options.sessionToken),
     });
   }
 
@@ -2000,6 +2047,7 @@ export class XbergClient {
       dashboard_classification_configured: health.dashboard_classification_configured ?? false,
       room_membership_lifecycle_available: health.room_membership_lifecycle_available ?? false,
       room_public_metadata_available: health.room_public_metadata_available ?? false,
+      room_signed_text_preview_available: health.room_signed_text_preview_available ?? false,
       self_hosted_structured_extraction_providers: health.self_hosted_structured_extraction_providers ?? [],
       structured_extraction: health.structured_extraction ?? {
         model_configured: false,
@@ -2488,7 +2536,8 @@ export class XbergClient {
   /**
    * Enterprise only: fetch the extraction result of a room item's newest
    * finished version (`GET /v1/rooms/{id}/items/{document_id}/content`).
-   * `result` is `null` while extraction has not finished.
+   * `result` is `null` while extraction has not finished. Pro answers with a
+   * different shape: use {@link getProRoomItemContent} there.
    */
   public async getRoomItemContent(roomId: string, documentId: string): Promise<RoomItemContentResponse> {
     await this.requireTier("enterprise", "getRoomItemContent");
@@ -2496,13 +2545,35 @@ export class XbergClient {
   }
 
   /**
-   * Enterprise only: download a room item's original file
-   * (`GET /v1/rooms/{id}/items/{document_id}/download`). The response is raw
-   * bytes, not JSON. A room that does not allow downloads answers 403.
+   * Pro only: preview the verified text of a pinned room item
+   * (`GET /v1/rooms/{id}/items/{document_id}/content`). Needs a signed room
+   * reader; an all-zero `projectId` selects only an explicit room grant.
    */
-  public async downloadRoomItem(roomId: string, documentId: string): Promise<Uint8Array> {
-    await this.requireTier("enterprise", "downloadRoomItem");
-    return this.requestBytes("GET", `${this.roomItemPath(roomId, documentId)}/download`);
+  public async getProRoomItemContent(
+    roomId: string,
+    documentId: string,
+    options: ProjectSessionOptions = {},
+  ): Promise<ProRoomItemContentResponse> {
+    await this.requireTier("pro", "getProRoomItemContent");
+    return this.requestJson<ProRoomItemContentResponse>("GET", `${this.roomItemPath(roomId, documentId)}/content`, {
+      ...this.projectSession(options),
+    });
+  }
+
+  /**
+   * download a room item's original file
+   * (`GET /v1/rooms/{id}/items/{document_id}/download`). The response is raw
+   * bytes, not JSON. A room that does not allow downloads answers 403. On Pro
+   * the room's signed-original policy must be enabled.
+   */
+  public async downloadRoomItem(
+    roomId: string,
+    documentId: string,
+    options: ProjectSessionOptions = {},
+  ): Promise<Uint8Array> {
+    return await this.requestBytes("GET", `${this.roomItemPath(roomId, documentId)}/download`, {
+      ...this.projectSession(options),
+    });
   }
 
   /**
@@ -2595,89 +2666,107 @@ export class XbergClient {
     });
   }
 
-  /** Enterprise only: list a data room's share links. */
-  public async listRoomLinks(roomId: string, params: PaginationParams = {}): Promise<ListRoomLinksResponse> {
-    await this.requireTier("enterprise", "listRoomLinks");
-    return this.requestJson<ListRoomLinksResponse>("GET", `${this.roomPath(roomId)}/links`, {
+  /** List a data room's link settings and share links. */
+  public async listRoomLinks(
+    roomId: string,
+    params: PaginationParams & ProjectSessionOptions = {},
+  ): Promise<ListRoomLinksResponse> {
+    return await this.requestJson<ListRoomLinksResponse>("GET", `${this.roomPath(roomId)}/links`, {
+      ...this.projectSession(params),
       params: { limit: params.limit, offset: params.offset },
     });
   }
 
-  /** Enterprise only: update link access using the room's last observed version. */
+  /** Enable or disable share-link access using the room's last observed version. */
   public async setRoomLinkAccess(
     roomId: string,
     body: SetRoomLinkAccessRequest,
     version: number,
+    options: ProjectSessionOptions = {},
   ): Promise<RoomLinkAccessResponse> {
-    await this.requireTier("enterprise", "setRoomLinkAccess");
-    return this.requestJson<RoomLinkAccessResponse>("PUT", `${this.roomPath(roomId)}/links`, {
+    return await this.requestJson<RoomLinkAccessResponse>("PUT", `${this.roomPath(roomId)}/links`, {
+      ...sessionBearer(options),
       json: body,
-      headers: ifMatch(version),
+      headers: { ...this.projectSelection(options), ...ifMatch(version) },
     });
   }
 
-  /** Enterprise only: create a share link for a data room. */
-  public async createRoomLink(roomId: string, body: CreateRoomLinkRequest): Promise<RoomLinkResponse> {
-    await this.requireTier("enterprise", "createRoomLink");
-    return this.requestJson<RoomLinkResponse>("POST", `${this.roomPath(roomId)}/links`, {
+  /** Create a share link for a data room. The token is returned only once. */
+  public async createRoomLink(
+    roomId: string,
+    body: CreateRoomLinkRequest,
+    options: ProjectSessionOptions = {},
+  ): Promise<RoomLinkResponse> {
+    return await this.requestJson<RoomLinkResponse>("POST", `${this.roomPath(roomId)}/links`, {
+      ...this.projectSession(options),
       json: body,
     });
   }
 
-  /** Enterprise only: revoke a data room share link and its grants. */
-  public async revokeRoomLink(roomId: string, linkId: string): Promise<void> {
-    await this.requireTier("enterprise", "revokeRoomLink");
-    await this.requestJson("DELETE", `${this.roomPath(roomId)}/links/${encodePathSegment(linkId)}`);
+  /** Revoke a data room share link and the grants derived from it. */
+  public async revokeRoomLink(roomId: string, linkId: string, options: ProjectSessionOptions = {}): Promise<void> {
+    await this.requestJson("DELETE", `${this.roomPath(roomId)}/links/${encodePathSegment(linkId)}`, {
+      ...this.projectSession(options),
+    });
   }
 
-  /** Enterprise only: accept a share link with a signed-in user's session. */
+  /** Accept a share link with a signed-in user's session. It grants the room, not project membership. */
   public async acceptRoomLink(
     body: RoomAcceptInvitationRequest,
     options: RoomInvitationOptions = {},
   ): Promise<AcceptedRoomInvitationResponse> {
-    const bearer = sessionBearer(options);
-    await this.requireTier("enterprise", "acceptRoomLink");
-    return this.requestJson<AcceptedRoomInvitationResponse>("POST", "/v1/room-links/accept", {
+    return await this.requestJson<AcceptedRoomInvitationResponse>("POST", "/v1/room-links/accept", {
       json: body,
-      ...bearer,
+      ...sessionBearer(options),
     });
   }
 
   /**
-   * Enterprise only: list a room's invitations (`GET /v1/rooms/{id}/invitations`).
-   * The answer never carries an invitation token.
+   * list a room's invitations (`GET /v1/rooms/{id}/invitations`). The answer
+   * never carries an invitation token. Pro requires `projectId`.
    */
   public async listRoomInvitations(
     roomId: string,
-    params: PaginationParams = {},
+    params: PaginationParams & ProjectSessionOptions = {},
   ): Promise<ListRoomInvitationsResponse> {
-    await this.requireTier("enterprise", "listRoomInvitations");
-    return this.requestJson<ListRoomInvitationsResponse>("GET", `${this.roomPath(roomId)}/invitations`, {
+    return await this.requestJson<ListRoomInvitationsResponse>("GET", `${this.roomPath(roomId)}/invitations`, {
+      ...this.projectSession(params),
       params: { limit: params.limit, offset: params.offset },
     });
   }
 
   /**
-   * Enterprise only: invite an email address to a room
-   * (`POST /v1/rooms/{id}/invitations`). `token` is in the answer only when the
-   * configured delivery channel returns it.
+   * invite an email address to a room (`POST /v1/rooms/{id}/invitations`).
+   * `token` is in the answer only when the configured delivery channel
+   * returns it. Pro requires `projectId` and a room manager with a verified email.
    */
-  public async createRoomInvitation(roomId: string, body: RoomInviteRequest): Promise<RoomInvitationResponse> {
-    await this.requireTier("enterprise", "createRoomInvitation");
-    return this.requestJson<RoomInvitationResponse>("POST", `${this.roomPath(roomId)}/invitations`, { json: body });
+  public async createRoomInvitation(
+    roomId: string,
+    body: RoomInviteRequest,
+    options: ProjectSessionOptions = {},
+  ): Promise<RoomInvitationResponse> {
+    return await this.requestJson<RoomInvitationResponse>("POST", `${this.roomPath(roomId)}/invitations`, {
+      ...this.projectSession(options),
+      json: body,
+    });
   }
 
   /**
-   * Enterprise only: revoke a pending room invitation
-   * (`DELETE /v1/rooms/{id}/invitations/{invitation_id}`).
+   * revoke a pending room invitation
+   * (`DELETE /v1/rooms/{id}/invitations/{invitation_id}`). Pro requires `projectId`.
    */
-  public async revokeRoomInvitation(roomId: string, invitationId: string): Promise<void> {
-    await this.requireTier("enterprise", "revokeRoomInvitation");
-    await this.requestJson("DELETE", `${this.roomPath(roomId)}/invitations/${encodePathSegment(invitationId)}`);
+  public async revokeRoomInvitation(
+    roomId: string,
+    invitationId: string,
+    options: ProjectSessionOptions = {},
+  ): Promise<void> {
+    await this.requestJson("DELETE", `${this.roomPath(roomId)}/invitations/${encodePathSegment(invitationId)}`, {
+      ...this.projectSession(options),
+    });
   }
 
   /**
-   * Enterprise only: show a signed-in invitee the room an invitation token opens
+   * show a signed-in invitee the room an invitation token opens
    * (`POST /v1/room-invitations/preview`).
    *
    * Requires a dashboard user session, not an API key: pass
@@ -2688,15 +2777,14 @@ export class XbergClient {
     body: RoomAcceptInvitationRequest,
     options: RoomInvitationOptions = {},
   ): Promise<RoomInvitationPreviewResponse> {
-    await this.requireTier("enterprise", "previewRoomInvitation");
-    return this.requestJson<RoomInvitationPreviewResponse>("POST", `${ROOM_INVITATIONS_PATH}/preview`, {
+    return await this.requestJson<RoomInvitationPreviewResponse>("POST", `${ROOM_INVITATIONS_PATH}/preview`, {
       json: body,
       ...sessionBearer(options),
     });
   }
 
   /**
-   * Enterprise only: accept an invitation token for the signed-in user
+   * accept an invitation token for the signed-in user
    * (`POST /v1/room-invitations/accept`), granting them the room.
    *
    * Requires a dashboard user session, not an API key: pass
@@ -2707,11 +2795,52 @@ export class XbergClient {
     body: RoomAcceptInvitationRequest,
     options: RoomInvitationOptions = {},
   ): Promise<AcceptedRoomInvitationResponse> {
-    await this.requireTier("enterprise", "acceptRoomInvitation");
-    return this.requestJson<AcceptedRoomInvitationResponse>("POST", `${ROOM_INVITATIONS_PATH}/accept`, {
+    return await this.requestJson<AcceptedRoomInvitationResponse>("POST", `${ROOM_INVITATIONS_PATH}/accept`, {
       json: body,
       ...sessionBearer(options),
     });
+  }
+
+  /**
+   * Pro only: read whether signed room readers may download originals
+   * (`GET /v1/rooms/{id}/signed-original-policy`). `room_version` is the
+   * value {@link setRoomSignedOriginalPolicy} sends.
+   */
+  public async getRoomSignedOriginalPolicy(
+    roomId: string,
+    options: ProjectSessionOptions = {},
+  ): Promise<RoomSignedOriginalPolicyResponse> {
+    await this.requireTier("pro", "getRoomSignedOriginalPolicy");
+    return this.requestJson<RoomSignedOriginalPolicyResponse>(
+      "GET",
+      `${this.roomPath(roomId)}/signed-original-policy`,
+      {
+        ...this.projectSession(options),
+      },
+    );
+  }
+
+  /**
+   * Pro only: enable or disable signed original downloads
+   * (`PUT /v1/rooms/{id}/signed-original-policy`) at the room version read.
+   * A stale version throws {@link PreconditionFailedError}.
+   */
+  public async setRoomSignedOriginalPolicy(
+    roomId: string,
+    body: RoomSignedOriginalPolicyRequest,
+    version: number,
+    options: ProjectSessionOptions = {},
+  ): Promise<RoomSignedOriginalPolicyResponse> {
+    await this.requireTier("pro", "setRoomSignedOriginalPolicy");
+    return this.requestJson<RoomSignedOriginalPolicyResponse>(
+      "PUT",
+      `${this.roomPath(roomId)}/signed-original-policy`,
+      {
+        ...sessionBearer(options),
+        json: body,
+        headers: { ...this.projectSelection(options), ...ifMatch(version) },
+      },
+    );
   }
 
   /**

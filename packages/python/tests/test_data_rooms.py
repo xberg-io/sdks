@@ -261,6 +261,13 @@ SHARED_METHODS = {
     "remove_room_member",
     "transfer_room_ownership",
     "leave_room",
+    "download_room_item",
+    "set_room_link_access",
+    "list_room_invitations",
+    "create_room_invitation",
+    "revoke_room_invitation",
+    "preview_room_invitation",
+    "accept_room_invitation",
 }
 ROOM_OPERATIONS_BY_TIER = [("pro", *case) for case in OPERATIONS if case[0] in SHARED_METHODS] + [
     ("enterprise", *case) for case in OPERATIONS

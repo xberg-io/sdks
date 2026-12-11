@@ -212,18 +212,27 @@ from xberg_io_sdk._generated_pro.models.document_submission import DocumentSubmi
 from xberg_io_sdk._generated_pro.models.health_response import HealthResponse as ProHealthResponse
 from xberg_io_sdk._generated_pro.models.integration_response import IntegrationResponse
 from xberg_io_sdk._generated_pro.models.integration_sync_response import IntegrationSyncResponse
+from xberg_io_sdk._generated_pro.models.item_content_response import ItemContentResponse as ProItemContentResponse
 from xberg_io_sdk._generated_pro.models.job_page_inventory import JobPageInventory
 from xberg_io_sdk._generated_pro.models.license_info_response import LicenseInfoResponse
 from xberg_io_sdk._generated_pro.models.list_api_keys_response import ListApiKeysResponse
 from xberg_io_sdk._generated_pro.models.list_documents_response import ListDocumentsResponse
+from xberg_io_sdk._generated_pro.models.list_invitations_response import (
+    ListInvitationsResponse as ProListInvitationsResponse,
+)
+from xberg_io_sdk._generated_pro.models.list_members_response import ListMembersResponse as ProListMembersResponse
 from xberg_io_sdk._generated_pro.models.list_projects_response import ListProjectsResponse
 from xberg_io_sdk._generated_pro.models.member_response import MemberResponse as ProMemberResponse
 from xberg_io_sdk._generated_pro.models.pro_integration_list_response import (
     ProIntegrationListResponse as ListIntegrationsResponse,
 )
 from xberg_io_sdk._generated_pro.models.pro_publication_response import ProPublicationResponse
+from xberg_io_sdk._generated_pro.models.project_invitation_capabilities_response import (
+    ProjectInvitationCapabilitiesResponse,
+)
 from xberg_io_sdk._generated_pro.models.project_response import ProjectResponse
 from xberg_io_sdk._generated_pro.models.registration_attempt_response import RegistrationAttemptResponse
+from xberg_io_sdk._generated_pro.models.signed_original_policy_response import SignedOriginalPolicyResponse
 from xberg_io_sdk.errors import NotFoundError, ValidationError, XbergError, parse_retry_after, raise_for_status
 from xberg_io_sdk.errors import TimeoutError as ClientTimeoutError
 
@@ -333,6 +342,7 @@ if TYPE_CHECKING:
     from xberg_io_sdk._generated_pro.models.set_publication_request import (
         SetPublicationRequest as ProSetPublicationRequest,
     )
+    from xberg_io_sdk._generated_pro.models.signed_original_policy_request import SignedOriginalPolicyRequest
     from xberg_io_sdk._generated_pro.models.update_project_request import (
         UpdateProjectRequest as ProUpdateProjectRequest,
     )
@@ -842,6 +852,7 @@ def _parse_pro_health(payload: Any) -> ProHealthResponse:
         "dashboard_classification_configured": False,
         "room_membership_lifecycle_available": False,
         "room_public_metadata_available": False,
+        "room_signed_text_preview_available": False,
         "self_hosted_structured_extraction_providers": providers,
         "structured_extraction": {"model_configured": False, "preset_pipeline_configured": False},
         **_expect_object(payload, "Pro health"),
@@ -1606,10 +1617,19 @@ class XbergClient(_BaseClient):
         project_id: str | None = None,
         public: bool = False,
         omit_project_header: bool = False,
+        token: str | None = None,
+        extra_headers: Mapping[str, str] | None = None,
     ) -> bytes:
         """Issue a request, raise on non-2xx, and return the raw (non-JSON) response body."""
         response = self._request(
-            method, path, params=params, project_id=project_id, public=public, omit_project_header=omit_project_header
+            method,
+            path,
+            params=params,
+            project_id=project_id,
+            public=public,
+            omit_project_header=omit_project_header,
+            token=token,
+            extra_headers=extra_headers,
         )
         raise_for_status(response)
         return response.content
@@ -2441,6 +2461,50 @@ class XbergClient(_BaseClient):
             one_time_write=True,
         )
         return ProMemberResponse.from_dict(_expect_object(payload, "project membership"))
+
+    def pro_list_members(
+        self, project_id: str, *, session_token: str, limit: int | None = None, offset: int | None = None
+    ) -> ProListMembersResponse:
+        """Pro Standard: list a project's members with a signed human session (paginated)."""
+        _check_session_token(session_token, required=True)
+        self._require_tier("pro", "pro_list_members")
+        payload = self._request_json(
+            "GET",
+            f"/v1/projects/{_q(project_id)}/members",
+            params=_pagination(limit, offset),
+            token=session_token,
+            omit_project_header=True,
+        )
+        return ProListMembersResponse.from_dict(_expect_object(payload, "project member list"))
+
+    def pro_list_invitations(
+        self, project_id: str, *, session_token: str, limit: int | None = None, offset: int | None = None
+    ) -> ProListInvitationsResponse:
+        """Pro Standard: list a project's pending invitations, without their tokens, with a signed human session."""
+        _check_session_token(session_token, required=True)
+        self._require_tier("pro", "pro_list_invitations")
+        payload = self._request_json(
+            "GET",
+            f"/v1/projects/{_q(project_id)}/invitations",
+            params=_pagination(limit, offset),
+            token=session_token,
+            omit_project_header=True,
+        )
+        return ProListInvitationsResponse.from_dict(_expect_object(payload, "project invitation list"))
+
+    def pro_get_invitation_capabilities(
+        self, project_id: str, *, session_token: str
+    ) -> ProjectInvitationCapabilitiesResponse:
+        """Pro Standard: check whether the signed-in account can invite project teammates, and with which roles."""
+        _check_session_token(session_token, required=True)
+        self._require_tier("pro", "pro_get_invitation_capabilities")
+        payload = self._request_json(
+            "GET",
+            f"/v1/projects/{_q(project_id)}/invitations/capabilities",
+            token=session_token,
+            omit_project_header=True,
+        )
+        return ProjectInvitationCapabilitiesResponse.from_dict(_expect_object(payload, "invitation capabilities"))
 
     def pro_get_project(self, project_id: str) -> ProjectResponse:
         """Pro only: read a live project visible to the caller."""
@@ -3377,19 +3441,48 @@ class XbergClient(_BaseClient):
     def get_room_item_content(self, room_id: str, document_id: str) -> ItemContentResponse:
         """Enterprise only: read a room item's extraction result (``GET /v1/rooms/{id}/items/{document_id}/content``).
 
-        ``result`` is ``None`` until the extraction finishes.
+        ``result`` is ``None`` until the extraction finishes. Pro answers with
+        a different shape: use :meth:`get_pro_room_item_content` there.
         """
         self._require_tier("enterprise", "get_room_item_content")
         payload = self._request_json("GET", f"{_ROOMS_PATH}/{_q(room_id)}/items/{_q(document_id)}/content")
         return ItemContentResponse.from_dict(_expect_object(payload, "room item content"))
 
-    def download_room_item(self, room_id: str, document_id: str) -> bytes:
-        """Enterprise only: download a room item's original file (``GET /v1/rooms/{id}/items/{document_id}/download``, bytes).
+    def get_pro_room_item_content(
+        self, room_id: str, document_id: str, *, project_id: str | None = None, session_token: str | None = None
+    ) -> ProItemContentResponse:
+        """Pro: preview the verified text of a pinned room item (``GET /v1/rooms/{id}/items/{document_id}/content``).
 
-        A room that does not allow downloads raises :class:`AuthError` (403).
+        Needs a signed room reader. An all-zero ``project_id`` selects only an explicit room grant.
         """
-        self._require_tier("enterprise", "download_room_item")
-        return self._request_bytes("GET", f"{_ROOMS_PATH}/{_q(room_id)}/items/{_q(document_id)}/download")
+        _check_session_token(session_token)
+        self._require_tier("pro", "get_pro_room_item_content")
+        payload = self._request_json(
+            "GET",
+            f"{_ROOMS_PATH}/{_q(room_id)}/items/{_q(document_id)}/content",
+            token=session_token,
+            extra_headers=_project_selection_header(project_id),
+        )
+        return ProItemContentResponse.from_dict(_expect_object(payload, "room item content"))
+
+    def download_room_item(
+        self, room_id: str, document_id: str, *, project_id: str | None = None, session_token: str | None = None
+    ) -> bytes:
+        """Download a room item's original file (``GET /v1/rooms/{id}/items/{document_id}/download``, bytes).
+
+        A room that does not allow downloads raises :class:`AuthError` (403). On
+        Pro the room's signed-original policy must be enabled; supply a project
+        selector there when needed.
+        """
+        _check_session_token(session_token)
+        if project_id is not None:
+            self._require_tier("pro", "room project selection")
+        return self._request_bytes(
+            "GET",
+            f"{_ROOMS_PATH}/{_q(room_id)}/items/{_q(document_id)}/download",
+            token=session_token,
+            extra_headers=_project_selection_header(project_id),
+        )
 
     def get_room_item_page(self, room_id: str, document_id: str, page_number: int) -> bytes:
         """Enterprise only: fetch one page of a room item as PNG (``GET /v1/rooms/{id}/items/{document_id}/pages/{n}``, bytes)."""
@@ -3537,73 +3630,163 @@ class XbergClient(_BaseClient):
         )
 
     def list_room_links(
-        self, room_id: str, *, limit: int | None = None, offset: int | None = None
+        self,
+        room_id: str,
+        *,
+        limit: int | None = None,
+        offset: int | None = None,
+        project_id: str | None = None,
+        session_token: str | None = None,
     ) -> ListRoomLinksResponse:
-        """Enterprise only: list a data room's share links."""
-        self._require_tier("enterprise", "list_room_links")
-        payload = self._request_json("GET", f"{_ROOMS_PATH}/{_q(room_id)}/links", params=_pagination(limit, offset))
+        """List a data room's link settings and share links. Supply a project selector for Pro."""
+        _check_session_token(session_token)
+        if project_id is not None:
+            self._require_tier("pro", "room project selection")
+        payload = self._request_json(
+            "GET",
+            f"{_ROOMS_PATH}/{_q(room_id)}/links",
+            params=_pagination(limit, offset),
+            token=session_token,
+            extra_headers=_project_selection_header(project_id),
+        )
         return ListRoomLinksResponse.from_dict(_expect_object(payload, "room link list"))
 
     def set_room_link_access(
-        self, room_id: str, body: SetRoomLinkAccessRequest | Mapping[str, Any], *, if_match: RoomVersion
+        self,
+        room_id: str,
+        body: SetRoomLinkAccessRequest | Mapping[str, Any],
+        *,
+        if_match: RoomVersion,
+        project_id: str | None = None,
+        session_token: str | None = None,
     ) -> RoomLinkAccessResponse:
-        """Enterprise only: update share-link access using the version from the link list."""
-        self._require_tier("enterprise", "set_room_link_access")
+        """Enable or disable share-link access using the version from the link list."""
+        _check_session_token(session_token)
+        if project_id is not None:
+            self._require_tier("pro", "room project selection")
         payload = self._request_json(
-            "PUT", f"{_ROOMS_PATH}/{_q(room_id)}/links", json_body=_coerce_body(body), extra_headers=_if_match(if_match)
+            "PUT",
+            f"{_ROOMS_PATH}/{_q(room_id)}/links",
+            json_body=_coerce_body(body),
+            token=session_token,
+            extra_headers={**_project_selection_header(project_id), **_if_match(if_match)},
         )
         return RoomLinkAccessResponse.from_dict(_expect_object(payload, "room link access"))
 
-    def create_room_link(self, room_id: str, body: CreateRoomLinkRequest | Mapping[str, Any]) -> RoomLinkResponse:
-        """Enterprise only: create a share link for a data room."""
-        self._require_tier("enterprise", "create_room_link")
-        payload = self._request_json("POST", f"{_ROOMS_PATH}/{_q(room_id)}/links", json_body=_coerce_body(body))
+    def create_room_link(
+        self,
+        room_id: str,
+        body: CreateRoomLinkRequest | Mapping[str, Any],
+        *,
+        project_id: str | None = None,
+        session_token: str | None = None,
+    ) -> RoomLinkResponse:
+        """Create a share link for a data room. The token is returned only once."""
+        _check_session_token(session_token)
+        if project_id is not None:
+            self._require_tier("pro", "room project selection")
+        payload = self._request_json(
+            "POST",
+            f"{_ROOMS_PATH}/{_q(room_id)}/links",
+            json_body=_coerce_body(body),
+            token=session_token,
+            extra_headers=_project_selection_header(project_id),
+        )
         return RoomLinkResponse.from_dict(_expect_object(payload, "room link"))
 
-    def revoke_room_link(self, room_id: str, link_id: str) -> None:
-        """Enterprise only: revoke a data room share link and its grants."""
-        self._require_tier("enterprise", "revoke_room_link")
-        self._request_json("DELETE", f"{_ROOMS_PATH}/{_q(room_id)}/links/{_q(link_id)}")
+    def revoke_room_link(
+        self, room_id: str, link_id: str, *, project_id: str | None = None, session_token: str | None = None
+    ) -> None:
+        """Revoke a data room share link and the grants derived from it."""
+        _check_session_token(session_token)
+        if project_id is not None:
+            self._require_tier("pro", "room project selection")
+        self._request_json(
+            "DELETE",
+            f"{_ROOMS_PATH}/{_q(room_id)}/links/{_q(link_id)}",
+            token=session_token,
+            extra_headers=_project_selection_header(project_id),
+        )
 
     def accept_room_link(
         self, body: RoomAcceptInvitationRequest | Mapping[str, Any], *, session_token: str | None = None
     ) -> AcceptedInvitationResponse:
-        """Enterprise only: accept a share link with a signed-in user's session."""
+        """Accept a share link with a signed-in user's session. It grants the room, not project membership."""
         _check_session_token(session_token)
-        self._require_tier("enterprise", "accept_room_link")
         payload = self._request_json("POST", "/v1/room-links/accept", json_body=_coerce_body(body), token=session_token)
         return AcceptedInvitationResponse.from_dict(_expect_object(payload, "accepted room link"))
 
     def list_room_invitations(
-        self, room_id: str, *, limit: int | None = None, offset: int | None = None
+        self,
+        room_id: str,
+        *,
+        limit: int | None = None,
+        offset: int | None = None,
+        project_id: str | None = None,
+        session_token: str | None = None,
     ) -> ListRoomInvitationsResponse:
-        """Enterprise only: list a data room's invitations (``GET /v1/rooms/{id}/invitations``, paginated)."""
-        self._require_tier("enterprise", "list_room_invitations")
+        """List a data room's invitations (``GET /v1/rooms/{id}/invitations``, paginated).
+
+        Pro requires the project selector.
+        """
+        _check_session_token(session_token)
+        if project_id is not None:
+            self._require_tier("pro", "room project selection")
         payload = self._request_json(
-            "GET", f"{_ROOMS_PATH}/{_q(room_id)}/invitations", params=_pagination(limit, offset)
+            "GET",
+            f"{_ROOMS_PATH}/{_q(room_id)}/invitations",
+            params=_pagination(limit, offset),
+            token=session_token,
+            extra_headers=_project_selection_header(project_id),
         )
         return ListRoomInvitationsResponse.from_dict(_expect_object(payload, "room invitation list"))
 
     def create_room_invitation(
-        self, room_id: str, body: RoomInviteRequest | Mapping[str, Any]
+        self,
+        room_id: str,
+        body: RoomInviteRequest | Mapping[str, Any],
+        *,
+        project_id: str | None = None,
+        session_token: str | None = None,
     ) -> RoomInvitationResponse:
-        """Enterprise only: invite an email address to a data room (``POST /v1/rooms/{id}/invitations``, 201).
+        """Invite an email address to a data room (``POST /v1/rooms/{id}/invitations``, 201).
 
         ``token`` is on the answer only when the delivery channel returns it.
+        Pro requires the project selector and a room manager with a verified email.
         """
-        self._require_tier("enterprise", "create_room_invitation")
-        payload = self._request_json("POST", f"{_ROOMS_PATH}/{_q(room_id)}/invitations", json_body=_coerce_body(body))
+        _check_session_token(session_token)
+        if project_id is not None:
+            self._require_tier("pro", "room project selection")
+        payload = self._request_json(
+            "POST",
+            f"{_ROOMS_PATH}/{_q(room_id)}/invitations",
+            json_body=_coerce_body(body),
+            token=session_token,
+            extra_headers=_project_selection_header(project_id),
+        )
         return RoomInvitationResponse.from_dict(_expect_object(payload, "room invitation"))
 
-    def revoke_room_invitation(self, room_id: str, invitation_id: str) -> None:
-        """Enterprise only: revoke a pending room invitation (``DELETE /v1/rooms/{id}/invitations/{invitation_id}``)."""
-        self._require_tier("enterprise", "revoke_room_invitation")
-        self._request_json("DELETE", f"{_ROOMS_PATH}/{_q(room_id)}/invitations/{_q(invitation_id)}")
+    def revoke_room_invitation(
+        self, room_id: str, invitation_id: str, *, project_id: str | None = None, session_token: str | None = None
+    ) -> None:
+        """Revoke a pending room invitation (``DELETE /v1/rooms/{id}/invitations/{invitation_id}``).
+
+        Pro requires the project selector.
+        """
+        _check_session_token(session_token)
+        if project_id is not None:
+            self._require_tier("pro", "room project selection")
+        self._request_json(
+            "DELETE",
+            f"{_ROOMS_PATH}/{_q(room_id)}/invitations/{_q(invitation_id)}",
+            token=session_token,
+            extra_headers=_project_selection_header(project_id),
+        )
 
     def preview_room_invitation(
         self, body: RoomAcceptInvitationRequest | Mapping[str, Any], *, session_token: str | None = None
     ) -> InvitationPreviewResponse:
-        """Enterprise only: show a signed-in invitee the room a token opens (``POST /v1/room-invitations/preview``).
+        """Show a signed-in invitee the room a token opens (``POST /v1/room-invitations/preview``).
 
         The route needs a user session, not a project API key (a key answers 403).
         ``session_token`` sends that session JWT for this call instead of the
@@ -3611,7 +3794,6 @@ class XbergClient(_BaseClient):
         A blank ``session_token`` raises :class:`ValueError` before any request.
         """
         _check_session_token(session_token)
-        self._require_tier("enterprise", "preview_room_invitation")
         payload = self._request_json(
             "POST", "/v1/room-invitations/preview", json_body=_coerce_body(body), token=session_token
         )
@@ -3620,17 +3802,57 @@ class XbergClient(_BaseClient):
     def accept_room_invitation(
         self, body: RoomAcceptInvitationRequest | Mapping[str, Any], *, session_token: str | None = None
     ) -> AcceptedInvitationResponse:
-        """Enterprise only: accept a room invitation for the signed-in user (``POST /v1/room-invitations/accept``).
+        """Accept a room invitation for the signed-in user (``POST /v1/room-invitations/accept``).
 
         Like :meth:`preview_room_invitation`, it needs a user session, sent as
         ``session_token`` or as the client's credential.
         """
         _check_session_token(session_token)
-        self._require_tier("enterprise", "accept_room_invitation")
         payload = self._request_json(
             "POST", "/v1/room-invitations/accept", json_body=_coerce_body(body), token=session_token
         )
         return AcceptedInvitationResponse.from_dict(_expect_object(payload, "accepted room invitation"))
+
+    def get_room_signed_original_policy(
+        self, room_id: str, *, project_id: str | None = None, session_token: str | None = None
+    ) -> SignedOriginalPolicyResponse:
+        """Pro only: read whether signed room readers may download originals (``GET /v1/rooms/{id}/signed-original-policy``).
+
+        ``room_version`` on the answer is what :meth:`set_room_signed_original_policy` sends as ``if_match``.
+        """
+        _check_session_token(session_token)
+        self._require_tier("pro", "get_room_signed_original_policy")
+        payload = self._request_json(
+            "GET",
+            f"{_ROOMS_PATH}/{_q(room_id)}/signed-original-policy",
+            token=session_token,
+            extra_headers=_project_selection_header(project_id),
+        )
+        return SignedOriginalPolicyResponse.from_dict(_expect_object(payload, "signed original policy"))
+
+    def set_room_signed_original_policy(
+        self,
+        room_id: str,
+        body: SignedOriginalPolicyRequest | Mapping[str, Any],
+        *,
+        if_match: RoomVersion,
+        project_id: str | None = None,
+        session_token: str | None = None,
+    ) -> SignedOriginalPolicyResponse:
+        """Pro only: enable or disable signed original downloads (``PUT /v1/rooms/{id}/signed-original-policy``).
+
+        ``if_match`` is the room version you read; a stale one raises :class:`PreconditionFailedError` (412).
+        """
+        _check_session_token(session_token)
+        self._require_tier("pro", "set_room_signed_original_policy")
+        payload = self._request_json(
+            "PUT",
+            f"{_ROOMS_PATH}/{_q(room_id)}/signed-original-policy",
+            json_body=_coerce_body(body),
+            token=session_token,
+            extra_headers={**_project_selection_header(project_id), **_if_match(if_match)},
+        )
+        return SignedOriginalPolicyResponse.from_dict(_expect_object(payload, "signed original policy"))
 
     def get_pro_room_publication(
         self, room_id: str, *, project_id: str | None = None, session_token: str | None = None
@@ -3997,10 +4219,19 @@ class AsyncXbergClient(_BaseClient):
         project_id: str | None = None,
         public: bool = False,
         omit_project_header: bool = False,
+        token: str | None = None,
+        extra_headers: Mapping[str, str] | None = None,
     ) -> bytes:
         """Issue a request, raise on non-2xx, and return the raw (non-JSON) response body."""
         response = await self._request(
-            method, path, params=params, project_id=project_id, public=public, omit_project_header=omit_project_header
+            method,
+            path,
+            params=params,
+            project_id=project_id,
+            public=public,
+            omit_project_header=omit_project_header,
+            token=token,
+            extra_headers=extra_headers,
         )
         raise_for_status(response)
         return response.content
@@ -4835,6 +5066,50 @@ class AsyncXbergClient(_BaseClient):
             one_time_write=True,
         )
         return ProMemberResponse.from_dict(_expect_object(payload, "project membership"))
+
+    async def pro_list_members(
+        self, project_id: str, *, session_token: str, limit: int | None = None, offset: int | None = None
+    ) -> ProListMembersResponse:
+        """Pro Standard: list a project's members with a signed human session (paginated)."""
+        _check_session_token(session_token, required=True)
+        await self._require_tier("pro", "pro_list_members")
+        payload = await self._request_json(
+            "GET",
+            f"/v1/projects/{_q(project_id)}/members",
+            params=_pagination(limit, offset),
+            token=session_token,
+            omit_project_header=True,
+        )
+        return ProListMembersResponse.from_dict(_expect_object(payload, "project member list"))
+
+    async def pro_list_invitations(
+        self, project_id: str, *, session_token: str, limit: int | None = None, offset: int | None = None
+    ) -> ProListInvitationsResponse:
+        """Pro Standard: list a project's pending invitations, without their tokens, with a signed human session."""
+        _check_session_token(session_token, required=True)
+        await self._require_tier("pro", "pro_list_invitations")
+        payload = await self._request_json(
+            "GET",
+            f"/v1/projects/{_q(project_id)}/invitations",
+            params=_pagination(limit, offset),
+            token=session_token,
+            omit_project_header=True,
+        )
+        return ProListInvitationsResponse.from_dict(_expect_object(payload, "project invitation list"))
+
+    async def pro_get_invitation_capabilities(
+        self, project_id: str, *, session_token: str
+    ) -> ProjectInvitationCapabilitiesResponse:
+        """Pro Standard: check whether the signed-in account can invite project teammates, and with which roles."""
+        _check_session_token(session_token, required=True)
+        await self._require_tier("pro", "pro_get_invitation_capabilities")
+        payload = await self._request_json(
+            "GET",
+            f"/v1/projects/{_q(project_id)}/invitations/capabilities",
+            token=session_token,
+            omit_project_header=True,
+        )
+        return ProjectInvitationCapabilitiesResponse.from_dict(_expect_object(payload, "invitation capabilities"))
 
     async def pro_get_project(self, project_id: str) -> ProjectResponse:
         """Async equivalent of :meth:`XbergClient.pro_get_project`."""
@@ -5785,19 +6060,48 @@ class AsyncXbergClient(_BaseClient):
     async def get_room_item_content(self, room_id: str, document_id: str) -> ItemContentResponse:
         """Enterprise only: read a room item's extraction result (``GET /v1/rooms/{id}/items/{document_id}/content``).
 
-        ``result`` is ``None`` until the extraction finishes.
+        ``result`` is ``None`` until the extraction finishes. Pro answers with
+        a different shape: use :meth:`get_pro_room_item_content` there.
         """
         await self._require_tier("enterprise", "get_room_item_content")
         payload = await self._request_json("GET", f"{_ROOMS_PATH}/{_q(room_id)}/items/{_q(document_id)}/content")
         return ItemContentResponse.from_dict(_expect_object(payload, "room item content"))
 
-    async def download_room_item(self, room_id: str, document_id: str) -> bytes:
-        """Enterprise only: download a room item's original file (``GET /v1/rooms/{id}/items/{document_id}/download``, bytes).
+    async def get_pro_room_item_content(
+        self, room_id: str, document_id: str, *, project_id: str | None = None, session_token: str | None = None
+    ) -> ProItemContentResponse:
+        """Pro: preview the verified text of a pinned room item (``GET /v1/rooms/{id}/items/{document_id}/content``).
 
-        A room that does not allow downloads raises :class:`AuthError` (403).
+        Needs a signed room reader. An all-zero ``project_id`` selects only an explicit room grant.
         """
-        await self._require_tier("enterprise", "download_room_item")
-        return await self._request_bytes("GET", f"{_ROOMS_PATH}/{_q(room_id)}/items/{_q(document_id)}/download")
+        _check_session_token(session_token)
+        await self._require_tier("pro", "get_pro_room_item_content")
+        payload = await self._request_json(
+            "GET",
+            f"{_ROOMS_PATH}/{_q(room_id)}/items/{_q(document_id)}/content",
+            token=session_token,
+            extra_headers=_project_selection_header(project_id),
+        )
+        return ProItemContentResponse.from_dict(_expect_object(payload, "room item content"))
+
+    async def download_room_item(
+        self, room_id: str, document_id: str, *, project_id: str | None = None, session_token: str | None = None
+    ) -> bytes:
+        """Download a room item's original file (``GET /v1/rooms/{id}/items/{document_id}/download``, bytes).
+
+        A room that does not allow downloads raises :class:`AuthError` (403). On
+        Pro the room's signed-original policy must be enabled; supply a project
+        selector there when needed.
+        """
+        _check_session_token(session_token)
+        if project_id is not None:
+            await self._require_tier("pro", "room project selection")
+        return await self._request_bytes(
+            "GET",
+            f"{_ROOMS_PATH}/{_q(room_id)}/items/{_q(document_id)}/download",
+            token=session_token,
+            extra_headers=_project_selection_header(project_id),
+        )
 
     async def get_room_item_page(self, room_id: str, document_id: str, page_number: int) -> bytes:
         """Enterprise only: fetch one page of a room item as PNG (``GET /v1/rooms/{id}/items/{document_id}/pages/{n}``, bytes)."""
@@ -5947,79 +6251,165 @@ class AsyncXbergClient(_BaseClient):
         )
 
     async def list_room_links(
-        self, room_id: str, *, limit: int | None = None, offset: int | None = None
+        self,
+        room_id: str,
+        *,
+        limit: int | None = None,
+        offset: int | None = None,
+        project_id: str | None = None,
+        session_token: str | None = None,
     ) -> ListRoomLinksResponse:
-        """Async equivalent of :meth:`XbergClient.list_room_links`."""
-        await self._require_tier("enterprise", "list_room_links")
+        """List a data room's link settings and share links. Supply a project selector for Pro."""
+        _check_session_token(session_token)
+        if project_id is not None:
+            await self._require_tier("pro", "room project selection")
         payload = await self._request_json(
-            "GET", f"{_ROOMS_PATH}/{_q(room_id)}/links", params=_pagination(limit, offset)
+            "GET",
+            f"{_ROOMS_PATH}/{_q(room_id)}/links",
+            params=_pagination(limit, offset),
+            token=session_token,
+            extra_headers=_project_selection_header(project_id),
         )
         return ListRoomLinksResponse.from_dict(_expect_object(payload, "room link list"))
 
     async def set_room_link_access(
-        self, room_id: str, body: SetRoomLinkAccessRequest | Mapping[str, Any], *, if_match: RoomVersion
+        self,
+        room_id: str,
+        body: SetRoomLinkAccessRequest | Mapping[str, Any],
+        *,
+        if_match: RoomVersion,
+        project_id: str | None = None,
+        session_token: str | None = None,
     ) -> RoomLinkAccessResponse:
-        """Enterprise only: update share-link access using the version from the link list."""
-        await self._require_tier("enterprise", "set_room_link_access")
+        """Enable or disable share-link access using the version from the link list."""
+        _check_session_token(session_token)
+        if project_id is not None:
+            await self._require_tier("pro", "room project selection")
         payload = await self._request_json(
-            "PUT", f"{_ROOMS_PATH}/{_q(room_id)}/links", json_body=_coerce_body(body), extra_headers=_if_match(if_match)
+            "PUT",
+            f"{_ROOMS_PATH}/{_q(room_id)}/links",
+            json_body=_coerce_body(body),
+            token=session_token,
+            extra_headers={**_project_selection_header(project_id), **_if_match(if_match)},
         )
         return RoomLinkAccessResponse.from_dict(_expect_object(payload, "room link access"))
 
-    async def create_room_link(self, room_id: str, body: CreateRoomLinkRequest | Mapping[str, Any]) -> RoomLinkResponse:
-        """Async equivalent of :meth:`XbergClient.create_room_link`."""
-        await self._require_tier("enterprise", "create_room_link")
-        payload = await self._request_json("POST", f"{_ROOMS_PATH}/{_q(room_id)}/links", json_body=_coerce_body(body))
+    async def create_room_link(
+        self,
+        room_id: str,
+        body: CreateRoomLinkRequest | Mapping[str, Any],
+        *,
+        project_id: str | None = None,
+        session_token: str | None = None,
+    ) -> RoomLinkResponse:
+        """Create a share link for a data room. The token is returned only once."""
+        _check_session_token(session_token)
+        if project_id is not None:
+            await self._require_tier("pro", "room project selection")
+        payload = await self._request_json(
+            "POST",
+            f"{_ROOMS_PATH}/{_q(room_id)}/links",
+            json_body=_coerce_body(body),
+            token=session_token,
+            extra_headers=_project_selection_header(project_id),
+        )
         return RoomLinkResponse.from_dict(_expect_object(payload, "room link"))
 
-    async def revoke_room_link(self, room_id: str, link_id: str) -> None:
-        """Async equivalent of :meth:`XbergClient.revoke_room_link`."""
-        await self._require_tier("enterprise", "revoke_room_link")
-        await self._request_json("DELETE", f"{_ROOMS_PATH}/{_q(room_id)}/links/{_q(link_id)}")
+    async def revoke_room_link(
+        self, room_id: str, link_id: str, *, project_id: str | None = None, session_token: str | None = None
+    ) -> None:
+        """Revoke a data room share link and the grants derived from it."""
+        _check_session_token(session_token)
+        if project_id is not None:
+            await self._require_tier("pro", "room project selection")
+        await self._request_json(
+            "DELETE",
+            f"{_ROOMS_PATH}/{_q(room_id)}/links/{_q(link_id)}",
+            token=session_token,
+            extra_headers=_project_selection_header(project_id),
+        )
 
     async def accept_room_link(
         self, body: RoomAcceptInvitationRequest | Mapping[str, Any], *, session_token: str | None = None
     ) -> AcceptedInvitationResponse:
-        """Async equivalent of :meth:`XbergClient.accept_room_link`."""
+        """Accept a share link with a signed-in user's session. It grants the room, not project membership."""
         _check_session_token(session_token)
-        await self._require_tier("enterprise", "accept_room_link")
         payload = await self._request_json(
             "POST", "/v1/room-links/accept", json_body=_coerce_body(body), token=session_token
         )
         return AcceptedInvitationResponse.from_dict(_expect_object(payload, "accepted room link"))
 
     async def list_room_invitations(
-        self, room_id: str, *, limit: int | None = None, offset: int | None = None
+        self,
+        room_id: str,
+        *,
+        limit: int | None = None,
+        offset: int | None = None,
+        project_id: str | None = None,
+        session_token: str | None = None,
     ) -> ListRoomInvitationsResponse:
-        """Enterprise only: list a data room's invitations (``GET /v1/rooms/{id}/invitations``, paginated)."""
-        await self._require_tier("enterprise", "list_room_invitations")
+        """List a data room's invitations (``GET /v1/rooms/{id}/invitations``, paginated).
+
+        Pro requires the project selector.
+        """
+        _check_session_token(session_token)
+        if project_id is not None:
+            await self._require_tier("pro", "room project selection")
         payload = await self._request_json(
-            "GET", f"{_ROOMS_PATH}/{_q(room_id)}/invitations", params=_pagination(limit, offset)
+            "GET",
+            f"{_ROOMS_PATH}/{_q(room_id)}/invitations",
+            params=_pagination(limit, offset),
+            token=session_token,
+            extra_headers=_project_selection_header(project_id),
         )
         return ListRoomInvitationsResponse.from_dict(_expect_object(payload, "room invitation list"))
 
     async def create_room_invitation(
-        self, room_id: str, body: RoomInviteRequest | Mapping[str, Any]
+        self,
+        room_id: str,
+        body: RoomInviteRequest | Mapping[str, Any],
+        *,
+        project_id: str | None = None,
+        session_token: str | None = None,
     ) -> RoomInvitationResponse:
-        """Enterprise only: invite an email address to a data room (``POST /v1/rooms/{id}/invitations``, 201).
+        """Invite an email address to a data room (``POST /v1/rooms/{id}/invitations``, 201).
 
         ``token`` is on the answer only when the delivery channel returns it.
+        Pro requires the project selector and a room manager with a verified email.
         """
-        await self._require_tier("enterprise", "create_room_invitation")
+        _check_session_token(session_token)
+        if project_id is not None:
+            await self._require_tier("pro", "room project selection")
         payload = await self._request_json(
-            "POST", f"{_ROOMS_PATH}/{_q(room_id)}/invitations", json_body=_coerce_body(body)
+            "POST",
+            f"{_ROOMS_PATH}/{_q(room_id)}/invitations",
+            json_body=_coerce_body(body),
+            token=session_token,
+            extra_headers=_project_selection_header(project_id),
         )
         return RoomInvitationResponse.from_dict(_expect_object(payload, "room invitation"))
 
-    async def revoke_room_invitation(self, room_id: str, invitation_id: str) -> None:
-        """Enterprise only: revoke a pending room invitation (``DELETE /v1/rooms/{id}/invitations/{invitation_id}``)."""
-        await self._require_tier("enterprise", "revoke_room_invitation")
-        await self._request_json("DELETE", f"{_ROOMS_PATH}/{_q(room_id)}/invitations/{_q(invitation_id)}")
+    async def revoke_room_invitation(
+        self, room_id: str, invitation_id: str, *, project_id: str | None = None, session_token: str | None = None
+    ) -> None:
+        """Revoke a pending room invitation (``DELETE /v1/rooms/{id}/invitations/{invitation_id}``).
+
+        Pro requires the project selector.
+        """
+        _check_session_token(session_token)
+        if project_id is not None:
+            await self._require_tier("pro", "room project selection")
+        await self._request_json(
+            "DELETE",
+            f"{_ROOMS_PATH}/{_q(room_id)}/invitations/{_q(invitation_id)}",
+            token=session_token,
+            extra_headers=_project_selection_header(project_id),
+        )
 
     async def preview_room_invitation(
         self, body: RoomAcceptInvitationRequest | Mapping[str, Any], *, session_token: str | None = None
     ) -> InvitationPreviewResponse:
-        """Enterprise only: show a signed-in invitee the room a token opens (``POST /v1/room-invitations/preview``).
+        """Show a signed-in invitee the room a token opens (``POST /v1/room-invitations/preview``).
 
         The route needs a user session, not a project API key (a key answers 403).
         ``session_token`` sends that session JWT for this call instead of the
@@ -6027,7 +6417,6 @@ class AsyncXbergClient(_BaseClient):
         A blank ``session_token`` raises :class:`ValueError` before any request.
         """
         _check_session_token(session_token)
-        await self._require_tier("enterprise", "preview_room_invitation")
         payload = await self._request_json(
             "POST", "/v1/room-invitations/preview", json_body=_coerce_body(body), token=session_token
         )
@@ -6036,17 +6425,57 @@ class AsyncXbergClient(_BaseClient):
     async def accept_room_invitation(
         self, body: RoomAcceptInvitationRequest | Mapping[str, Any], *, session_token: str | None = None
     ) -> AcceptedInvitationResponse:
-        """Enterprise only: accept a room invitation for the signed-in user (``POST /v1/room-invitations/accept``).
+        """Accept a room invitation for the signed-in user (``POST /v1/room-invitations/accept``).
 
         Like :meth:`preview_room_invitation`, it needs a user session, sent as
         ``session_token`` or as the client's credential.
         """
         _check_session_token(session_token)
-        await self._require_tier("enterprise", "accept_room_invitation")
         payload = await self._request_json(
             "POST", "/v1/room-invitations/accept", json_body=_coerce_body(body), token=session_token
         )
         return AcceptedInvitationResponse.from_dict(_expect_object(payload, "accepted room invitation"))
+
+    async def get_room_signed_original_policy(
+        self, room_id: str, *, project_id: str | None = None, session_token: str | None = None
+    ) -> SignedOriginalPolicyResponse:
+        """Pro only: read whether signed room readers may download originals (``GET /v1/rooms/{id}/signed-original-policy``).
+
+        ``room_version`` on the answer is what :meth:`set_room_signed_original_policy` sends as ``if_match``.
+        """
+        _check_session_token(session_token)
+        await self._require_tier("pro", "get_room_signed_original_policy")
+        payload = await self._request_json(
+            "GET",
+            f"{_ROOMS_PATH}/{_q(room_id)}/signed-original-policy",
+            token=session_token,
+            extra_headers=_project_selection_header(project_id),
+        )
+        return SignedOriginalPolicyResponse.from_dict(_expect_object(payload, "signed original policy"))
+
+    async def set_room_signed_original_policy(
+        self,
+        room_id: str,
+        body: SignedOriginalPolicyRequest | Mapping[str, Any],
+        *,
+        if_match: RoomVersion,
+        project_id: str | None = None,
+        session_token: str | None = None,
+    ) -> SignedOriginalPolicyResponse:
+        """Pro only: enable or disable signed original downloads (``PUT /v1/rooms/{id}/signed-original-policy``).
+
+        ``if_match`` is the room version you read; a stale one raises :class:`PreconditionFailedError` (412).
+        """
+        _check_session_token(session_token)
+        await self._require_tier("pro", "set_room_signed_original_policy")
+        payload = await self._request_json(
+            "PUT",
+            f"{_ROOMS_PATH}/{_q(room_id)}/signed-original-policy",
+            json_body=_coerce_body(body),
+            token=session_token,
+            extra_headers={**_project_selection_header(project_id), **_if_match(if_match)},
+        )
+        return SignedOriginalPolicyResponse.from_dict(_expect_object(payload, "signed original policy"))
 
     async def get_pro_room_publication(
         self, room_id: str, *, project_id: str | None = None, session_token: str | None = None

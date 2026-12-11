@@ -352,6 +352,12 @@ export type ProMemberResponse = proComponents["schemas"]["MemberResponse"];
 export type ProRoomPublicationResponse = proComponents["schemas"]["ProPublicationResponse"];
 export type ProSetRoomPublicationRequest = proComponents["schemas"]["SetPublicationRequest"];
 export type ProApproveRoomPublicationRequest = proComponents["schemas"]["ApprovePublicationRequest"];
+export type ProRoomItemContentResponse = proComponents["schemas"]["ItemContentResponse"];
+export type ProListMembersResponse = proComponents["schemas"]["ListMembersResponse"];
+export type ProListInvitationsResponse = proComponents["schemas"]["ListInvitationsResponse"];
+export type ProInvitationCapabilitiesResponse = proComponents["schemas"]["ProjectInvitationCapabilitiesResponse"];
+export type RoomSignedOriginalPolicyRequest = proComponents["schemas"]["SignedOriginalPolicyRequest"];
+export type RoomSignedOriginalPolicyResponse = proComponents["schemas"]["SignedOriginalPolicyResponse"];
 
 /** Public metadata and the opaque identity of its approved revision. */
 export interface ProPublicRoomMetadata<T> {

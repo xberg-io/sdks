@@ -59,6 +59,7 @@ def assert_health(value: object) -> None:
     assert value.dashboard_classification_configured is False
     assert value.room_membership_lifecycle_available is False
     assert value.room_public_metadata_available is False
+    assert value.room_signed_text_preview_available is False
     assert value.self_hosted_structured_extraction_providers == []
     assert value.structured_extraction.model_configured is False
     assert value.structured_extraction.preset_pipeline_configured is False
@@ -67,6 +68,7 @@ def assert_health(value: object) -> None:
         "dashboard_classification_configured": False,
         "room_membership_lifecycle_available": False,
         "room_public_metadata_available": False,
+        "room_signed_text_preview_available": False,
         "self_hosted_structured_extraction_providers": [],
         "structured_extraction": {"model_configured": False, "preset_pipeline_configured": False},
     }
@@ -196,6 +198,7 @@ async def test_pro_health_preserves_runtime_room_capabilities() -> None:
         "dashboard_classification_configured": True,
         "room_membership_lifecycle_available": True,
         "room_public_metadata_available": True,
+        "room_signed_text_preview_available": True,
         "self_hosted_structured_extraction_available": True,
         "self_hosted_structured_extraction_providers": ["ollama"],
         "structured_extraction": {"model_configured": True, "preset_pipeline_configured": True},

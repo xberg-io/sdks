@@ -4,9 +4,10 @@ description: Manage data rooms on Pro and Enterprise, including grants and editi
 ---
 
 A data room is an ordered set of a project's documents. Both editions support room management,
-item ordering, and project-member grants. Enterprise supports guest room invitations, share links,
-item content, and downloads. On eligible Pro deployments, signed-in users can manage room grants
-and publish reviewed room metadata for anonymous access.
+item ordering, project-member grants, guest room invitations, share links and downloads. Enterprise
+serves item content and page images. On eligible Pro deployments, signed-in users can manage room
+grants, preview the verified text of pinned items, control signed original downloads and publish
+reviewed room metadata for anonymous access.
 
 Method names follow the spec's operation IDs in each language's casing (`create_room`, `createRoom`,
 `CreateRoom`), and `list_documents` lists the project documents a room can hold.
@@ -60,11 +61,21 @@ session's default project.
 | Revoke a room grant | `remove_room_member` | `removeRoomMember` | `RemoveRoomMember` |
 | Leave a room | `leave_room` | `leaveRoom` | `LeaveRoom` |
 | Transfer ownership | `transfer_room_ownership` | `transferRoomOwnership` | `TransferRoomOwnership` |
+| List, create and revoke share links | `list_room_links`, `create_room_link`, `revoke_room_link` | `listRoomLinks`, `createRoomLink`, `revokeRoomLink` | `ListRoomLinks`, `CreateRoomLink`, `RevokeRoomLink` |
+| Turn link access on or off | `set_room_link_access` | `setRoomLinkAccess` | `SetRoomLinkAccess` |
+| List, issue and revoke room invitations | `list_room_invitations`, `create_room_invitation`, `revoke_room_invitation` | `listRoomInvitations`, `createRoomInvitation`, `revokeRoomInvitation` | `ListRoomInvitations`, `CreateRoomInvitation`, `RevokeRoomInvitation` |
+| Preview the verified text of a pinned item | `get_pro_room_item_content` | `getProRoomItemContent` | `GetProRoomItemContent` |
+| Read or change the signed original policy | `get_room_signed_original_policy`, `set_room_signed_original_policy` | `getRoomSignedOriginalPolicy`, `setRoomSignedOriginalPolicy` | `GetRoomSignedOriginalPolicy`, `SetRoomSignedOriginalPolicy` |
+| Download a signed original | `download_room_item` | `downloadRoomItem` | `DownloadRoomItem` |
 | Read publication settings | `get_pro_room_publication` | `getProRoomPublication` | `GetProRoomPublication` |
 | Stage or withdraw metadata | `set_pro_room_publication` | `setProRoomPublication` | `SetProRoomPublication` |
 | Approve a staged revision | `approve_pro_room_publication` | `approveProRoomPublication` | `ApproveProRoomPublication` |
 | Read public room metadata | `get_pro_public_room` | `getProPublicRoom` | `GetProPublicRoom` |
 | List public item metadata | `list_pro_public_room_items` | `listProPublicRoomItems` | `ListProPublicRoomItems` |
+
+Pro room invitations need an explicit project selector. Signed original downloads are off until a
+project manager enables them with the room version as `If-Match`. The text preview reports
+`room_signed_text_preview_available` in the health response.
 
 For Pro publication, the installation must enable public room metadata and the caller needs
 room read and project publish rights. Stage the reviewed revision with `state: "published"`
@@ -131,7 +142,7 @@ number, quoted or bare, which is sent as given.
 `delete_room` keeps the room restorable until its `restorable_until`; `list_rooms(state="deleted")`
 lists those rooms and `restore_room` brings one back.
 
-### Enterprise members and room invitations
+### Members and room invitations
 
 ```python title="Python"
 client.add_room_member(room_id, {"user_id": "project-member-sub", "role": "VIEWER"})
@@ -183,10 +194,10 @@ A versioned write whose first attempt applied moved the version, so its replay r
 
 ## TypeScript
 
-Enterprise-only room methods check the tier before sending any request. Method names follow the spec's operation IDs: `listRooms`,
-`createRoom`, `getRoom`, `updateRoom`, `deleteRoom`, `restoreRoom`, the `*RoomItem*`, `*RoomMember*` and
-`*RoomInvitation*` families, `getRoomPublication`, `setRoomPublication`, and the four `*PublicRoom*`
-methods. `listDocuments` lists the project documents a room can hold.
+Edition-specific room methods check the tier before sending any request. Method names follow the spec's
+operation IDs: `listRooms`, `createRoom`, `getRoom`, `updateRoom`, `deleteRoom`, `restoreRoom`, the
+`*RoomItem*`, `*RoomMember*`, `*RoomLink*` and `*RoomInvitation*` families, `getRoomPublication`,
+`setRoomPublication`, and the four `*PublicRoom*` methods. `listDocuments` lists the project documents a room can hold.
 
 ```ts title="TypeScript"
 import { DataRoomsDisabledError, PreconditionFailedError, XbergClient } from "@xberg-io/sdk";

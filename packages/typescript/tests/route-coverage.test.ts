@@ -141,6 +141,122 @@ it("routes the Pro membership list and mutations through the selected project", 
   }
 });
 
+it("routes Pro room sharing, previews and signed downloads through the selected project", async () => {
+  const { client, fetch } = transport();
+  const scope = { projectId: "other-project", sessionToken: "room-session" };
+  const room = dataUrl + "/v1/rooms/room%2Fid";
+  const link = { id: "link", role: "VIEWER", status: "active" };
+  const invitation = { id: "invite", email: "fixture@example.test", role: "VIEWER" };
+  const invite = { email: "fixture@example.test", role: "VIEWER" } as const;
+  const policy = { enabled: true, room_version: 4 };
+  const cases = [
+    {
+      run: () => client.getProRoomItemContent("room/id", "doc/id", scope),
+      method: "GET",
+      path: "/items/doc%2Fid/content",
+      response: { document_id: "doc", filename: "a.pdf", mime_type: "application/pdf", status: "completed" },
+    },
+    {
+      run: () => client.listRoomLinks("room/id", { ...scope, limit: 2 }),
+      method: "GET",
+      path: "/links?limit=2",
+      response: { enabled: true, room_version: 3, links: [link], total: 1, limit: 2, offset: 0 },
+    },
+    {
+      run: () => client.setRoomLinkAccess("room/id", { enabled: true }, 3, scope),
+      method: "PUT",
+      path: "/links",
+      body: { enabled: true },
+      ifMatch: '"3"',
+      response: { enabled: true, room_version: 4 },
+    },
+    {
+      run: () => client.createRoomLink("room/id", { role: "VIEWER" }, scope),
+      method: "POST",
+      path: "/links",
+      body: { role: "VIEWER" },
+      response: { ...link, token: "link-token" },
+    },
+    { run: () => client.revokeRoomLink("room/id", "link/id", scope), method: "DELETE", path: "/links/link%2Fid" },
+    {
+      run: () => client.listRoomInvitations("room/id", { ...scope, offset: 1 }),
+      method: "GET",
+      path: "/invitations?offset=1",
+      response: { invitations: [invitation], total: 2, limit: 50, offset: 1 },
+    },
+    {
+      run: () => client.createRoomInvitation("room/id", invite, scope),
+      method: "POST",
+      path: "/invitations",
+      body: invite,
+      response: { ...invitation, token: "invitation-token" },
+    },
+    {
+      run: () => client.revokeRoomInvitation("room/id", "invite/id", scope),
+      method: "DELETE",
+      path: "/invitations/invite%2Fid",
+    },
+    {
+      run: () => client.getRoomSignedOriginalPolicy("room/id", scope),
+      method: "GET",
+      path: "/signed-original-policy",
+      response: { enabled: false, room_version: 3 },
+    },
+    {
+      run: () => client.setRoomSignedOriginalPolicy("room/id", { enabled: true }, 3, scope),
+      method: "PUT",
+      path: "/signed-original-policy",
+      body: { enabled: true },
+      ifMatch: '"3"',
+      response: policy,
+    },
+  ];
+  for (const { run, method, path, body, response, ifMatch } of cases) {
+    fetch.mockResolvedValueOnce(response === undefined ? new Response(null, { status: 204 }) : Response.json(response));
+    expect(await run()).toEqual(response);
+    const { headers } = expectRequest(fetch, method, room + path, body);
+    expect(headers.get("x-project-id")).toBe("other-project");
+    expect(headers.get("authorization")).toBe("Bearer room-session");
+    expect(headers.get("if-match")).toBe(ifMatch ?? null);
+  }
+  fetch.mockResolvedValueOnce(new Response(new Uint8Array([37, 80, 68, 70])));
+  expect(await client.downloadRoomItem("room/id", "doc/id", scope)).toEqual(new Uint8Array([37, 80, 68, 70]));
+  const { headers } = expectRequest(fetch, "GET", room + "/items/doc%2Fid/download");
+  expect(headers.get("x-project-id")).toBe("other-project");
+  expect(headers.get("authorization")).toBe("Bearer room-session");
+});
+
+it("reads Pro project members, pending invitations and invitation capabilities with a human bearer", async () => {
+  const { client, fetch } = transport();
+  const scope = { sessionToken: "verified-human" };
+  const cases = [
+    {
+      run: () => client.proListMembers("project/id", { ...scope, limit: 2 }),
+      path: "/v1/projects/project%2Fid/members?limit=2",
+      response: { members: [], total: 0, limit: 2, offset: 0 },
+    },
+    {
+      run: () => client.proListInvitations("project/id", { ...scope, offset: 1 }),
+      path: "/v1/projects/project%2Fid/invitations?offset=1",
+      response: { invitations: [], total: 0, limit: 50, offset: 1 },
+    },
+    {
+      run: () => client.proGetInvitationCapabilities("project/id", scope),
+      path: "/v1/projects/project%2Fid/invitations/capabilities",
+      response: { allow_owner_role: false },
+    },
+  ];
+  for (const { run, path, response } of cases) {
+    fetch.mockResolvedValueOnce(Response.json(response));
+    expect(await run()).toEqual(response);
+    const { headers } = expectRequest(fetch, "GET", dataUrl + path);
+    expect(headers.get("authorization")).toBe("Bearer verified-human");
+    expect(headers.has("x-project-id")).toBe(false);
+  }
+  await expect(client.proListMembers("project", { sessionToken: " " })).rejects.toBeInstanceOf(ValidationError);
+  expect(fetch).not.toHaveBeenCalled();
+});
+
 it("sends Pro invitations with an explicit human bearer, and accepts without selecting a project", async () => {
   const { client, fetch } = transport();
   const scope = { sessionToken: "verified-human" };

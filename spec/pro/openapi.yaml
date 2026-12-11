@@ -24,11 +24,14 @@ paths:
         Account changes and session revocation commit together. If the transaction
         rolls back, retry with the same session while it remains valid.
 
-        Storage cleanup runs after the commit. If it fails, the original session
-        is already revoked. Sign in again and repeat the request to retry cleanup
-        for all owned projects, including those already soft-deleted.
+        Storage cleanup runs after the commit. The original session is already
+        revoked if cleanup fails or if registered results require owner erasure.
+        A 202 response confirms logical deletion and reports that owner erasure
+        remains pending.
       operationId: delete_account
       responses:
+        "202":
+          description: Account deleted and session revoked. Registered result erasure is pending.
         "204":
           description: Account deleted successfully
         "400":
@@ -2612,6 +2615,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/TimeoutErrorResponse'
+        "409":
+          description: The exact attempt rolled back, with attempt and job IDs in error details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         "413":
           description: Request or decoded file exceeds the configured limit
           content:
@@ -2774,7 +2783,7 @@ paths:
             format: uuid
       responses:
         "200":
-          description: Current registration receipt. Pending or missing cannot establish that the upload failed.
+          description: Current registration receipt. Definitively rejected requires a verified rollback witness from the same live Pro holder. Pending or missing leaves the outcome unconfirmed.
           content:
             application/json:
               schema:
@@ -2866,6 +2875,12 @@ paths:
       responses:
         "200":
           description: Invitation accepted and project membership created
+          headers:
+            X-Project-ID:
+              schema:
+                type: string
+                format: uuid
+              description: The project whose invitation was accepted
           content:
             application/json:
               schema:
@@ -6397,6 +6412,126 @@ paths:
       security:
         - bearer_auth: []
   /v1/projects/{project_id}/invitations:
+    get:
+      tags:
+        - members
+      summary: List pending invitations to a project
+      operationId: list_pending_project_invitations
+      parameters:
+        - name: limit
+          in: query
+          description: |-
+            Page size. A value outside 1..=1000 is rejected with a 400, on both
+            tiers.
+          required: false
+          schema:
+            type: integer
+            format: int64
+            default: 100
+            maximum: 1000
+            minimum: 1
+          example: 100
+        - name: offset
+          in: query
+          description: |-
+            Number of items to skip. A negative value is rejected with a 400; a
+            value above 1,000,000 is accepted but clamped to 1,000,000, which
+            selects an empty page rather than erroring.
+          required: false
+          schema:
+            type: integer
+            format: int64
+            default: 0
+            maximum: 1000000
+            minimum: 0
+          example: 0
+        - name: project_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: X-Project-ID
+          in: header
+          required: false
+          schema:
+            type:
+              - string
+              - "null"
+            format: uuid
+      responses:
+        "200":
+          description: Pending invitation metadata without invitation credentials
+          headers:
+            X-Project-Invitation-Revoke:
+              schema:
+                type: string
+              description: Present with value allowed when the current account has permission to revoke a pending invitation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListInvitationsResponse'
+        "400":
+          description: Invalid pagination or project selector; X-Project-ID must be a UUID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "401":
+          description: No current signed session
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "403":
+          description: The session or project permissions do not authorize invitation reads
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "404":
+          description: The selected project is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "429":
+          description: Rate limit exceeded for this caller. The body is the shared error envelope with code `rate_limited`; `Retry-After` and the `x-ratelimit-*` headers carry the wait.
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+              description: Seconds until this request may be retried.
+            x-ratelimit-after:
+              schema:
+                type: integer
+              description: Seconds until the rate-limit bucket admits another request.
+            x-ratelimit-limit:
+              schema:
+                type: integer
+              description: Maximum requests allowed in the current rate-limit burst.
+            x-ratelimit-remaining:
+              schema:
+                type: integer
+              description: Requests remaining in the current rate-limit burst.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "503":
+          description: The required deployment profile is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "504":
+          description: The server did not produce a response in time (`details.limit` is `handler`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+      security:
+        - bearer_auth: []
     post:
       tags:
         - members
@@ -6524,6 +6659,96 @@ paths:
                 $ref: '#/components/schemas/TimeoutErrorResponse'
       security:
         - bearer_auth: []
+  /v1/projects/{project_id}/invitations/capabilities:
+    get:
+      tags:
+        - members
+      summary: Check whether the current signed account can invite a project teammate
+      operationId: project_invitation_capabilities
+      parameters:
+        - name: project_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: X-Project-ID
+          in: header
+          description: Optional selection that must match the path project.
+          required: false
+          schema:
+            type:
+              - string
+              - "null"
+            format: uuid
+      responses:
+        "200":
+          description: Current invitation capabilities
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectInvitationCapabilitiesResponse'
+        "400":
+          description: Invalid project selector; X-Project-ID must be a UUID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "401":
+          description: No current signed session
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "403":
+          description: The session or project permissions do not authorize invitations
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "404":
+          description: The selected project is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "429":
+          description: Rate limit exceeded for this caller. The body is the shared error envelope with code `rate_limited`; `Retry-After` and the `x-ratelimit-*` headers carry the wait.
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+              description: Seconds until this request may be retried.
+            x-ratelimit-after:
+              schema:
+                type: integer
+              description: Seconds until the rate-limit bucket admits another request.
+            x-ratelimit-limit:
+              schema:
+                type: integer
+              description: Maximum requests allowed in the current rate-limit burst.
+            x-ratelimit-remaining:
+              schema:
+                type: integer
+              description: Requests remaining in the current rate-limit burst.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "503":
+          description: The required deployment profile is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "504":
+          description: The server did not produce a response in time (`details.limit` is `handler`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+      security:
+        - bearer_auth: []
   /v1/projects/{project_id}/invitations/{invitation_id}:
     delete:
       tags:
@@ -6607,6 +6832,122 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         "503":
           description: Invitation storage or the required deployment profile is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "504":
+          description: The server did not produce a response in time (`details.limit` is `handler`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+      security:
+        - bearer_auth: []
+  /v1/projects/{project_id}/members:
+    get:
+      tags:
+        - members
+      summary: List members of a project
+      operationId: list_project_members
+      parameters:
+        - name: limit
+          in: query
+          description: |-
+            Page size. A value outside 1..=1000 is rejected with a 400, on both
+            tiers.
+          required: false
+          schema:
+            type: integer
+            format: int64
+            default: 100
+            maximum: 1000
+            minimum: 1
+          example: 100
+        - name: offset
+          in: query
+          description: |-
+            Number of items to skip. A negative value is rejected with a 400; a
+            value above 1,000,000 is accepted but clamped to 1,000,000, which
+            selects an empty page rather than erroring.
+          required: false
+          schema:
+            type: integer
+            format: int64
+            default: 0
+            maximum: 1000000
+            minimum: 0
+          example: 0
+        - name: project_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: X-Project-ID
+          in: header
+          required: false
+          schema:
+            type:
+              - string
+              - "null"
+            format: uuid
+      responses:
+        "200":
+          description: Project member page
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListMembersResponse'
+        "400":
+          description: Invalid pagination or project selector; X-Project-ID must be a UUID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "401":
+          description: No current signed session
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "403":
+          description: The session or project permissions do not authorize member reads
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "404":
+          description: The selected project is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "429":
+          description: Rate limit exceeded for this caller. The body is the shared error envelope with code `rate_limited`; `Retry-After` and the `x-ratelimit-*` headers carry the wait.
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+              description: Seconds until this request may be retried.
+            x-ratelimit-after:
+              schema:
+                type: integer
+              description: Seconds until the rate-limit bucket admits another request.
+            x-ratelimit-limit:
+              schema:
+                type: integer
+              description: Maximum requests allowed in the current rate-limit burst.
+            x-ratelimit-remaining:
+              schema:
+                type: integer
+              description: Requests remaining in the current rate-limit burst.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "503":
+          description: The required deployment profile is unavailable
           content:
             application/json:
               schema:
@@ -8595,12 +8936,331 @@ paths:
                 $ref: '#/components/schemas/TimeoutErrorResponse'
       security:
         - bearer_auth: []
+  /v1/room-invitations/accept:
+    post:
+      tags:
+        - rooms
+      summary: Accept an email-bound room invitation
+      description: Consumes a pending invitation for its current verified recipient. Gives a grant on the exact named room, without granting project membership. Do not send a project header. Both recipient operations share a rate limit per signed recipient and verified project. A rate refusal includes Retry-After.
+      operationId: accept_room_invitation
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoomAcceptInvitationRequest'
+        required: true
+      responses:
+        "200":
+          description: Exact room grant accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AcceptedInvitationResponse'
+        "400":
+          description: Invalid request or unexpected project selector
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "403":
+          description: A signed-in verified email is required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "404":
+          description: The invitation is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "408":
+          description: The request body stopped arriving before the upload completed (`details.limit` is `body_idle`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+        "409":
+          description: Already holds a room grant or room membership is full
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "413":
+          description: The request body is larger than this deployment accepts
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "415":
+          description: 'The request body was not sent with Content-Type: application/json'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "429":
+          description: Authenticated caller or verified-project invitation budget exhausted
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                format: int64
+                minimum: 0
+              description: Seconds until the recipient may retry this operation.
+            x-ratelimit-after:
+              schema:
+                type: integer
+              description: Seconds until the rate-limit bucket admits another request.
+            x-ratelimit-limit:
+              schema:
+                type: integer
+              description: Maximum requests allowed in the current rate-limit burst.
+            x-ratelimit-remaining:
+              schema:
+                type: integer
+              description: Requests remaining in the current rate-limit burst.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "503":
+          description: The named invitation profile is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "504":
+          description: The server did not produce a response in time (`details.limit` is `handler`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+      security:
+        - bearer_auth: []
+  /v1/room-invitations/preview:
+    post:
+      tags:
+        - rooms
+      summary: Preview an email-bound room invitation
+      description: Returns minimal metadata only to the current signed and verified recipient. The token selects its room. Do not send a project header. Both recipient operations share a rate limit per signed recipient and verified project. A rate refusal includes Retry-After.
+      operationId: preview_room_invitation
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoomAcceptInvitationRequest'
+        required: true
+      responses:
+        "200":
+          description: Room metadata preview
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvitationPreviewResponse'
+        "400":
+          description: Invalid request or unexpected project selector
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "403":
+          description: A signed-in verified email is required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "404":
+          description: The invitation is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "408":
+          description: The request body stopped arriving before the upload completed (`details.limit` is `body_idle`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+        "409":
+          description: Already holds a room grant or room membership is full
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "413":
+          description: The request body is larger than this deployment accepts
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "415":
+          description: 'The request body was not sent with Content-Type: application/json'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "429":
+          description: Authenticated caller or verified-project invitation budget exhausted
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                format: int64
+                minimum: 0
+              description: Seconds until the recipient may retry this operation.
+            x-ratelimit-after:
+              schema:
+                type: integer
+              description: Seconds until the rate-limit bucket admits another request.
+            x-ratelimit-limit:
+              schema:
+                type: integer
+              description: Maximum requests allowed in the current rate-limit burst.
+            x-ratelimit-remaining:
+              schema:
+                type: integer
+              description: Requests remaining in the current rate-limit burst.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "503":
+          description: The named invitation profile is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "504":
+          description: The server did not produce a response in time (`details.limit` is `handler`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+      security:
+        - bearer_auth: []
+  /v1/room-links/accept:
+    post:
+      tags:
+        - rooms
+      summary: Accept a data room link
+      description: Gives a signed-in OIDC user a grant on the exact linked room. Does not grant project membership. Requires Standard singleton filesystem storage.
+      operationId: accept_room_link
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoomAcceptInvitationRequest'
+        required: true
+      responses:
+        "200":
+          description: Room grant accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AcceptedInvitationResponse'
+        "400":
+          description: Invalid request body
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "403":
+          description: A signed-in OIDC session is required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "404":
+          description: The link does not exist or is no longer valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "408":
+          description: The request body stopped arriving before the upload completed (`details.limit` is `body_idle`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+        "409":
+          description: The room reached its member limit
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "413":
+          description: Request too large
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "415":
+          description: Request body must be application/json
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "429":
+          description: Rate limit exceeded for this caller. The body is the shared error envelope with code `rate_limited`; `Retry-After` and the `x-ratelimit-*` headers carry the wait.
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+              description: Seconds until this request may be retried.
+            x-ratelimit-after:
+              schema:
+                type: integer
+              description: Seconds until the rate-limit bucket admits another request.
+            x-ratelimit-limit:
+              schema:
+                type: integer
+              description: Maximum requests allowed in the current rate-limit burst.
+            x-ratelimit-remaining:
+              schema:
+                type: integer
+              description: Requests remaining in the current rate-limit burst.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "503":
+          description: Room link storage or authorization is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "504":
+          description: The server did not produce a response in time (`details.limit` is `handler`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+      security:
+        - bearer_auth: []
   /v1/rooms:
     get:
       tags:
         - rooms
       summary: List data rooms
-      description: Lists the rooms the signed-in project member can see, with the rights the member holds on each. A project room manager sees every room of the project. Other members see the rooms they have a grant on. Set state=deleted to list rooms the member can restore. Requires Standard singleton filesystem storage.
+      description: Lists rooms in the selected project, with the caller’s rights on each. Project room managers see every room in the project. Other members see rooms where they hold a grant. Set state=deleted to list rooms the member can restore. Send an explicit all-zero X-Project-ID to list only live rooms where the signed-in caller holds a grant across projects. Requires Standard singleton filesystem storage.
       operationId: list_rooms
       parameters:
         - name: limit
@@ -8632,7 +9292,7 @@ paths:
               - deleted
         - name: X-Project-ID
           in: header
-          description: Optional authorized project UUID. Defaults to the project in the session.
+          description: Authorized project UUID or explicit all-zero UUID for room grants. Omit to use the project in the session.
           required: false
           schema:
             type:
@@ -8659,7 +9319,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         "403":
-          description: A signed-in project member with room read permission is required
+          description: A signed-in session or project room read permission is required
           content:
             application/json:
               schema:
@@ -8838,7 +9498,7 @@ paths:
       tags:
         - rooms
       summary: Get a data room
-      description: Returns one live room for a signed-in member of the selected project. The caller must manage the project rooms or hold the room read right on this room. The guest count and publication state are present only for a caller who can manage the room members. Requires Standard singleton filesystem storage.
+      description: Returns a live room from the selected project to a project room manager or a member who holds the room read right. Send an explicit all-zero X-Project-ID to read the room via the signed-in caller’s own room grant. Project members with member-manage rights also receive guest count and publication state when using the project selector. Requires Standard singleton filesystem storage.
       operationId: get_room
       parameters:
         - name: room_id
@@ -8850,7 +9510,7 @@ paths:
             format: uuid
         - name: X-Project-ID
           in: header
-          description: Optional authorized project UUID. Defaults to the project in the session.
+          description: Authorized project UUID or explicit all-zero UUID for room grants. Omit to use the project in the session.
           required: false
           schema:
             type:
@@ -8877,7 +9537,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         "403":
-          description: A signed-in project member is required, or the caller's room grant lacks the read right
+          description: A signed-in session is required, or the visible room grant lacks the read right
           content:
             application/json:
               schema:
@@ -9268,12 +9928,330 @@ paths:
                 $ref: '#/components/schemas/TimeoutErrorResponse'
       security:
         - bearer_auth: []
+  /v1/rooms/{room_id}/invitations:
+    get:
+      tags:
+        - rooms
+      summary: List issued room invitations
+      description: Lists token-free invitations issued for the explicitly selected room. Requires signed-in room manager authority and the installed Standard singleton named invitation capability.
+      operationId: list_room_invitations
+      parameters:
+        - name: room_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: X-Project-ID
+          in: header
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+            default: 50
+            maximum: 100
+            minimum: 1
+        - name: offset
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+            default: 0
+            maximum: 1000000
+            minimum: 0
+      responses:
+        "200":
+          description: Invitations listed without tokens
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListRoomInvitationsResponse'
+        "400":
+          description: Invalid project selector or pagination; X-Project-ID must be a UUID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "403":
+          description: Missing verified identity or room manager right
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "404":
+          description: Room or manager authority unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "429":
+          description: Rate limit exceeded for this caller. The body is the shared error envelope with code `rate_limited`; `Retry-After` and the `x-ratelimit-*` headers carry the wait.
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+              description: Seconds until this request may be retried.
+            x-ratelimit-after:
+              schema:
+                type: integer
+              description: Seconds until the rate-limit bucket admits another request.
+            x-ratelimit-limit:
+              schema:
+                type: integer
+              description: Maximum requests allowed in the current rate-limit burst.
+            x-ratelimit-remaining:
+              schema:
+                type: integer
+              description: Requests remaining in the current rate-limit burst.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "503":
+          description: The named invitation profile is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "504":
+          description: The server did not produce a response in time (`details.limit` is `handler`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+      security:
+        - bearer_auth: []
+    post:
+      tags:
+        - rooms
+      summary: Invite a verified address to a room
+      description: Issues a single-use room invitation for private delivery. Requires an explicitly selected project, an active room manager with verified OIDC email, Standard singleton filesystem storage, and the installed named invitation capability.
+      operationId: create_room_invitation
+      parameters:
+        - name: room_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: X-Project-ID
+          in: header
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoomInviteRequest'
+        required: true
+      responses:
+        "201":
+          description: Invitation issued with its one-time token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoomInvitationResponse'
+        "400":
+          description: Invalid project selector or invitation; X-Project-ID must be a UUID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "403":
+          description: Missing verified identity or room manager right
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "404":
+          description: Room or manager authority unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "408":
+          description: The request body stopped arriving before the upload completed (`details.limit` is `body_idle`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+        "409":
+          description: Recipient already invited, a member, or at the pending limit
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "413":
+          description: The request body is larger than this deployment accepts
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "415":
+          description: 'The request body was not sent with Content-Type: application/json'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "422":
+          description: The address cannot sign in
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "429":
+          description: Rate limit exceeded for this caller. The body is the shared error envelope with code `rate_limited`; `Retry-After` and the `x-ratelimit-*` headers carry the wait.
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+              description: Seconds until this request may be retried.
+            x-ratelimit-after:
+              schema:
+                type: integer
+              description: Seconds until the rate-limit bucket admits another request.
+            x-ratelimit-limit:
+              schema:
+                type: integer
+              description: Maximum requests allowed in the current rate-limit burst.
+            x-ratelimit-remaining:
+              schema:
+                type: integer
+              description: Requests remaining in the current rate-limit burst.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "503":
+          description: The named invitation profile is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "504":
+          description: The server did not produce a response in time (`details.limit` is `handler`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+      security:
+        - bearer_auth: []
+  /v1/rooms/{room_id}/invitations/{invitation_id}:
+    delete:
+      tags:
+        - rooms
+      summary: Revoke a pending room invitation
+      operationId: revoke_room_invitation
+      parameters:
+        - name: room_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: invitation_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: X-Project-ID
+          in: header
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Invitation revoked
+        "400":
+          description: Invalid project selector; X-Project-ID must be a UUID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "403":
+          description: Missing verified identity or room manager right
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "404":
+          description: Room or pending invitation unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "429":
+          description: Rate limit exceeded for this caller. The body is the shared error envelope with code `rate_limited`; `Retry-After` and the `x-ratelimit-*` headers carry the wait.
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+              description: Seconds until this request may be retried.
+            x-ratelimit-after:
+              schema:
+                type: integer
+              description: Seconds until the rate-limit bucket admits another request.
+            x-ratelimit-limit:
+              schema:
+                type: integer
+              description: Maximum requests allowed in the current rate-limit burst.
+            x-ratelimit-remaining:
+              schema:
+                type: integer
+              description: Requests remaining in the current rate-limit burst.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "503":
+          description: The named invitation profile is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "504":
+          description: The server did not produce a response in time (`details.limit` is `handler`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+      security:
+        - bearer_auth: []
   /v1/rooms/{room_id}/items:
     get:
       tags:
         - rooms
       summary: List the items of a data room
-      description: Lists document metadata in room order for a signed-in member of the selected project. The caller must manage the project rooms or hold the room read right on this room. The response includes the total and the room version. Requires Standard singleton filesystem storage.
+      description: Lists document metadata in room order. In the selected project, the caller must manage project rooms or hold the room read right. Send an explicit all-zero X-Project-ID to list items via the signed-in caller’s own room grant. The response includes the total and the room version. Requires Standard singleton filesystem storage.
       operationId: list_room_items
       parameters:
         - name: room_id
@@ -9285,7 +10263,7 @@ paths:
             format: uuid
         - name: X-Project-ID
           in: header
-          description: Optional authorized project UUID. Defaults to the project in the session.
+          description: Authorized project UUID or explicit all-zero UUID for room grants. Omit to use the project in the session.
           required: false
           schema:
             type:
@@ -9330,7 +10308,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         "403":
-          description: A signed-in project member is required, or the caller's room grant lacks the read right
+          description: A signed-in session is required, or the visible room grant lacks the read right
           content:
             application/json:
               schema:
@@ -9765,6 +10743,228 @@ paths:
                 $ref: '#/components/schemas/TimeoutErrorResponse'
       security:
         - bearer_auth: []
+  /v1/rooms/{room_id}/items/{document_id}/content:
+    get:
+      tags:
+        - rooms
+      summary: Preview the verified extraction text of a pinned room item
+      description: Returns only text from the exact pinned registered result. Requires a live signed room read and a verified local result on Standard singleton filesystem storage. An all-zero X-Project-ID selects only an explicit room grant. Page images are not available through this preview.
+      operationId: get_room_item_content
+      parameters:
+        - name: room_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: document_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: X-Project-ID
+          in: header
+          required: false
+          schema:
+            type:
+              - string
+              - "null"
+            format: uuid
+      responses:
+        "200":
+          description: The exact pinned item's verified text preview
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ItemContentResponse'
+        "400":
+          description: Invalid project selector
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "403":
+          description: The signed caller lacks a required room or project right
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "404":
+          description: The room or item is unavailable to the caller
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "409":
+          description: The pinned item has no verified text preview
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "413":
+          description: The verified result exceeds the preview limit
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "429":
+          description: Rate limit exceeded for this caller. The body is the shared error envelope with code `rate_limited`; `Retry-After` and the `x-ratelimit-*` headers carry the wait.
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+              description: Seconds until this request may be retried.
+            x-ratelimit-after:
+              schema:
+                type: integer
+              description: Seconds until the rate-limit bucket admits another request.
+            x-ratelimit-limit:
+              schema:
+                type: integer
+              description: Maximum requests allowed in the current rate-limit burst.
+            x-ratelimit-remaining:
+              schema:
+                type: integer
+              description: Requests remaining in the current rate-limit burst.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "503":
+          description: Room authorization or result storage is temporarily unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "504":
+          description: The server did not produce a response in time (`details.limit` is `handler`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+      security:
+        - bearer_auth: []
+  /v1/rooms/{room_id}/items/{document_id}/download:
+    get:
+      tags:
+        - rooms
+      summary: Download the exact registered original of a room item
+      description: Requires a live signed room grant and the enabled signed-original setting on Standard singleton filesystem storage. An all-zero X-Project-ID selects only an explicit room grant. GET returns the verified pinned original. HEAD verifies the same bytes and sends only the attachment headers.
+      operationId: download_room_item
+      parameters:
+        - name: room_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: document_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: X-Project-ID
+          in: header
+          required: false
+          schema:
+            type:
+              - string
+              - "null"
+            format: uuid
+      responses:
+        "200":
+          description: The exact verified original
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+              description: Attachment with the original filename
+            Content-Length:
+              schema:
+                type: integer
+                format: int64
+                minimum: 0
+              description: Exact verified original size in bytes
+          content:
+            '*/*':
+              schema:
+                type: string
+                format: binary
+        "400":
+          description: Invalid project selector; X-Project-ID must be a UUID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "403":
+          description: The room download policy or caller rights refuse this operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "404":
+          description: The room, pin or registered original is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "413":
+          description: The original is larger than the deployment upload limit
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "429":
+          description: Rate limit exceeded for this caller. The body is the shared error envelope with code `rate_limited`; `Retry-After` and the `x-ratelimit-*` headers carry the wait.
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+              description: Seconds until this request may be retried.
+            x-ratelimit-after:
+              schema:
+                type: integer
+              description: Seconds until the rate-limit bucket admits another request.
+            x-ratelimit-limit:
+              schema:
+                type: integer
+              description: Maximum requests allowed in the current rate-limit burst.
+            x-ratelimit-remaining:
+              schema:
+                type: integer
+              description: Requests remaining in the current rate-limit burst.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "503":
+          description: Room authorization or storage is temporarily unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "504":
+          description: The server did not produce a response in time (`details.limit` is `handler`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+      security:
+        - bearer_auth: []
   /v1/rooms/{room_id}/leave:
     post:
       tags:
@@ -9853,6 +11053,456 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         "503":
           description: Room authorization or the required storage profile is temporarily unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "504":
+          description: The server did not produce a response in time (`details.limit` is `handler`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+      security:
+        - bearer_auth: []
+  /v1/rooms/{room_id}/links:
+    get:
+      tags:
+        - rooms
+      summary: List links for a data room
+      description: Lists a room's link settings, version and token-free link records. Requires a signed-in project member with the member manage right and Standard singleton filesystem storage.
+      operationId: list_room_links
+      parameters:
+        - name: room_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: X-Project-ID
+          in: header
+          required: false
+          schema:
+            type:
+              - string
+              - "null"
+            format: uuid
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+            default: 50
+            maximum: 100
+            minimum: 1
+        - name: offset
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+            default: 0
+            maximum: 1000000
+            minimum: 0
+      responses:
+        "200":
+          description: Links listed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListRoomLinksResponse'
+        "400":
+          description: Invalid project selector or pagination
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "403":
+          description: Missing the member manage right
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "404":
+          description: Room unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "429":
+          description: Rate limit exceeded for this caller. The body is the shared error envelope with code `rate_limited`; `Retry-After` and the `x-ratelimit-*` headers carry the wait.
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+              description: Seconds until this request may be retried.
+            x-ratelimit-after:
+              schema:
+                type: integer
+              description: Seconds until the rate-limit bucket admits another request.
+            x-ratelimit-limit:
+              schema:
+                type: integer
+              description: Maximum requests allowed in the current rate-limit burst.
+            x-ratelimit-remaining:
+              schema:
+                type: integer
+              description: Requests remaining in the current rate-limit burst.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "503":
+          description: Room link storage or authorization is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "504":
+          description: The server did not produce a response in time (`details.limit` is `handler`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+      security:
+        - bearer_auth: []
+    put:
+      tags:
+        - rooms
+      summary: Set data room link access
+      description: Enables or disables link access at the exact room version. Disabling ends existing link grants and preserves named grants.
+      operationId: set_room_link_access
+      parameters:
+        - name: room_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: X-Project-ID
+          in: header
+          required: false
+          schema:
+            type:
+              - string
+              - "null"
+            format: uuid
+        - name: If-Match
+          in: header
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetRoomLinkAccessRequest'
+        required: true
+      responses:
+        "200":
+          description: Link access changed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoomLinkAccessResponse'
+        "400":
+          description: Invalid input
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "403":
+          description: Missing the member manage right
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "404":
+          description: Room unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "408":
+          description: The request body stopped arriving before the upload completed (`details.limit` is `body_idle`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+        "412":
+          description: Room version changed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "413":
+          description: The request body is larger than this deployment accepts
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "415":
+          description: 'The request body was not sent with Content-Type: application/json'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "428":
+          description: Room version required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "429":
+          description: Rate limit exceeded for this caller. The body is the shared error envelope with code `rate_limited`; `Retry-After` and the `x-ratelimit-*` headers carry the wait.
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+              description: Seconds until this request may be retried.
+            x-ratelimit-after:
+              schema:
+                type: integer
+              description: Seconds until the rate-limit bucket admits another request.
+            x-ratelimit-limit:
+              schema:
+                type: integer
+              description: Maximum requests allowed in the current rate-limit burst.
+            x-ratelimit-remaining:
+              schema:
+                type: integer
+              description: Requests remaining in the current rate-limit burst.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "503":
+          description: Room link storage or authorization is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "504":
+          description: The server did not produce a response in time (`details.limit` is `handler`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+      security:
+        - bearer_auth: []
+    post:
+      tags:
+        - rooms
+      summary: Create a data room link
+      description: Creates a link after link access is enabled. The token is returned only once. Requires the member manage right and Standard singleton filesystem storage.
+      operationId: create_room_link
+      parameters:
+        - name: room_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: X-Project-ID
+          in: header
+          required: false
+          schema:
+            type:
+              - string
+              - "null"
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateRoomLinkRequest'
+        required: true
+      responses:
+        "201":
+          description: Link created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoomLinkResponse'
+        "400":
+          description: Invalid input
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "403":
+          description: Missing the member manage right
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "404":
+          description: Room unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "408":
+          description: The request body stopped arriving before the upload completed (`details.limit` is `body_idle`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+        "409":
+          description: Link access is disabled or the room reached its link limit
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "413":
+          description: The request body is larger than this deployment accepts
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "415":
+          description: 'The request body was not sent with Content-Type: application/json'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "429":
+          description: Rate limit exceeded for this caller. The body is the shared error envelope with code `rate_limited`; `Retry-After` and the `x-ratelimit-*` headers carry the wait.
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+              description: Seconds until this request may be retried.
+            x-ratelimit-after:
+              schema:
+                type: integer
+              description: Seconds until the rate-limit bucket admits another request.
+            x-ratelimit-limit:
+              schema:
+                type: integer
+              description: Maximum requests allowed in the current rate-limit burst.
+            x-ratelimit-remaining:
+              schema:
+                type: integer
+              description: Requests remaining in the current rate-limit burst.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "503":
+          description: Room link storage or authorization is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "504":
+          description: The server did not produce a response in time (`details.limit` is `handler`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+      security:
+        - bearer_auth: []
+  /v1/rooms/{room_id}/links/{link_id}:
+    delete:
+      tags:
+        - rooms
+      summary: Revoke a data room link
+      description: Revokes the one link and ends only grants derived from that link.
+      operationId: revoke_room_link
+      parameters:
+        - name: room_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: link_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: X-Project-ID
+          in: header
+          required: false
+          schema:
+            type:
+              - string
+              - "null"
+            format: uuid
+      responses:
+        "204":
+          description: Link revoked
+        "400":
+          description: Invalid project selector
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "403":
+          description: Missing the member manage right
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "404":
+          description: Room or link unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "429":
+          description: Rate limit exceeded for this caller. The body is the shared error envelope with code `rate_limited`; `Retry-After` and the `x-ratelimit-*` headers carry the wait.
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+              description: Seconds until this request may be retried.
+            x-ratelimit-after:
+              schema:
+                type: integer
+              description: Seconds until the rate-limit bucket admits another request.
+            x-ratelimit-limit:
+              schema:
+                type: integer
+              description: Maximum requests allowed in the current rate-limit burst.
+            x-ratelimit-remaining:
+              schema:
+                type: integer
+              description: Requests remaining in the current rate-limit burst.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "503":
+          description: Room link storage or authorization is unavailable
           content:
             application/json:
               schema:
@@ -10967,6 +12617,232 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         "503":
           description: Room authorization, the room store, or the required storage profile is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "504":
+          description: The server did not produce a response in time (`details.limit` is `handler`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+      security:
+        - bearer_auth: []
+  /v1/rooms/{room_id}/signed-original-policy:
+    get:
+      tags:
+        - rooms
+      summary: Read the signed original download policy
+      description: Requires a signed-in manager of the selected project and Standard singleton filesystem storage. The default is disabled. Anonymous publication uses its own settings.
+      operationId: get_room_signed_original_policy
+      parameters:
+        - name: room_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: X-Project-ID
+          in: header
+          required: false
+          schema:
+            type:
+              - string
+              - "null"
+            format: uuid
+      responses:
+        "200":
+          description: The current signed policy and room version
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SignedOriginalPolicyResponse'
+        "400":
+          description: Invalid project selector; X-Project-ID must be a UUID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "403":
+          description: The project management right is required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "404":
+          description: The room is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "429":
+          description: Rate limit exceeded for this caller. The body is the shared error envelope with code `rate_limited`; `Retry-After` and the `x-ratelimit-*` headers carry the wait.
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+              description: Seconds until this request may be retried.
+            x-ratelimit-after:
+              schema:
+                type: integer
+              description: Seconds until the rate-limit bucket admits another request.
+            x-ratelimit-limit:
+              schema:
+                type: integer
+              description: Maximum requests allowed in the current rate-limit burst.
+            x-ratelimit-remaining:
+              schema:
+                type: integer
+              description: Requests remaining in the current rate-limit burst.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "503":
+          description: The room store or storage profile is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "504":
+          description: The server did not produce a response in time (`details.limit` is `handler`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+      security:
+        - bearer_auth: []
+    put:
+      tags:
+        - rooms
+      summary: Change the signed original download policy
+      description: Requires a signed-in manager of the selected project, Standard singleton filesystem storage and the current room version in If-Match. Only signed room readers can use this setting.
+      operationId: set_room_signed_original_policy
+      parameters:
+        - name: room_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: X-Project-ID
+          in: header
+          required: false
+          schema:
+            type:
+              - string
+              - "null"
+            format: uuid
+        - name: If-Match
+          in: header
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SignedOriginalPolicyRequest'
+        required: true
+      responses:
+        "200":
+          description: The signed policy and room version
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SignedOriginalPolicyResponse'
+        "400":
+          description: Invalid room version or project selector; X-Project-ID must be a UUID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "403":
+          description: The project management right is required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "404":
+          description: The room is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "408":
+          description: The request body stopped arriving before the upload completed (`details.limit` is `body_idle`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+        "412":
+          description: Room version changed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "413":
+          description: Request body is too large
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "415":
+          description: Request body must be application/json
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "422":
+          description: Invalid policy request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "428":
+          description: If-Match is required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "429":
+          description: Rate limit exceeded for this caller. The body is the shared error envelope with code `rate_limited`; `Retry-After` and the `x-ratelimit-*` headers carry the wait.
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+              description: Seconds until this request may be retried.
+            x-ratelimit-after:
+              schema:
+                type: integer
+              description: Seconds until the rate-limit bucket admits another request.
+            x-ratelimit-limit:
+              schema:
+                type: integer
+              description: Maximum requests allowed in the current rate-limit burst.
+            x-ratelimit-remaining:
+              schema:
+                type: integer
+              description: Requests remaining in the current rate-limit burst.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "503":
+          description: The room store or storage profile is unavailable
           content:
             application/json:
               schema:
@@ -12314,6 +14190,24 @@ components:
         token:
           type: string
           description: Invitation token received via email.
+    AcceptedInvitationResponse:
+      type: object
+      required:
+        - room_id
+        - project_id
+        - kind
+        - role
+      properties:
+        kind:
+          type: string
+        project_id:
+          type: string
+          format: uuid
+        role:
+          type: string
+        room_id:
+          type: string
+          format: uuid
     AddItemRequest:
       type: object
       required:
@@ -14980,6 +16874,20 @@ components:
         slug:
           type: string
           description: Required URL-safe project slug.
+    CreateRoomLinkRequest:
+      type: object
+      required:
+        - role
+      properties:
+        expires_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+          description: When the link stops opening the room. Without it the link works until it is revoked.
+        role:
+          $ref: '#/components/schemas/GrantableRole'
+      additionalProperties: false
     CreateRoomRequest:
       type: object
       required:
@@ -17922,6 +19830,7 @@ components:
         - auto_tune
         - structured_extraction
         - room_catalog_enabled
+        - room_signed_text_preview_available
         - room_membership_lifecycle_available
         - room_public_metadata_available
         - self_hosted_structured_extraction_available
@@ -17949,6 +19858,9 @@ components:
         room_public_metadata_available:
           type: boolean
           description: Whether this opted-in profile can serve explicitly approved public room metadata.
+        room_signed_text_preview_available:
+          type: boolean
+          description: Whether this profile serves signed text previews of verified private room pins.
         self_hosted_structured_extraction_available:
           type: boolean
           description: |-
@@ -18573,6 +20485,96 @@ components:
         interval_seconds:
           type: integer
           format: int32
+    InvitationPreviewResponse:
+      type: object
+      description: What a signed-in invitee sees of a room before they accept. It names no id, address or token.
+      required:
+        - room_name
+        - item_count
+      properties:
+        invited_by_name:
+          type:
+            - string
+            - "null"
+        item_count:
+          type: integer
+          format: int64
+        room_name:
+          type: string
+    InvitationResponse:
+      type: object
+      description: Invitation details, as returned by list.
+      required:
+        - id
+        - email
+        - role
+        - status
+        - expires_at
+        - created_at
+      properties:
+        created_at:
+          type: string
+          description: ISO 8601 creation timestamp.
+        custom_role_id:
+          type:
+            - string
+            - "null"
+          format: uuid
+          description: First custom role for compatibility with singular-role clients.
+        custom_role_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+          description: Additive custom roles assigned on acceptance.
+        email:
+          type: string
+          description: Invited email address.
+        expires_at:
+          type: string
+          description: ISO 8601 expiration timestamp.
+        id:
+          type: string
+          description: Unique invitation identifier.
+        role:
+          type: string
+          description: Assigned role.
+        status:
+          type: string
+          description: Invitation status (e.g. `"PENDING"`, `"ACCEPTED"`, `"REVOKED"`).
+    ItemContentResponse:
+      type: object
+      description: The extraction preview of one pinned room item.
+      required:
+        - document_id
+        - filename
+        - mime_type
+        - status
+      properties:
+        document_id:
+          type: string
+          format: uuid
+        filename:
+          type: string
+        mime_type:
+          type: string
+        preview_pages:
+          type:
+            - array
+            - "null"
+          items:
+            type: integer
+            format: int32
+            minimum: 0
+          description: |-
+            Explicit inventory of verified preview rasters when the service reports it.
+            An empty list means no page image is available for this preview.
+        result:
+          oneOf:
+            - $ref: '#/components/schemas/ExtractedDocument'
+            - type: "null"
+        status:
+          type: string
     JatsMetadata:
       type: object
       description: JATS (Journal Article Tag Suite) metadata.
@@ -19456,6 +21458,32 @@ components:
           type: integer
           format: int64
           description: Total number of integrations for the project.
+    ListInvitationsResponse:
+      type: object
+      description: Response for the paginated pending-invitation list endpoint.
+      required:
+        - invitations
+        - total
+        - limit
+        - offset
+      properties:
+        invitations:
+          type: array
+          items:
+            $ref: '#/components/schemas/InvitationResponse'
+          description: Pending invitations in the current page.
+        limit:
+          type: integer
+          format: int64
+          description: Page size used.
+        offset:
+          type: integer
+          format: int64
+          description: Offset used for pagination.
+        total:
+          type: integer
+          format: int64
+          description: Total number of pending invitations for the project.
     ListItemsResponse:
       type: object
       required:
@@ -19520,6 +21548,32 @@ components:
             $ref: '#/components/schemas/ManagedEmbeddingPreset'
           description: Available presets, in the canonical backend order.
           maxItems: 32
+    ListMembersResponse:
+      type: object
+      description: Response for the paginated project member list endpoint.
+      required:
+        - members
+        - total
+        - limit
+        - offset
+      properties:
+        limit:
+          type: integer
+          format: int64
+          description: Page size used.
+        members:
+          type: array
+          items:
+            $ref: '#/components/schemas/MemberResponse'
+          description: Members in the current page.
+        offset:
+          type: integer
+          format: int64
+          description: Offset used for pagination.
+        total:
+          type: integer
+          format: int64
+          description: Total number of members in the project.
     ListProjectDocumentsResponse:
       type: object
       description: A page of the project's documents.
@@ -19605,6 +21659,55 @@ components:
           items:
             $ref: '#/components/schemas/RoomEligibleMemberResponse'
         offset:
+          type: integer
+          format: int64
+        total:
+          type: integer
+          format: int64
+    ListRoomInvitationsResponse:
+      type: object
+      required:
+        - invitations
+        - total
+        - limit
+        - offset
+      properties:
+        invitations:
+          type: array
+          items:
+            $ref: '#/components/schemas/RoomInvitationResponse'
+        limit:
+          type: integer
+          format: int64
+        offset:
+          type: integer
+          format: int64
+        total:
+          type: integer
+          format: int64
+    ListRoomLinksResponse:
+      type: object
+      required:
+        - enabled
+        - room_version
+        - links
+        - total
+        - limit
+        - offset
+      properties:
+        enabled:
+          type: boolean
+        limit:
+          type: integer
+          format: int64
+        links:
+          type: array
+          items:
+            $ref: '#/components/schemas/RoomLinkResponse'
+        offset:
+          type: integer
+          format: int64
+        room_version:
           type: integer
           format: int64
         total:
@@ -22828,6 +24931,13 @@ components:
             User role for this session (`OWNER` or `MEMBER`). See
             `compute_role` for how this is derived.
           example: OWNER
+    ProjectInvitationCapabilitiesResponse:
+      type: object
+      required:
+        - allow_owner_role
+      properties:
+        allow_owner_role:
+          type: boolean
     ProjectResponse:
       type: object
       description: |-
@@ -23342,6 +25452,7 @@ components:
         - pending
         - accepted
         - accepted_unavailable
+        - definitively_rejected
     RedactTextRequest:
       type: object
       required:
@@ -24021,6 +26132,14 @@ components:
         - deletion
         - format_change
         - comment
+    RoomAcceptInvitationRequest:
+      type: object
+      required:
+        - token
+      properties:
+        token:
+          type: string
+      additionalProperties: false
     RoomChangeRoleRequest:
       type: object
       required:
@@ -24040,6 +26159,61 @@ components:
             - "null"
         user_id:
           type: string
+    RoomInvitationResponse:
+      type: object
+      required:
+        - id
+        - email
+        - role
+        - role_name
+        - status
+        - invited_by
+        - delivery_channel
+        - expires_at
+        - created_at
+      properties:
+        created_at:
+          type: string
+          format: date-time
+        delivery_channel:
+          type: string
+        email:
+          type: string
+        expires_at:
+          type: string
+          format: date-time
+        id:
+          type: string
+          format: uuid
+        invited_by:
+          type: string
+        role:
+          type: string
+        role_name:
+          type: string
+        status:
+          type: string
+        token:
+          type:
+            - string
+            - "null"
+          description: Present on the create answer only, and only when the delivery channel returns it.
+    RoomInviteRequest:
+      type: object
+      required:
+        - email
+        - role
+      properties:
+        email:
+          allOf:
+            - type: string
+              pattern: ^[\u0009-\u000D\u0020\u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]*[^\u0000-\u0020\u007F-\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]{4,255}[\u0009-\u000D\u0020\u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]*$
+            - type: string
+              pattern: ^[\u0009-\u000D\u0020\u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]*[^\u0000-\u0020\u007F-\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000@]+@[^\u0000-\u0020\u007F-\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000@.][^\u0000-\u0020\u007F-\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000@]*\.[^\u0000-\u0020\u007F-\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000@]*[\u0009-\u000D\u0020\u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]*$
+          type: string
+        role:
+          $ref: '#/components/schemas/GrantableRole'
+      additionalProperties: false
     RoomItemResponse:
       type: object
       required:
@@ -24066,6 +26240,57 @@ components:
         updated_at:
           type: string
           format: date-time
+    RoomLinkAccessResponse:
+      type: object
+      required:
+        - enabled
+        - room_version
+      properties:
+        enabled:
+          type: boolean
+        room_version:
+          type: integer
+          format: int64
+    RoomLinkResponse:
+      type: object
+      required:
+        - id
+        - role
+        - role_name
+        - status
+        - created_by
+        - created_at
+      properties:
+        created_at:
+          type: string
+          format: date-time
+        created_by:
+          type: string
+        expires_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+        id:
+          type: string
+          format: uuid
+        revoked_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+        role:
+          type: string
+        role_name:
+          type: string
+        status:
+          type: string
+          description: '`ACTIVE`, `EXPIRED` or `REVOKED`.'
+        token:
+          type:
+            - string
+            - "null"
+          description: Present on the create answer only. The service keeps no copy, so a lost token means a new link.
     RoomMemberResponse:
       type: object
       required:
@@ -24451,6 +26676,33 @@ components:
         enabled:
           type: boolean
           description: Whether RAG should be enabled for this project.
+    SetRoomLinkAccessRequest:
+      type: object
+      required:
+        - enabled
+      properties:
+        enabled:
+          type: boolean
+      additionalProperties: false
+    SignedOriginalPolicyRequest:
+      type: object
+      required:
+        - enabled
+      properties:
+        enabled:
+          type: boolean
+      additionalProperties: false
+    SignedOriginalPolicyResponse:
+      type: object
+      required:
+        - enabled
+        - room_version
+      properties:
+        enabled:
+          type: boolean
+        room_version:
+          type: integer
+          format: int64
     SparseEmbedding:
       type: object
       description: |

@@ -46,6 +46,7 @@ describe("typed Pro health", () => {
       dashboard_classification_configured: false,
       room_membership_lifecycle_available: false,
       room_public_metadata_available: false,
+      room_signed_text_preview_available: false,
       self_hosted_structured_extraction_providers: [],
       structured_extraction: { model_configured: false, preset_pipeline_configured: false },
     });
@@ -58,6 +59,7 @@ describe("typed Pro health", () => {
       dashboard_classification_configured: true,
       room_membership_lifecycle_available: true,
       room_public_metadata_available: true,
+      room_signed_text_preview_available: true,
       self_hosted_structured_extraction_providers: ["ollama", "vllm"],
       structured_extraction: { model_configured: true, preset_pipeline_configured: true },
     };

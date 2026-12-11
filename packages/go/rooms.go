@@ -282,18 +282,29 @@ func (c *Client) RemoveRoomItem(ctx context.Context, roomID, documentID string) 
 
 // GetRoomItemContent fetches the extraction result of a room item's newest
 // finished version (GET /v1/rooms/{roomID}/items/{documentID}/content). Result
-// is nil until the extraction finishes. Enterprise only.
+// is nil until the extraction finishes. Enterprise only; on Pro use
+// [Client.GetProRoomItemContent], which applies the Pro room grant.
 func (c *Client) GetRoomItemContent(ctx context.Context, roomID, documentID string) (*ItemContentResponse, error) {
 	call := roomCall{method: methodGet, path: roomPath(roomID, "/items/"+escapePathSegment(documentID)+"/content")}
 	return roomJSON[ItemContentResponse](ctx, c, "GetRoomItemContent", call)
 }
 
+// GetProRoomItemContent previews the verified text of a pinned room item
+// (GET /v1/rooms/{roomID}/items/{documentID}/content). It needs a signed room
+// reader; an all-zero [WithProProject] selects only an explicit room grant.
+// Pro only.
+func (c *Client) GetProRoomItemContent(ctx context.Context, roomID, documentID string) (*ItemContentResponse, error) {
+	call := roomCall{tier: TargetPro, method: methodGet, path: roomPath(roomID, "/items/"+escapePathSegment(documentID)+"/content")}
+	return roomJSON[ItemContentResponse](ctx, c, "GetProRoomItemContent", call)
+}
+
 // DownloadRoomItem returns the original bytes of a room item
 // (GET /v1/rooms/{roomID}/items/{documentID}/download). A room that does not
 // allow downloads answers 403 ([AuthError]); a file over the document limit
-// answers 413. Enterprise only.
+// answers 413. On Pro the room's signed-original policy must be enabled.
 func (c *Client) DownloadRoomItem(ctx context.Context, roomID, documentID string) ([]byte, error) {
 	call := roomCall{
+		shared: true,
 		method: methodGet,
 		path:   roomPath(roomID, "/items/"+escapePathSegment(documentID)+"/download"),
 		accept: acceptAny,
@@ -374,73 +385,80 @@ func (c *Client) TransferRoomOwnership(ctx context.Context, roomID string, body 
 	return c.roomSend(ctx, "TransferRoomOwnership", call, nil)
 }
 
-// ListRoomLinks lists a room's share links. Enterprise only.
+// ListRoomLinks lists a room's link settings and share links
+// (GET /v1/rooms/{roomID}/links, paginated).
 func (c *Client) ListRoomLinks(ctx context.Context, roomID string, limit, offset int) (*ListRoomLinksResponse, error) {
-	call := roomCall{method: methodGet, path: roomPath(roomID, "/links") + pageQuery(limit, offset)}
+	call := roomCall{shared: true, method: methodGet, path: roomPath(roomID, "/links") + pageQuery(limit, offset)}
 	return roomJSON[ListRoomLinksResponse](ctx, c, "ListRoomLinks", call)
 }
 
 // SetRoomLinkAccess enables or disables share-link access using the room's
-// current version (PUT /v1/rooms/{roomID}/links). Enterprise only.
+// current version (PUT /v1/rooms/{roomID}/links). Disabling ends the grants
+// that came from links.
 func (c *Client) SetRoomLinkAccess(
 	ctx context.Context,
 	roomID string,
 	version int64,
 	body SetRoomLinkAccessRequest,
 ) (*RoomLinkAccessResponse, error) {
-	call := roomCall{method: methodPut, path: roomPath(roomID, "/links"), body: body, version: versionRef(version)}
+	call := roomCall{shared: true, method: methodPut, path: roomPath(roomID, "/links"), body: body, version: versionRef(version)}
 	return roomJSON[RoomLinkAccessResponse](ctx, c, "SetRoomLinkAccess", call)
 }
 
-// CreateRoomLink creates a share link for a data room. Enterprise only.
+// CreateRoomLink creates a share link for a data room
+// (POST /v1/rooms/{roomID}/links). The token is returned only once.
 func (c *Client) CreateRoomLink(ctx context.Context, roomID string, body CreateRoomLinkRequest) (*RoomLinkResponse, error) {
-	call := roomCall{method: methodPost, path: roomPath(roomID, "/links"), body: body}
+	call := roomCall{shared: true, method: methodPost, path: roomPath(roomID, "/links"), body: body}
 	return roomJSON[RoomLinkResponse](ctx, c, "CreateRoomLink", call)
 }
 
-// RevokeRoomLink revokes a data room share link and its grants. Enterprise only.
+// RevokeRoomLink revokes a data room share link and the grants derived from it
+// (DELETE /v1/rooms/{roomID}/links/{linkID}).
 func (c *Client) RevokeRoomLink(ctx context.Context, roomID, linkID string) error {
-	call := roomCall{method: methodDelete, path: roomPath(roomID, "/links/"+escapePathSegment(linkID))}
+	call := roomCall{shared: true, method: methodDelete, path: roomPath(roomID, "/links/"+escapePathSegment(linkID))}
 	return c.roomSend(ctx, "RevokeRoomLink", call, nil)
 }
 
-// AcceptRoomLink accepts a share link. Set the signed-in user's session as
-// the client credential using [WithAPIKey]. Enterprise only.
+// AcceptRoomLink accepts a share link (POST /v1/room-links/accept). Set the
+// signed-in user's session as the client credential using [WithAPIKey]. It
+// grants the room, not project membership.
 func (c *Client) AcceptRoomLink(ctx context.Context, body RoomAcceptInvitationRequest) (*AcceptedInvitationResponse, error) {
-	call := roomCall{method: methodPost, path: "/v1/room-links/accept", body: body}
+	call := roomCall{shared: true, method: methodPost, path: "/v1/room-links/accept", body: body}
 	return roomJSON[AcceptedInvitationResponse](ctx, c, "AcceptRoomLink", call)
 }
 
 // ListRoomInvitations lists a room's invitations with status, role and expiry
 // (GET /v1/rooms/{roomID}/invitations, paginated); never their tokens. A
-// non-positive limit or offset is omitted from the query string. Enterprise
-// only.
+// non-positive limit or offset is omitted from the query string. Pro requires
+// [WithProProject].
 func (c *Client) ListRoomInvitations(
 	ctx context.Context,
 	roomID string,
 	limit, offset int,
 ) (*ListRoomInvitationsResponse, error) {
-	call := roomCall{method: methodGet, path: roomPath(roomID, "/invitations") + pageQuery(limit, offset)}
+	call := roomCall{shared: true, method: methodGet, path: roomPath(roomID, "/invitations") + pageQuery(limit, offset)}
 	return roomJSON[ListRoomInvitationsResponse](ctx, c, "ListRoomInvitations", call)
 }
 
 // CreateRoomInvitation invites an email address to a room with a role
 // (POST /v1/rooms/{roomID}/invitations). Token is set only when the delivery
 // channel returns it. Not retried on 502/503/504 unless
-// [WithRetryNonIdempotent] is set. Enterprise only.
+// [WithRetryNonIdempotent] is set. Pro requires [WithProProject] and a room
+// manager with a verified email.
 func (c *Client) CreateRoomInvitation(
 	ctx context.Context,
 	roomID string,
 	body RoomInviteRequest,
 ) (*RoomInvitationResponse, error) {
-	call := roomCall{method: methodPost, path: roomPath(roomID, "/invitations"), body: body}
+	call := roomCall{shared: true, method: methodPost, path: roomPath(roomID, "/invitations"), body: body}
 	return roomJSON[RoomInvitationResponse](ctx, c, "CreateRoomInvitation", call)
 }
 
 // RevokeRoomInvitation revokes a pending invitation
-// (DELETE /v1/rooms/{roomID}/invitations/{invitationID}). Enterprise only.
+// (DELETE /v1/rooms/{roomID}/invitations/{invitationID}). Pro requires
+// [WithProProject].
 func (c *Client) RevokeRoomInvitation(ctx context.Context, roomID, invitationID string) error {
-	call := roomCall{method: methodDelete, path: roomPath(roomID, "/invitations/"+escapePathSegment(invitationID))}
+	call := roomCall{shared: true, method: methodDelete, path: roomPath(roomID, "/invitations/"+escapePathSegment(invitationID))}
 	return c.roomSend(ctx, "RevokeRoomInvitation", call, nil)
 }
 
@@ -448,12 +466,12 @@ func (c *Client) RevokeRoomInvitation(ctx context.Context, roomID, invitationID 
 // accepted (POST /v1/room-invitations/preview). The server admits only a
 // signed-in user: configure the client's bearer with a user session token
 // ([WithAPIKey]); an API key is refused with 403 ([AuthError]). A token that
-// cannot be accepted answers 404. Enterprise only.
+// cannot be accepted answers 404.
 func (c *Client) PreviewRoomInvitation(
 	ctx context.Context,
 	body RoomAcceptInvitationRequest,
 ) (*InvitationPreviewResponse, error) {
-	call := roomCall{method: methodPost, path: roomInvitationsPath + "/preview", body: body}
+	call := roomCall{shared: true, method: methodPost, path: roomInvitationsPath + "/preview", body: body}
 	return roomJSON[InvitationPreviewResponse](ctx, c, "PreviewRoomInvitation", call)
 }
 
@@ -461,13 +479,37 @@ func (c *Client) PreviewRoomInvitation(
 // grants them the room (POST /v1/room-invitations/accept). Like
 // [Client.PreviewRoomInvitation] it needs a user session token as the bearer;
 // an API key is refused with 403. Not retried on 502/503/504 unless
-// [WithRetryNonIdempotent] is set. Enterprise only.
+// [WithRetryNonIdempotent] is set.
 func (c *Client) AcceptRoomInvitation(
 	ctx context.Context,
 	body RoomAcceptInvitationRequest,
 ) (*AcceptedInvitationResponse, error) {
-	call := roomCall{method: methodPost, path: roomInvitationsPath + "/accept", body: body}
+	call := roomCall{shared: true, method: methodPost, path: roomInvitationsPath + "/accept", body: body}
 	return roomJSON[AcceptedInvitationResponse](ctx, c, "AcceptRoomInvitation", call)
+}
+
+// GetRoomSignedOriginalPolicy reads whether signed room readers may download
+// originals (GET /v1/rooms/{roomID}/signed-original-policy). RoomVersion is
+// what [Client.SetRoomSignedOriginalPolicy] sends as If-Match. Pro only.
+func (c *Client) GetRoomSignedOriginalPolicy(ctx context.Context, roomID string) (*SignedOriginalPolicyResponse, error) {
+	call := roomCall{tier: TargetPro, method: methodGet, path: roomPath(roomID, "/signed-original-policy")}
+	return roomJSON[SignedOriginalPolicyResponse](ctx, c, "GetRoomSignedOriginalPolicy", call)
+}
+
+// SetRoomSignedOriginalPolicy enables or disables signed original downloads
+// (PUT /v1/rooms/{roomID}/signed-original-policy), sending version as
+// If-Match. A stale version returns [PreconditionFailedError]. Pro only.
+func (c *Client) SetRoomSignedOriginalPolicy(
+	ctx context.Context,
+	roomID string,
+	version int64,
+	body SignedOriginalPolicyRequest,
+) (*SignedOriginalPolicyResponse, error) {
+	call := roomCall{
+		tier: TargetPro, method: methodPut, path: roomPath(roomID, "/signed-original-policy"), body: body,
+		version: versionRef(version),
+	}
+	return roomJSON[SignedOriginalPolicyResponse](ctx, c, "SetRoomSignedOriginalPolicy", call)
 }
 
 // GetRoomPublication reads a room's public-view settings

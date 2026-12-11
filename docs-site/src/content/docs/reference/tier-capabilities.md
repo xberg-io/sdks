@@ -26,9 +26,10 @@ The control-plane origin defaults to the data-plane origin.
 | Document version history, diff and extraction telemetry | No | Yes | Enterprise data-plane methods use `base_url`. |
 | Preset suggestions | Yes | Yes | Requires a deployment with suggestions enabled. |
 | Ranked full-text retrieval | Yes | Yes | Check the collection's availability before retrieving. |
-| Data rooms: room management, item ordering, member grants and project document list | Yes | Yes | The data-plane methods use `base_url`. See [Data rooms](/guides/data-rooms/). |
-| Data rooms: Pro reviewed publication and public metadata | Yes | No | Pro metadata endpoints expose the approved public revision. |
-| Data rooms: content, guest invitations, publication and public content | No | Yes | Enterprise data-plane methods use `base_url`. |
+| Data rooms: room management, item ordering, member grants, share links, guest invitations, downloads and project document list | Yes | Yes | The data-plane methods use `base_url`. See [Data rooms](/guides/data-rooms/). |
+| Data rooms: Pro text preview, signed original policy, reviewed publication and public metadata | Yes | No | Pro metadata endpoints expose the approved public revision. |
+| Data rooms: extraction content, page images, publication and public content | No | Yes | Enterprise data-plane methods use `base_url`. |
+| Project members, pending invitations and invitation capabilities | Yes | Yes | Pro takes a signed human session; Enterprise uses the control plane. |
 | Crawl event stream | Yes | Yes | Data-plane stream; supply caller cancellation. |
 
 ## OpenAPI baselines

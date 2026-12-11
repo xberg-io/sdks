@@ -74,9 +74,11 @@ control plane — projects
 `DisconnectIntegration`, `ListIntegrationDocuments`, `FetchIntegrationDocument`).
 Enterprise-only: `EnterpriseHealthz`, `GetDocument`, `Versions`, `Diff`, `GetDiffJob`,
 `ListExtractionEvents`, the webhook-subscription delivery history
-(`ListSubscriptionDeliveries`, `GetSubscriptionDelivery`), preset suggestions, member grants,
-invitations and publication. Both tiers support `ListDocuments`, basic room management,
-`ListRoomItems`, `ReorderRoomItems` and `ListRoomMembers` (see the data rooms guide). Available on both
+(`ListSubscriptionDeliveries`, `GetSubscriptionDelivery`), `GetRoomItemContent`, `GetRoomItemPage`
+and room publication. Both tiers support `ListDocuments`, basic room management,
+`ListRoomItems`, `ReorderRoomItems`, `DownloadRoomItem`, room members, share links and room
+invitations (see the data rooms guide). Pro-only room methods: `GetProRoomItemContent` and
+`GetRoomSignedOriginalPolicy`/`SetRoomSignedOriginalPolicy`. Available on both
 tiers, though earlier releases wrongly gated them to Enterprise: `GetJobPage`,
 enrichment (`SubmitEnrich`, `GetEnrichStatus`), uploads
 (`PresignUpload`/`ConfirmUpload`), `Usage`, and `StreamCrawlEvents`.

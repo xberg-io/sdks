@@ -89,9 +89,8 @@ describe("endpoints from the development OpenAPI sync", () => {
         collection_id: "collection",
       }),
     ).rejects.toThrow("requires the 'pro' tier");
-    await expect(pro.client.setRoomLinkAccess("room", { enabled: true }, 1)).rejects.toThrow(
-      "requires the 'enterprise' tier",
-    );
+    await expect(pro.client.getRoomItemContent("room", "document")).rejects.toThrow("requires the 'enterprise' tier");
+    await expect(enterprise.client.getRoomSignedOriginalPolicy("room")).rejects.toThrow("requires the 'pro' tier");
     expect(enterprise.fetch).not.toHaveBeenCalled();
     expect(pro.fetch).not.toHaveBeenCalled();
   });
