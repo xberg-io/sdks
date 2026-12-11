@@ -1552,33 +1552,6 @@ type ErrorDetail struct {
 	Timestamp string `json:"timestamp"`
 }
 
-// InvitationResponse Invitation details, as returned by list.
-type InvitationResponse struct {
-	// CreatedAt ISO 8601 creation timestamp.
-	CreatedAt string `json:"created_at"`
-
-	// CustomRoleId First custom role for compatibility with singular-role clients.
-	CustomRoleId *openapi_types.UUID `json:"custom_role_id,omitempty"`
-
-	// CustomRoleIds Additive custom roles assigned on acceptance.
-	CustomRoleIds *[]openapi_types.UUID `json:"custom_role_ids,omitempty"`
-
-	// Email Invited email address.
-	Email string `json:"email"`
-
-	// ExpiresAt ISO 8601 expiration timestamp.
-	ExpiresAt string `json:"expires_at"`
-
-	// Id Unique invitation identifier.
-	Id string `json:"id"`
-
-	// Role Assigned role.
-	Role string `json:"role"`
-
-	// Status Invitation status (e.g. `"PENDING"`, `"ACCEPTED"`, `"REVOKED"`).
-	Status string `json:"status"`
-}
-
 // ListDocumentsQuery Query parameters for listing integration documents
 type ListDocumentsQuery struct {
 	// FolderId Source-specific folder ID to restrict results to (e.g., Google Drive folder ID).
@@ -1594,36 +1567,6 @@ type ListDocumentsQuery struct {
 
 	// Offset Number of matching documents to skip.
 	Offset *int64 `json:"offset,omitempty"`
-}
-
-// ListInvitationsResponse Response for the paginated pending-invitation list endpoint.
-type ListInvitationsResponse struct {
-	// Invitations Pending invitations in the current page.
-	Invitations []InvitationResponse `json:"invitations"`
-
-	// Limit Page size used.
-	Limit int64 `json:"limit"`
-
-	// Offset Offset used for pagination.
-	Offset int64 `json:"offset"`
-
-	// Total Total number of pending invitations for the project.
-	Total int64 `json:"total"`
-}
-
-// ListMembersResponse Response for the paginated project member list endpoint.
-type ListMembersResponse struct {
-	// Limit Page size used.
-	Limit int64 `json:"limit"`
-
-	// Members Members in the current page.
-	Members []MemberResponse `json:"members"`
-
-	// Offset Offset used for pagination.
-	Offset int64 `json:"offset"`
-
-	// Total Total number of members in the project.
-	Total int64 `json:"total"`
 }
 
 // ListProjectRolesResponse defines model for ListProjectRolesResponse.
