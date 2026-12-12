@@ -111,6 +111,69 @@ describe("cancelJob", () => {
     expect(delays[0]).toBeGreaterThanOrEqual(1_000);
   });
 
+  it.each([undefined, 60_000])(
+    "honors a 45-second Retry-After only within the caller's %s ms cancel deadline",
+    async (timeoutMs) => {
+      let calls = 0;
+      let now = 0;
+      const delays: number[] = [];
+      server.use(
+        http.delete(url("/v1/jobs/job-1"), () => {
+          calls += 1;
+          return calls === 1
+            ? HttpResponse.json({}, { status: 429, headers: { "Retry-After": "45" } })
+            : new HttpResponse(null, { status: 204 });
+        }),
+      );
+      const clock = vi.spyOn(Date, "now").mockImplementation(() => now);
+      const jitter = vi.spyOn(Math, "random").mockReturnValue(0.1);
+      try {
+        const client = new XbergClient({
+          apiKey: "k",
+          baseUrl: TEST_BASE_URL,
+          sleep: async (delay) => {
+            delays.push(delay);
+            now += delay;
+          },
+        });
+        const cancel = client.cancelJob("job-1", timeoutMs === undefined ? {} : { timeoutMs });
+        if (timeoutMs === undefined) {
+          await expect(cancel).rejects.toBeInstanceOf(TimeoutError);
+          expect(calls).toBe(1);
+          expect(delays).toEqual([30_000]);
+        } else {
+          await expect(cancel).resolves.toBeUndefined();
+          expect(calls).toBe(2);
+          expect(delays).toEqual([45_010]);
+        }
+      } finally {
+        jitter.mockRestore();
+        clock.mockRestore();
+      }
+    },
+  );
+
+  it("stops a rate-limited cancel when the caller's signal aborts", async () => {
+    const controller = new AbortController();
+    const reason = new Error("stop cancelling");
+    let calls = 0;
+    server.use(
+      http.delete(url("/v1/jobs/job-1"), () => {
+        calls += 1;
+        return HttpResponse.json({}, { status: 429, headers: { "Retry-After": "45" } });
+      }),
+    );
+    const client = new XbergClient({
+      apiKey: "k",
+      baseUrl: TEST_BASE_URL,
+      sleep: async () => {
+        controller.abort(reason);
+      },
+    });
+    await expect(client.cancelJob("job-1", { timeoutMs: 60_000, signal: controller.signal })).rejects.toBe(reason);
+    expect(calls).toBe(1);
+  });
+
   it("URL-encodes the job ID path segment", async () => {
     let receivedPath: string | null = null;
     server.use(

@@ -10,6 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Remove an ordinary Pro project teammate by membership ID with a signed owner session.
+- Give a job cancel its own deadline (`timeout` in Python, `timeoutMs` or `signal` in TypeScript, a later context
+  deadline in Go) to wait out a `Retry-After` longer than the client's request timeout.
 
 ### Changed
 

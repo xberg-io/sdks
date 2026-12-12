@@ -111,13 +111,19 @@ func (c *Client) getExtractionJob(ctx context.Context, jobID string, waiting boo
 // CancelJob cancels a running job (DELETE /v1/jobs/{id}). It is idempotent:
 // the server answers 204 both for a job that is cancelled by this call and one
 // that has already reached a terminal state. A 404 (job not found in the
-// caller's project) surfaces as a [NotFoundError]. Rate-limit retries are
-// bounded by the operation's context and the client's request timeout.
+// caller's project) surfaces as a [NotFoundError]. A rate-limited cancel is
+// retried only after the server's Retry-After. The wait is bounded by the
+// deadline of ctx when it has one, else by the client's request timeout. Pass
+// a ctx with a later deadline to honor a longer Retry-After.
 //
 // Part of the shared surface (Enterprise + Pro).
 func (c *Client) CancelJob(ctx context.Context, jobID string) error {
 	if jobID == "" {
 		return fmt.Errorf("xberg: CancelJob requires a non-empty jobID")
+	}
+	spec := requestSpec{method: methodDelete, path: jobPath(jobID, ""), cooldown: &c.jobCancelCooldown}
+	if _, ok := ctx.Deadline(); ok {
+		return c.doJSON(ctx, spec, nil)
 	}
 	timeout := c.cfg.timeout
 	if httpTimeout := c.cfg.httpClient.Timeout; httpTimeout > 0 && (timeout <= 0 || httpTimeout < timeout) {
@@ -128,7 +134,7 @@ func (c *Client) CancelJob(ctx context.Context, jobID string) error {
 	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	return c.doJSON(ctx, requestSpec{method: methodDelete, path: jobPath(jobID, ""), cooldown: &c.jobCancelCooldown}, nil)
+	return c.doJSON(ctx, spec, nil)
 }
 
 // GetJobResult fetches a job's stored extraction result via

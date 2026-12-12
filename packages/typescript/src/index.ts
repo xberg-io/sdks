@@ -12,6 +12,7 @@ export {
   type ExtractAndWaitParams,
   type ExtractBatchParams,
   type ExtractKeyedParams,
+  type CancelJobOptions,
   type ExtractParams,
   type FileLike,
   type ListExtractionEventsParams,

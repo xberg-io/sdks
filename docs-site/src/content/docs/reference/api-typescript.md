@@ -35,7 +35,7 @@ Poll, read, page through and cancel extraction jobs.
 | `getJobPageInventory` |  |
 | `cancelJob` | Cancel a job (`DELETE /v1/jobs/{id}`). Idempotent: both a successful |
 | `waitForJob` | Poll {@link getJob} until the job reaches a terminal status. Throws |
-| `waitForJobs` |  |
+| `waitForJobs` | Wait for many jobs, checking at most 100 outstanding IDs per status request. Throws |
 | `audit` |  |
 
 ## Crawl

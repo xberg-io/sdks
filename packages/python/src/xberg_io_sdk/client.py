@@ -1866,11 +1866,15 @@ class XbergClient(_BaseClient):
         params = {k: v for k, v in (("limit", limit), ("offset", offset)) if v is not None}
         return self._request_json("GET", "/v1/jobs", params=params or None, project_id=project_id)
 
-    def cancel_job(self, job_id: str, *, project_id: str | None = None) -> None:
-        """Cancel an extraction job (``DELETE /v1/jobs/{id}``, 204 whether pending or already terminal)."""
-        self._request_json(
-            "DELETE", f"/v1/jobs/{_q(job_id)}", project_id=project_id, wait_deadline=time.monotonic() + self._timeout
-        )
+    def cancel_job(self, job_id: str, *, project_id: str | None = None, timeout: float | None = None) -> None:
+        """Cancel an extraction job (``DELETE /v1/jobs/{id}``, 204 whether pending or already terminal).
+
+        A rate-limited cancel is retried only after the server's ``Retry-After``, within ``timeout`` seconds
+        (default: the client's request timeout). Pass a longer ``timeout`` to honor a longer ``Retry-After``;
+        when the wait would outlast it, :class:`xberg_io_sdk.errors.TimeoutError` is raised instead.
+        """
+        deadline = time.monotonic() + (self._timeout if timeout is None else timeout)
+        self._request_json("DELETE", f"/v1/jobs/{_q(job_id)}", project_id=project_id, wait_deadline=deadline)
 
     def wait_for_job(
         self,
@@ -1911,7 +1915,11 @@ class XbergClient(_BaseClient):
         backoff: BackoffStrategy = "exponential",
         project_id: str | None = None,
     ) -> list[ExtractionJobResponse]:
-        """Wait for many jobs, checking at most 100 outstanding IDs per status request."""
+        """Wait for many jobs, checking at most 100 outstanding IDs per status request.
+
+        Raises :class:`xberg_io_sdk.errors.TimeoutError` if ``timeout`` elapses first. A job ending in
+        ``failed`` or ``cancelled`` causes the wait to raise :class:`xberg_io_sdk.errors.XbergError`.
+        """
         wait = _BulkJobWait.start(job_ids, timeout)
         if wait.pending and project_id is not None:
             if not project_id.strip():
@@ -4481,11 +4489,10 @@ class AsyncXbergClient(_BaseClient):
         params = {k: v for k, v in (("limit", limit), ("offset", offset)) if v is not None}
         return await self._request_json("GET", "/v1/jobs", params=params or None, project_id=project_id)
 
-    async def cancel_job(self, job_id: str, *, project_id: str | None = None) -> None:
-        """Async equivalent of :meth:`XbergClient.cancel_job`."""
-        await self._request_json(
-            "DELETE", f"/v1/jobs/{_q(job_id)}", project_id=project_id, wait_deadline=time.monotonic() + self._timeout
-        )
+    async def cancel_job(self, job_id: str, *, project_id: str | None = None, timeout: float | None = None) -> None:
+        """Async equivalent of :meth:`XbergClient.cancel_job`, including its ``timeout`` override."""
+        deadline = time.monotonic() + (self._timeout if timeout is None else timeout)
+        await self._request_json("DELETE", f"/v1/jobs/{_q(job_id)}", project_id=project_id, wait_deadline=deadline)
 
     async def wait_for_job(
         self,
@@ -4522,7 +4529,11 @@ class AsyncXbergClient(_BaseClient):
         backoff: BackoffStrategy = "exponential",
         project_id: str | None = None,
     ) -> list[ExtractionJobResponse]:
-        """Wait for many jobs, checking at most 100 outstanding IDs per status request."""
+        """Wait for many jobs, checking at most 100 outstanding IDs per status request.
+
+        Raises :class:`xberg_io_sdk.errors.TimeoutError` if ``timeout`` elapses first. A job ending in
+        ``failed`` or ``cancelled`` causes the wait to raise :class:`xberg_io_sdk.errors.XbergError`.
+        """
         wait = _BulkJobWait.start(job_ids, timeout)
         if wait.pending and project_id is not None:
             if not project_id.strip():

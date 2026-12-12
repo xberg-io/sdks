@@ -407,6 +407,16 @@ export interface WaitOptions extends JobScopeParams {
 
 export interface ExtractAndWaitParams extends ExtractParams, WaitOptions {}
 
+export interface CancelJobOptions extends JobScopeParams {
+  /**
+   * How long a rate-limited cancel may wait for the server's `Retry-After` before throwing
+   * TimeoutError. Default: the client's request timeout. The cancel never retries sooner.
+   */
+  timeoutMs?: number;
+  /** Cancels the cancel request and any `Retry-After` wait it is in. */
+  signal?: AbortSignal;
+}
+
 export interface ListJobsParams extends JobScopeParams {
   limit?: number;
   offset?: number;
@@ -1461,12 +1471,13 @@ export class XbergClient {
   /**
    * Cancel a job (`DELETE /v1/jobs/{id}`). Idempotent: both a successful
    * cancellation and a job that already reached a terminal status answer
-   * `204`.
+   * `204`. A rate-limited cancel retries only after the server's `Retry-After`, within
+   * `options.timeoutMs` (default: the client's request timeout).
    */
-  public async cancelJob(jobId: string, scope: JobScopeParams = {}): Promise<void> {
-    const wait = this.jobWait(this.timeoutMs);
+  public async cancelJob(jobId: string, options: CancelJobOptions = {}): Promise<void> {
+    const wait = this.jobWait(options.timeoutMs ?? this.timeoutMs, options.signal);
     await this.requestJson("DELETE", `${JOBS_PATH}/${encodePathSegment(jobId)}`, {
-      params: await this.jobScope(scope, wait),
+      params: await this.jobScope(options, wait),
       wait,
     });
   }
@@ -1562,7 +1573,11 @@ export class XbergClient {
     }
   }
 
-  /** Wait for many jobs, checking at most 100 outstanding IDs per status request. */
+  /**
+   * Wait for many jobs, checking at most 100 outstanding IDs per status request. Throws
+   * {@link TimeoutError} if the wait exceeds `timeoutMs`. A job ending in `failed` or `cancelled`
+   * causes the wait to reject with {@link XbergError}.
+   */
   public async waitForJobs(jobIds: readonly string[], options: WaitOptions = {}): Promise<Job[]> {
     if (jobIds.length === 0) return [];
     const wait = this.jobWait(options.timeoutMs ?? DEFAULT_WAIT_TIMEOUT_MS, options.signal);

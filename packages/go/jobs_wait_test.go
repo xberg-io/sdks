@@ -447,16 +447,25 @@ func TestWaitForJobsRetriesRateLimitedTerminalMetadataByDefault(t *testing.T) {
 
 func TestCancelJobRetriesRateLimitsWithinOperationDeadline(t *testing.T) {
 	for _, tc := range []struct {
-		name      string
-		hint      string
-		wantCalls int
+		name           string
+		hint           string
+		clientTimeout  time.Duration
+		callerDeadline time.Duration
+		wantCalls      int
+		wantTimeout    time.Duration
 	}{
-		{name: "short hint", hint: "1", wantCalls: 2},
-		{name: "hint exceeds operation timeout", hint: "45", wantCalls: 1},
+		{name: "short hint", hint: "1", clientTimeout: 3 * time.Second, wantCalls: 2},
+		{name: "hint exceeds operation timeout", hint: "45", clientTimeout: 3 * time.Second, wantCalls: 1, wantTimeout: 3 * time.Second},
+		{name: "hint exceeds default timeout", hint: "45", wantCalls: 1, wantTimeout: 30 * time.Second},
+		{name: "caller deadline outlasts hint", hint: "45", clientTimeout: 3 * time.Second, callerDeadline: time.Minute, wantCalls: 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				var calls []time.Time
+				var options []xberg.Option
+				if tc.clientTimeout > 0 {
+					options = append(options, xberg.WithTimeout(tc.clientTimeout))
+				}
 				client := waitClient(t, func(r *http.Request) (*http.Response, error) {
 					if r.Method != http.MethodDelete {
 						return nil, fmt.Errorf("unexpected request %s %s", r.Method, r.URL)
@@ -468,17 +477,24 @@ func TestCancelJobRetriesRateLimitsWithinOperationDeadline(t *testing.T) {
 						return response, nil
 					}
 					return waitResponse(r, http.StatusNoContent, ""), nil
-				}, xberg.WithTimeout(3*time.Second))
-				err := client.CancelJob(context.Background(), jobUUID)
+				}, options...)
+				ctx := context.Background()
+				if tc.callerDeadline > 0 {
+					var cancel context.CancelFunc
+					ctx, cancel = context.WithTimeout(ctx, tc.callerDeadline)
+					defer cancel()
+				}
+				err := client.CancelJob(ctx, jobUUID)
 				if len(calls) != tc.wantCalls {
 					t.Fatalf("calls=%d, want %d, err=%v", len(calls), tc.wantCalls, err)
 				}
+				hint, _ := time.ParseDuration(tc.hint + "s")
 				if tc.wantCalls == 1 {
-					if !errors.Is(err, context.DeadlineExceeded) || time.Since(calls[0]) != 3*time.Second {
-						t.Fatalf("want operation deadline, got %v after %v", err, time.Since(calls[0]))
+					if !errors.Is(err, context.DeadlineExceeded) || time.Since(calls[0]) != tc.wantTimeout {
+						t.Fatalf("want operation deadline %v, got %v after %v", tc.wantTimeout, err, time.Since(calls[0]))
 					}
-				} else if err != nil || calls[1].Sub(calls[0]) < time.Second {
-					t.Fatalf("calls=%v err=%v", calls, err)
+				} else if err != nil || calls[1].Sub(calls[0]) < hint {
+					t.Fatalf("calls=%v err=%v, want a retry no sooner than %v", calls, err, hint)
 				}
 			})
 		})

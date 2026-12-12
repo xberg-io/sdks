@@ -6,6 +6,7 @@ import asyncio
 import gc
 import json
 import time
+from contextlib import nullcontext
 from typing import TYPE_CHECKING
 from uuid import UUID
 
@@ -610,6 +611,33 @@ def test_cancel_retries_a_rate_limit_after_the_server_delay(
     assert cancel.call_count == 2
     assert len(delays) == 1
     assert delays[0] >= 1
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+@pytest.mark.parametrize("timeout", [None, 60.0])
+async def test_cancel_honors_a_long_retry_after_only_within_the_caller_deadline(
+    base_url: str, api_key: str, monkeypatch: pytest.MonkeyPatch, asynchronous: bool, timeout: float | None
+) -> None:
+    sleeps = _fake_job_clock(monkeypatch)
+    job_id = "aaaaaaaa-1111-1111-1111-aaaaaaaaaaaa"
+    with respx.mock(assert_all_called=False) as router:
+        cancel = router.delete(f"{base_url}/v1/jobs/{job_id}").mock(
+            side_effect=[httpx.Response(429, headers={"Retry-After": "45"}), httpx.Response(204)]
+        )
+        expectation = pytest.raises(ClientTimeoutError) if timeout is None else nullcontext()
+        if asynchronous:
+            async with AsyncXbergClient(api_key=api_key, base_url=base_url) as client:
+                with expectation:
+                    await client.cancel_job(job_id, timeout=timeout)
+        else:
+            with XbergClient(api_key=api_key, base_url=base_url) as client, expectation:
+                client.cancel_job(job_id, timeout=timeout)
+    if timeout is None:
+        assert cancel.call_count == 1
+        assert sum(sleeps) == pytest.approx(30.0)
+    else:
+        assert cancel.call_count == 2
+        assert sleeps == [pytest.approx(45.01)]
 
 
 @respx.mock
