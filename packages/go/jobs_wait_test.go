@@ -125,6 +125,7 @@ func TestWaitForJobsLegacyFallbackRequiresRouterError(t *testing.T) {
 		{name: "application 404", code: "not_found", message: "project not found", status: http.StatusNotFound},
 		{name: "proxy 405", status: http.StatusMethodNotAllowed},
 		{name: "authorization", code: "forbidden", message: "Forbidden", status: http.StatusForbidden},
+		{name: "authentication", code: "unauthorized", message: "Unauthorized", status: http.StatusUnauthorized},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -151,6 +152,59 @@ func TestWaitForJobsLegacyFallbackRequiresRouterError(t *testing.T) {
 					}
 				} else if err != nil || reads[1].Sub(reads[0]) < 200*time.Millisecond {
 					t.Fatalf("expected paced fallback, reads=%v err=%v", reads, err)
+				}
+			})
+		})
+	}
+}
+
+func TestEnterpriseWaitForJobsBatchesAndCancelJobDeletes(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		options []xberg.Option
+	}{
+		{name: "explicit Enterprise target", options: []xberg.Option{xberg.WithTarget(xberg.TargetEnterprise)}},
+		{name: "target unset"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				var calls []string
+				client := waitClient(t, func(r *http.Request) (*http.Response, error) {
+					switch {
+					case r.Method == http.MethodPost && r.URL.Path == jobStatusPath:
+						var body statusRequestFixture
+						if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+							return nil, err
+						}
+						calls = append(calls, "POST "+strings.Join(body.JobIDs, ","))
+						rows := make([]string, len(body.JobIDs))
+						for index, id := range body.JobIDs {
+							rows[index] = fmt.Sprintf(`{"id":%q,"status":"completed"}`, id)
+						}
+						return waitResponse(r, http.StatusOK, `{"jobs":[`+strings.Join(rows, ",")+`]}`), nil
+					case r.Method == http.MethodGet:
+						id := strings.TrimPrefix(r.URL.Path, "/v1/jobs/")
+						calls = append(calls, "GET "+id)
+						return waitResponse(r, http.StatusOK, jobBody(id, "fixture.txt", "completed")), nil
+					case r.Method == http.MethodDelete:
+						calls = append(calls, "DELETE "+strings.TrimPrefix(r.URL.Path, "/v1/jobs/"))
+						return waitResponse(r, http.StatusNoContent, ""), nil
+					}
+					return nil, fmt.Errorf("unexpected request %s %s", r.Method, r.URL)
+				}, tc.options...)
+				jobs, err := client.WaitForJobs(context.Background(), []string{extractJobA, extractJobB}, nil)
+				if err != nil || len(jobs) != 2 {
+					t.Fatalf("WaitForJobs = %v, %v", jobs, err)
+				}
+				if err := client.CancelJob(context.Background(), extractJobB); err != nil {
+					t.Fatalf("CancelJob: %v", err)
+				}
+				if len(calls) != 4 || calls[0] != "POST "+extractJobA+","+extractJobB || calls[3] != "DELETE "+extractJobB {
+					t.Fatalf("calls = %v, want one batch POST, two detail GETs, one DELETE", calls)
+				}
+				reads := slices.Sorted(slices.Values(calls[1:3]))
+				if !slices.Equal(reads, []string{"GET " + extractJobA, "GET " + extractJobB}) {
+					t.Fatalf("detail reads = %v", reads)
 				}
 			})
 		})

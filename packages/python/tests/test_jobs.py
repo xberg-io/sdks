@@ -228,25 +228,30 @@ async def test_bulk_wait_deduplicates_polling_and_fetches_terminal_metadata(
     assert [route.call_count for route in details] == [1, 1]
 
 
-@pytest.mark.parametrize("timeout", [40.0, 100.0])
-def test_bulk_wait_obeys_long_retry_after_and_deadline(
-    base_url: str, api_key: str, monkeypatch: pytest.MonkeyPatch, timeout: float
-) -> None:
+def _fake_job_clock(monkeypatch: pytest.MonkeyPatch) -> list[float]:
+    """Drive the client's monotonic clock from its own sync and async sleeps; returns the recorded delays."""
     from types import SimpleNamespace
 
     from xberg_io_sdk import client as client_module
 
-    job_id = "aaaaaaaa-1111-1111-1111-aaaaaaaaaaaa"
-    clock = 0.0
     sleeps: list[float] = []
 
-    def advance(delay: float) -> None:
-        nonlocal clock
-        clock += delay
+    async def advance_async(delay: float) -> None:
         sleeps.append(delay)
 
-    monkeypatch.setattr(client_module, "time", SimpleNamespace(monotonic=lambda: clock, sleep=advance))
+    monkeypatch.setattr(client_module, "time", SimpleNamespace(monotonic=lambda: sum(sleeps), sleep=sleeps.append))
+    monkeypatch.setattr(client_module.asyncio, "sleep", advance_async)
     monkeypatch.setattr(client_module.secrets, "randbelow", lambda _: 10)
+    return sleeps
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+@pytest.mark.parametrize("timeout", [40.0, 100.0])
+async def test_bulk_wait_obeys_long_retry_after_and_deadline(
+    base_url: str, api_key: str, monkeypatch: pytest.MonkeyPatch, timeout: float, asynchronous: bool
+) -> None:
+    job_id = "aaaaaaaa-1111-1111-1111-aaaaaaaaaaaa"
+    sleeps = _fake_job_clock(monkeypatch)
     with respx.mock(assert_all_called=False) as router:
         status = router.post(f"{base_url}/v1/jobs/status").mock(
             side_effect=[
@@ -257,12 +262,20 @@ def test_bulk_wait_obeys_long_retry_after_and_deadline(
         detail = router.get(f"{base_url}/v1/jobs/{job_id}").mock(
             return_value=httpx.Response(200, json=make_job_payload(job_id=job_id, status="completed"))
         )
-        with XbergClient(api_key=api_key, base_url=base_url) as client:
-            if timeout < 65:
-                with pytest.raises(ClientTimeoutError):
-                    client.wait_for_jobs([job_id], timeout=timeout)
-            else:
-                assert str(client.wait_for_jobs([job_id], timeout=timeout)[0].id) == job_id
+        if asynchronous:
+            async with AsyncXbergClient(api_key=api_key, base_url=base_url) as client:
+                if timeout < 65:
+                    with pytest.raises(ClientTimeoutError):
+                        await client.wait_for_jobs([job_id], timeout=timeout)
+                else:
+                    assert str((await client.wait_for_jobs([job_id], timeout=timeout))[0].id) == job_id
+        else:
+            with XbergClient(api_key=api_key, base_url=base_url) as client:
+                if timeout < 65:
+                    with pytest.raises(ClientTimeoutError):
+                        client.wait_for_jobs([job_id], timeout=timeout)
+                else:
+                    assert str(client.wait_for_jobs([job_id], timeout=timeout)[0].id) == job_id
 
     can_retry = timeout > 65
     assert sleeps == [pytest.approx(min(timeout, 65.01))]
@@ -469,19 +482,113 @@ async def test_pro_legacy_bulk_wait_falls_back_on_the_archived_router_404(
     assert batch.call_count == detail.call_count == 1
 
 
-@pytest.mark.parametrize(("http_status", "code"), [(401, "unauthorized"), (404, "job_not_found")])
-def test_bulk_wait_does_not_fallback_on_application_errors(
-    base_url: str, api_key: str, http_status: int, code: str
+@pytest.mark.parametrize("asynchronous", [False, True])
+@pytest.mark.parametrize(
+    ("http_status", "code"), [(401, "unauthorized"), (404, "job_not_found"), (405, "job_route_disabled")]
+)
+async def test_bulk_wait_does_not_fallback_on_application_errors(
+    base_url: str, api_key: str, http_status: int, code: str, asynchronous: bool
 ) -> None:
     job_id = "aaaaaaaa-1111-1111-1111-aaaaaaaaaaaa"
     with respx.mock() as router:
         status = router.post(f"{base_url}/v1/jobs/status").mock(
             return_value=httpx.Response(http_status, json={"error": {"code": code}})
         )
-        with XbergClient(api_key=api_key, base_url=base_url) as client, pytest.raises(XbergError) as failure:
-            client.wait_for_jobs([job_id])
+        if asynchronous:
+            async with AsyncXbergClient(api_key=api_key, base_url=base_url) as client:
+                with pytest.raises(XbergError) as failure:
+                    await client.wait_for_jobs([job_id])
+        else:
+            with XbergClient(api_key=api_key, base_url=base_url) as client, pytest.raises(XbergError) as failure:
+                client.wait_for_jobs([job_id])
+    assert failure.value.status == http_status
     assert failure.value.code == code
     assert status.call_count == 1
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+async def test_bulk_wait_falls_back_on_a_method_not_allowed_route(
+    base_url: str, api_key: str, asynchronous: bool
+) -> None:
+    job_id = "aaaaaaaa-1111-1111-1111-aaaaaaaaaaaa"
+    with respx.mock() as router:
+        batch = router.post(f"{base_url}/v1/jobs/status").mock(
+            return_value=httpx.Response(405, json={"error": {"code": "method_not_allowed", "message": "nope"}})
+        )
+        detail = router.get(f"{base_url}/v1/jobs/{job_id}").mock(
+            return_value=httpx.Response(200, json=make_job_payload(job_id=job_id, status="completed"))
+        )
+        if asynchronous:
+            async with AsyncXbergClient(base_url=base_url, api_key=api_key) as client:
+                jobs = await client.wait_for_jobs([job_id])
+        else:
+            with XbergClient(base_url=base_url, api_key=api_key) as client:
+                jobs = client.wait_for_jobs([job_id])
+    assert [str(job.id) for job in jobs] == [job_id]
+    assert batch.call_count == detail.call_count == 1
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+@pytest.mark.parametrize("failure", [httpx.Response(503), httpx.ReadError("response lost")], ids=["503", "transport"])
+async def test_bulk_wait_retries_the_batch_status_read_when_retries_are_enabled(
+    base_url: str,
+    api_key: str,
+    monkeypatch: pytest.MonkeyPatch,
+    asynchronous: bool,
+    failure: httpx.Response | httpx.TransportError,
+) -> None:
+    _fake_job_clock(monkeypatch)
+    job_id = "aaaaaaaa-1111-1111-1111-aaaaaaaaaaaa"
+    with respx.mock() as router:
+        batch = router.post(f"{base_url}/v1/jobs/status").mock(
+            side_effect=[failure, httpx.Response(200, json={"jobs": [{"id": job_id, "status": "completed"}]})]
+        )
+        detail = router.get(f"{base_url}/v1/jobs/{job_id}").mock(
+            return_value=httpx.Response(200, json=make_job_payload(job_id=job_id, status="completed"))
+        )
+        if asynchronous:
+            async with AsyncXbergClient(base_url=base_url, api_key=api_key, retries=1) as client:
+                jobs = await client.wait_for_jobs([job_id], timeout=10.0)
+        else:
+            with XbergClient(base_url=base_url, api_key=api_key, retries=1) as client:
+                jobs = client.wait_for_jobs([job_id], timeout=10.0)
+    assert [str(job.id) for job in jobs] == [job_id]
+    assert batch.call_count == 2
+    assert detail.call_count == 1
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+@pytest.mark.parametrize("target", ["enterprise", None])
+async def test_enterprise_bulk_wait_and_cancel_use_the_batch_route(
+    base_url: str, api_key: str, asynchronous: bool, target: str | None
+) -> None:
+    first, second = "aaaaaaaa-1111-1111-1111-aaaaaaaaaaaa", "bbbbbbbb-2222-2222-2222-bbbbbbbbbbbb"
+    with respx.mock() as router:
+        batch = router.post(f"{base_url}/v1/jobs/status").mock(
+            return_value=httpx.Response(
+                200, json={"jobs": [{"id": first, "status": "completed"}, {"id": second, "status": "completed"}]}
+            )
+        )
+        details = [
+            router.get(f"{base_url}/v1/jobs/{job_id}").mock(
+                return_value=httpx.Response(200, json=make_job_payload(job_id=job_id, status="completed"))
+            )
+            for job_id in (first, second)
+        ]
+        cancel = router.delete(f"{base_url}/v1/jobs/{second}").mock(return_value=httpx.Response(204))
+        options = {"api_key": api_key, "base_url": base_url, **({"target": target} if target else {})}
+        if asynchronous:
+            async with AsyncXbergClient(**options) as client:
+                jobs = await client.wait_for_jobs([first, second], timeout=5.0)
+                await client.cancel_job(second)
+        else:
+            with XbergClient(**options) as client:
+                jobs = client.wait_for_jobs([first, second], timeout=5.0)
+                client.cancel_job(second)
+    assert [str(job.id) for job in jobs] == [first, second]
+    assert [json.loads(call.request.content) for call in batch.calls] == [{"job_ids": [first, second]}]
+    assert [route.call_count for route in details] == [1, 1]
+    assert cancel.call_count == 1
 
 
 @respx.mock

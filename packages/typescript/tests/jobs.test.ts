@@ -705,14 +705,85 @@ describe("waitForJob", () => {
   });
 
   it("surfaces authentication failure without probing individual jobs", async () => {
+    let requests = 0;
     server.use(
-      http.post(url("/v1/jobs/status"), () => HttpResponse.json({ error: { code: "unauthorized" } }, { status: 401 })),
+      http.post(url("/v1/jobs/status"), () => {
+        requests += 1;
+        return HttpResponse.json({ error: { code: "unauthorized" } }, { status: 401 });
+      }),
     );
     await expect(makeClient().waitForJobs(["aaaaaaaa-1111-1111-1111-aaaaaaaaaaaa"])).rejects.toMatchObject({
       status: 401,
       code: "unauthorized",
     });
+    expect(requests).toBe(1);
   });
+
+  it("falls back to paced single reads on the router's own Not Found", async () => {
+    const id = "aaaaaaaa-1111-1111-1111-aaaaaaaaaaaa";
+    const calls: string[] = [];
+    server.use(
+      http.post(url("/v1/jobs/status"), () => {
+        calls.push("batch");
+        return HttpResponse.json({ error: { code: "not_found", message: "Not Found" } }, { status: 404 });
+      }),
+      http.get(url(`/v1/jobs/${id}`), () => {
+        calls.push(id);
+        return HttpResponse.json(makeJob({ id, status: "completed" }));
+      }),
+    );
+    expect((await makeClient().waitForJobs([id])).map((job) => job.id)).toEqual([id]);
+    expect(calls).toEqual(["batch", id]);
+  });
+
+  it.each([
+    [404, { code: "job_not_found", message: "job not found" }],
+    [404, { code: "not_found", message: "project not found" }],
+    [405, { code: "job_route_disabled", message: "Method Not Allowed" }],
+  ])("does not fall back on an application %i error %j", async (status, error) => {
+    const calls: string[] = [];
+    server.use(
+      http.post(url("/v1/jobs/status"), () => {
+        calls.push("batch");
+        return HttpResponse.json({ error }, { status });
+      }),
+    );
+    await expect(makeClient().waitForJobs(["aaaaaaaa-1111-1111-1111-aaaaaaaaaaaa"])).rejects.toMatchObject({
+      status,
+      code: error.code,
+    });
+    expect(calls).toEqual(["batch"]);
+  });
+
+  it.each([{ target: "enterprise" as const }, {}])(
+    "waits in batches and cancels on Enterprise (%j)",
+    async (targetOption) => {
+      const ids = ["aaaaaaaa-1111-1111-1111-aaaaaaaaaaaa", "bbbbbbbb-2222-2222-2222-bbbbbbbbbbbb"];
+      const calls: string[] = [];
+      server.use(
+        http.post(url("/v1/jobs/status"), async ({ request }) => {
+          const body = (await request.json()) as { job_ids: string[] };
+          calls.push(`batch ${JSON.stringify(body)}`);
+          return HttpResponse.json({ jobs: body.job_ids.map((id) => ({ id, status: "completed" })) });
+        }),
+        http.get(url("/v1/jobs/:id"), ({ params }) => {
+          const id = String(params["id"]);
+          calls.push(`GET ${id}`);
+          return HttpResponse.json(makeJob({ id, status: "completed" }));
+        }),
+        http.delete(url("/v1/jobs/:id"), ({ params }) => {
+          calls.push(`DELETE ${String(params["id"])}`);
+          return new HttpResponse(null, { status: 204 });
+        }),
+      );
+      const client = new XbergClient({ apiKey: "k", baseUrl: TEST_BASE_URL, ...targetOption });
+      expect((await client.waitForJobs(ids)).map((job) => job.id)).toEqual(ids);
+      await client.cancelJob(ids[1] ?? "");
+      expect(calls[0]).toBe(`batch ${JSON.stringify({ job_ids: ids })}`);
+      expect(calls.slice(1, 3).sort()).toEqual([`GET ${ids[0]}`, `GET ${ids[1]}`]);
+      expect(calls.slice(3)).toEqual([`DELETE ${ids[1]}`]);
+    },
+  );
 
   it("chunks an active set into 100 IDs and treats a null entry as not found", async () => {
     const ids = Array.from(
