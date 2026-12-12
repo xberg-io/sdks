@@ -1,0 +1,71 @@
+name: live-deployments
+
+# Exercises the Python, TypeScript and Go SDKs, built from this checkout, against the live Pro and
+# Enterprise demo deployments with one project API key each. Never triggered by a pull request:
+# the keys live in the live-deployments environment, which only main and release tags may use. ~keep
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref:
+        description: "Git ref to check out and test (default: the triggering ref)"
+        type: string
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  sdk:
+    name: ${{ matrix.language }} against ${{ matrix.tier }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: live-deployments
+    # One group per tier and language: a tier-only group would let the third queued sibling of a run
+    # cancel the second, since a concurrency group holds one running and one pending job. ~keep
+    concurrency:
+      group: live-deployments-${{ matrix.tier }}-${{ matrix.language }}
+      cancel-in-progress: false
+    strategy:
+      fail-fast: false
+      matrix:
+        tier: [pro, enterprise]
+        language: [python, typescript, go]
+        include:
+          - tier: pro
+            url_var: XBERG_PRO_LIVE_URL
+            key_secret: XBERG_PRO_LIVE_API_KEY
+          - tier: enterprise
+            url_var: XBERG_ENTERPRISE_LIVE_URL
+            key_secret: XBERG_ENTERPRISE_LIVE_API_KEY
+          - language: python
+            tools: python uv yq
+          - language: typescript
+            tools: node pnpm yq
+          - language: go
+            tools: go yq
+    env:
+      XBERG_LIVE_TIER: ${{ matrix.tier }}
+      XBERG_LIVE_BASE_URL: ${{ vars[matrix.url_var] }}
+      XBERG_LIVE_RUN_ID: ${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: xberg-io/actions/setup-mise@v1
+        with:
+          install-args: ${{ matrix.tools }}
+      - name: Install Python dependencies
+        if: matrix.language == 'python'
+        run: uv sync
+      - name: Install TypeScript dependencies
+        if: matrix.language == 'typescript'
+        run: pnpm install --frozen-lockfile
+      - name: Run the deployment census
+        env:
+          XBERG_API_KEY: ${{ secrets[matrix.key_secret] }}
+        run: mise run live:deployment:${{ matrix.language }}
