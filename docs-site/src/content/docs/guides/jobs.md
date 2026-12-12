@@ -109,10 +109,12 @@ than the per-request timeout — the poll itself is always a short status read; 
 needs to span the whole extraction.
 
 `wait_for_jobs` / `waitForJobs` / `WaitForJobs` return results in the caller's original order, including
-repeated IDs. Pro and Enterprise 0.8.10 check up to 100 unique outstanding IDs per
-`POST /v1/jobs/status` request. The SDK falls back to paced individual reads on older versions,
-including Pro 0.8.7, when the server reports that the batch route is absent. Other batch failures surface as errors. All three clients apply poll
-rate-limit cooldowns across waits on the same client. Cancellation uses a separate cooldown.
+repeated IDs. On both Pro and Enterprise 0.8.10 or later, they check up to 100 unique outstanding
+IDs per `POST /v1/jobs/status` request. The SDK falls back to paced individual reads on older
+versions, including Pro 0.8.7, when the server reports that the batch route is absent. Other batch
+failures surface as errors. A job ending in `failed` or `cancelled` causes the wait to raise. All
+three clients apply poll rate-limit cooldowns across waits on the same client. Cancellation uses a
+separate cooldown.
 
 `extract_and_wait` / `extractAndWait` / `ExtractAndWait` combine submit and wait in one call — see
 the quickstart for the single-document form.
@@ -129,6 +131,45 @@ for this operation. Pass `project_id` in Python, `projectId` in TypeScript, or c
 `cancel_job` / `cancelJob` / `CancelJob` issues `DELETE /v1/jobs/{id}` and is idempotent: a job
 already in a terminal state also answers 204. `list_jobs` / `listJobs` / `ListJobs` paginates
 `GET /v1/jobs` with `limit`/`offset`.
+
+A rate-limited cancel retries only after the server's `Retry-After`, and by default only within the
+client's request timeout (30 seconds unless configured). To wait out a longer `Retry-After`, give
+the cancel its own deadline: `timeout` in Python, `timeoutMs` in TypeScript, or a context deadline
+in Go. When the delay would outlast that deadline, the cancel raises a timeout without sending
+again, so you can retry it later:
+
+```python title="Python"
+from xberg_io_sdk.errors import TimeoutError as XbergTimeoutError
+
+try:
+    client.cancel_job(str(job.id), timeout=120)
+except XbergTimeoutError:
+    print("still rate limited after 120s; try cancelling again later")
+```
+
+```ts title="TypeScript"
+import { TimeoutError } from "@xberg-io/sdk";
+
+try {
+  await client.cancelJob(job.id, { timeoutMs: 120_000 });
+} catch (err) {
+  if (err instanceof TimeoutError) {
+    console.log("still rate limited after 120s; try cancelling again later");
+  } else {
+    throw err;
+  }
+}
+```
+
+```go title="Go"
+cancelCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+defer cancel()
+if err := client.CancelJob(cancelCtx, job.Id.String()); errors.Is(err, context.DeadlineExceeded) {
+    fmt.Println("still rate limited after 2m; try cancelling again later")
+} else if err != nil {
+    log.Fatal(err)
+}
+```
 
 ## Partial success
 
