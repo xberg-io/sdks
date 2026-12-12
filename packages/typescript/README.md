@@ -129,7 +129,8 @@ Xberg Pro only: `login`, `authConfig`, `getRagConfig` / `setRagConfig`,
 control plane — `listProjects` / `createProject`, `listApiKeys` / `createApiKey` /
 `revokeApiKey`, `listIntegrations` / `createIntegration` / `getIntegration` /
 `deleteIntegration`, `connectIntegration` / `disconnectIntegration`,
-`listIntegrationDocuments` / `fetchIntegrationDocument`.
+`listIntegrationDocuments` / `fetchIntegrationDocument`, and with a signed human session
+`proListMembers` / `proRemoveMember`.
 
 Xberg Enterprise only: `enterpriseHealthz`, `getDocument`, `versions`, `diff` / `getDiffJob`,
 `listExtractionEvents`, `listSubscriptionDeliveries` / `getSubscriptionDelivery`.

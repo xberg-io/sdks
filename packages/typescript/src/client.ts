@@ -888,6 +888,20 @@ export class XbergClient {
     });
   }
 
+  /**
+   * Pro only: remove an ordinary teammate by exact membership ID (not user ID) with a signed owner session.
+   * A teammate who still owns a room rejects with an `XbergError` of status 409; transfer the rooms first.
+   */
+  public async proRemoveMember(projectId: string, membershipId: string, options: ProInvitationOptions): Promise<void> {
+    await this.requireTier("pro", "proRemoveMember");
+    return this.requestJson("DELETE", `${this.projectPath(projectId)}/members/${encodePathSegment(membershipId)}`, {
+      headers: this.projectSelection(options),
+      omitProjectHeader: options.projectId === undefined,
+      bearerToken: requiredSessionToken(options.sessionToken),
+      retryUncertainWrite: false,
+    });
+  }
+
   /** Pro only: list a project's pending invitations, without their tokens. */
   public async proListInvitations(
     projectId: string,

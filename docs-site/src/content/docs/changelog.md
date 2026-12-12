@@ -10,6 +10,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Remove an ordinary Pro project teammate by membership ID with a signed owner session.
+
+### Changed
+
+- Align Go, Python and TypeScript with the Pro 0.8.17 API.
+
 ## [0.16.0] - 2026-12-11
 
 ### Added

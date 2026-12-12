@@ -232,6 +232,7 @@ Pro projects, keys, integrations, and project invitations.
 | `proUpdateProject` |  |
 | `proDeleteProject` |  |
 | `proListMembers` |  |
+| `proRemoveMember` | Pro only: remove an ordinary teammate by exact membership ID (not user ID) with a signed owner session. |
 | `proListInvitations` |  |
 | `proGetInvitationCapabilities` |  |
 | `proInviteUser` |  |

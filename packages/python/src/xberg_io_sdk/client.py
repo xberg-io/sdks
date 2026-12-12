@@ -2477,6 +2477,21 @@ class XbergClient(_BaseClient):
         )
         return ProListMembersResponse.from_dict(_expect_object(payload, "project member list"))
 
+    def pro_remove_member(self, project_id: str, membership_id: str, *, session_token: str) -> None:
+        """Pro Standard: remove an ordinary teammate's exact membership (not user) ID with a signed owner session.
+
+        A teammate who still owns a room raises ``XbergError`` with status 409; transfer the rooms first.
+        """
+        _check_session_token(session_token, required=True)
+        self._require_tier("pro", "pro_remove_member")
+        self._request_json(
+            "DELETE",
+            f"/v1/projects/{_q(project_id)}/members/{_q(membership_id)}",
+            token=session_token,
+            omit_project_header=True,
+            one_time_write=True,
+        )
+
     def pro_list_invitations(
         self, project_id: str, *, session_token: str, limit: int | None = None, offset: int | None = None
     ) -> ProListInvitationsResponse:
@@ -5081,6 +5096,21 @@ class AsyncXbergClient(_BaseClient):
             omit_project_header=True,
         )
         return ProListMembersResponse.from_dict(_expect_object(payload, "project member list"))
+
+    async def pro_remove_member(self, project_id: str, membership_id: str, *, session_token: str) -> None:
+        """Pro Standard: remove an ordinary teammate's exact membership (not user) ID with a signed owner session.
+
+        A teammate who still owns a room raises ``XbergError`` with status 409; transfer the rooms first.
+        """
+        _check_session_token(session_token, required=True)
+        await self._require_tier("pro", "pro_remove_member")
+        await self._request_json(
+            "DELETE",
+            f"/v1/projects/{_q(project_id)}/members/{_q(membership_id)}",
+            token=session_token,
+            omit_project_header=True,
+            one_time_write=True,
+        )
 
     async def pro_list_invitations(
         self, project_id: str, *, session_token: str, limit: int | None = None, offset: int | None = None

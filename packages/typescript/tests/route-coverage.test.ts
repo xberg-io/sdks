@@ -4,6 +4,7 @@ import {
   PreconditionFailedError,
   ValidationError,
   XbergClient,
+  XbergError,
   type PresetSuggestionRequest,
   type XbergClientOptions,
 } from "../src/index.js";
@@ -254,6 +255,37 @@ it("reads Pro project members, pending invitations and invitation capabilities w
     expect(headers.has("x-project-id")).toBe(false);
   }
   await expect(client.proListMembers("project", { sessionToken: " " })).rejects.toBeInstanceOf(ValidationError);
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it("removes a Pro teammate by membership ID once, and surfaces the room-owner conflict", async () => {
+  const { client, fetch } = transport("pro", { retries: 2 });
+  const scope = { sessionToken: "verified-owner" };
+  const url = dataUrl + "/v1/projects/project%2Fid/members/membership%2Fid";
+  fetch.mockResolvedValueOnce(new Response(null, { status: 204 }));
+  expect(await client.proRemoveMember("project/id", "membership/id", scope)).toBeUndefined();
+  const { headers } = expectRequest(fetch, "DELETE", url);
+  expect(headers.get("authorization")).toBe("Bearer verified-owner");
+  expect(headers.has("x-project-id")).toBe(false);
+
+  const conflict = { error: { code: "member.owns_room", message: "The teammate owns a room" } };
+  fetch.mockResolvedValueOnce(Response.json(conflict, { status: 409 }));
+  const rejected = await client.proRemoveMember("project/id", "membership/id", scope).catch((error: unknown) => error);
+  expect(rejected).toBeInstanceOf(XbergError);
+  expect(rejected).toMatchObject({ status: 409, code: "member.owns_room", message: "The teammate owns a room" });
+  expectRequest(fetch, "DELETE", url);
+
+  await expect(client.proRemoveMember("project", "membership", { sessionToken: " " })).rejects.toBeInstanceOf(
+    ValidationError,
+  );
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it("refuses Pro teammate removal on Enterprise before any request", async () => {
+  const { client, fetch } = transport("enterprise");
+  await expect(client.proRemoveMember("project", "membership", { sessionToken: "verified-owner" })).rejects.toThrow(
+    /proRemoveMember\(\) is not available on the 'enterprise' tier/,
+  );
   expect(fetch).not.toHaveBeenCalled();
 });
 

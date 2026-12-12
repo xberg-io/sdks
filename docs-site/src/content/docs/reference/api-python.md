@@ -232,6 +232,7 @@ Pro projects, keys, integrations, and project invitations.
 | `pro_update_project` | Pro only: rename a project. |
 | `pro_delete_project` | Pro only: soft-delete a project and revoke its API keys. |
 | `pro_list_members` | Pro Standard: list a project's members with a signed human session (paginated). |
+| `pro_remove_member` | Pro Standard: remove an ordinary teammate's exact membership (not user) ID with a signed owner session. |
 | `pro_list_invitations` | Pro Standard: list a project's pending invitations, without their tokens, with a signed human session. |
 | `pro_get_invitation_capabilities` | Pro Standard: check whether the signed-in account can invite project teammates, and with which roles. |
 | `pro_invite_user` | Pro Standard: invite a verified email with a signed human session. Deliver the returned token privately. |
