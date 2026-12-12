@@ -344,6 +344,15 @@ class Operation(NamedTuple):
             {"limit": 2, "session_token": TOKEN},
         ),
         Operation(
+            "pro_remove_member",
+            "DELETE",
+            f"/v1/projects/{PROJECT}/members/{INVITE}",
+            (PROJECT, INVITE),
+            None,
+            {"session_token": TOKEN},
+            status=204,
+        ),
+        Operation(
             "pro_list_invitations",
             "GET",
             f"{INVITE_PATH}?offset=1",
@@ -524,6 +533,13 @@ def test_pro_invitation_rejects_missing_or_blank_human_session(base_url: str, ap
     [
         ("pro_invite_user", "POST", INVITE_PATH, (PROJECT, INVITATION_BODY), {"session_token": TOKEN}),
         ("pro_revoke_invitation", "DELETE", f"{INVITE_PATH}/{INVITE}", (PROJECT, INVITE), {"session_token": TOKEN}),
+        (
+            "pro_remove_member",
+            "DELETE",
+            f"/v1/projects/{PROJECT}/members/{INVITE}",
+            (PROJECT, INVITE),
+            {"session_token": TOKEN},
+        ),
         ("pro_accept_invitation", "POST", "/v1/invitations/accept", ({"token": INVITE},), {"session_token": TOKEN}),
         (
             "set_pro_room_publication",
@@ -587,6 +603,49 @@ async def test_pro_invite_and_revoke_use_the_path_project_without_an_inherited_s
         assert "X-Project-ID" not in wire.headers
         assert wire.headers["Authorization"] == f"Bearer {TOKEN}"
         assert not wire.url.query
+
+
+@pytest.mark.parametrize("client_type", [XbergClient, AsyncXbergClient])
+@respx.mock
+async def test_pro_remove_member_surfaces_the_room_owner_conflict(
+    base_url: str, api_key: str, client_type: type[XbergClient | AsyncXbergClient]
+) -> None:
+    error = {"error": {"code": "member.owns_room", "message": "The teammate owns a room"}}
+    route = respx.delete(f"{base_url}/v1/projects/{PROJECT}/members/{INVITE}").respond(409, json=error)
+    client = client_type(api_key=api_key, base_url=base_url, target="pro", retries=2)
+    if isinstance(client, AsyncXbergClient):
+        async with client:
+            with pytest.raises(XbergError) as raised:
+                await client.pro_remove_member(PROJECT, INVITE, session_token=TOKEN)
+    else:
+        with client, pytest.raises(XbergError) as raised:
+            client.pro_remove_member(PROJECT, INVITE, session_token=TOKEN)
+    assert raised.value.status_code == 409
+    assert raised.value.code == "member.owns_room"
+    assert raised.value.message == "The teammate owns a room"
+    assert route.call_count == 1
+
+
+@pytest.mark.parametrize("client_type", [XbergClient, AsyncXbergClient])
+@pytest.mark.parametrize("token", [TOKEN, " "])
+@respx.mock
+async def test_pro_remove_member_is_refused_off_pro_before_any_request(
+    base_url: str, api_key: str, client_type: type[XbergClient | AsyncXbergClient], token: str
+) -> None:
+    client = client_type(api_key=api_key, base_url=base_url, target="enterprise")
+    expected = (
+        pytest.raises(ValueError, match="session_token")
+        if token.strip() == ""
+        else pytest.raises(XbergError, match=r"pro_remove_member\(\) is not available on the 'enterprise' tier")
+    )
+    if isinstance(client, AsyncXbergClient):
+        async with client:
+            with expected:
+                await client.pro_remove_member(PROJECT, INVITE, session_token=token)
+    else:
+        with client, expected:
+            client.pro_remove_member(PROJECT, INVITE, session_token=token)
+    assert len(respx.calls) == 0
 
 
 @pytest.mark.parametrize("client_type", [XbergClient, AsyncXbergClient])

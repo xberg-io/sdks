@@ -203,6 +203,7 @@ GROUPS: list[tuple[str, str, list[str]]] = [
             "pro_update_project",
             "pro_delete_project",
             "pro_list_members",
+            "pro_remove_member",
             "pro_list_invitations",
             "pro_get_invitation_capabilities",
             "pro_invite_user",

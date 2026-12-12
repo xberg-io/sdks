@@ -125,6 +125,7 @@ func TestWaitForJobsLegacyFallbackRequiresRouterError(t *testing.T) {
 		{name: "application 404", code: "not_found", message: "project not found", status: http.StatusNotFound},
 		{name: "proxy 405", status: http.StatusMethodNotAllowed},
 		{name: "authorization", code: "forbidden", message: "Forbidden", status: http.StatusForbidden},
+		{name: "authentication", code: "unauthorized", message: "Unauthorized", status: http.StatusUnauthorized},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -151,6 +152,59 @@ func TestWaitForJobsLegacyFallbackRequiresRouterError(t *testing.T) {
 					}
 				} else if err != nil || reads[1].Sub(reads[0]) < 200*time.Millisecond {
 					t.Fatalf("expected paced fallback, reads=%v err=%v", reads, err)
+				}
+			})
+		})
+	}
+}
+
+func TestEnterpriseWaitForJobsBatchesAndCancelJobDeletes(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		options []xberg.Option
+	}{
+		{name: "explicit Enterprise target", options: []xberg.Option{xberg.WithTarget(xberg.TargetEnterprise)}},
+		{name: "target unset"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				var calls []string
+				client := waitClient(t, func(r *http.Request) (*http.Response, error) {
+					switch {
+					case r.Method == http.MethodPost && r.URL.Path == jobStatusPath:
+						var body statusRequestFixture
+						if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+							return nil, err
+						}
+						calls = append(calls, "POST "+strings.Join(body.JobIDs, ","))
+						rows := make([]string, len(body.JobIDs))
+						for index, id := range body.JobIDs {
+							rows[index] = fmt.Sprintf(`{"id":%q,"status":"completed"}`, id)
+						}
+						return waitResponse(r, http.StatusOK, `{"jobs":[`+strings.Join(rows, ",")+`]}`), nil
+					case r.Method == http.MethodGet:
+						id := strings.TrimPrefix(r.URL.Path, "/v1/jobs/")
+						calls = append(calls, "GET "+id)
+						return waitResponse(r, http.StatusOK, jobBody(id, "fixture.txt", "completed")), nil
+					case r.Method == http.MethodDelete:
+						calls = append(calls, "DELETE "+strings.TrimPrefix(r.URL.Path, "/v1/jobs/"))
+						return waitResponse(r, http.StatusNoContent, ""), nil
+					}
+					return nil, fmt.Errorf("unexpected request %s %s", r.Method, r.URL)
+				}, tc.options...)
+				jobs, err := client.WaitForJobs(context.Background(), []string{extractJobA, extractJobB}, nil)
+				if err != nil || len(jobs) != 2 {
+					t.Fatalf("WaitForJobs = %v, %v", jobs, err)
+				}
+				if err := client.CancelJob(context.Background(), extractJobB); err != nil {
+					t.Fatalf("CancelJob: %v", err)
+				}
+				if len(calls) != 4 || calls[0] != "POST "+extractJobA+","+extractJobB || calls[3] != "DELETE "+extractJobB {
+					t.Fatalf("calls = %v, want one batch POST, two detail GETs, one DELETE", calls)
+				}
+				reads := slices.Sorted(slices.Values(calls[1:3]))
+				if !slices.Equal(reads, []string{"GET " + extractJobA, "GET " + extractJobB}) {
+					t.Fatalf("detail reads = %v", reads)
 				}
 			})
 		})
@@ -393,16 +447,25 @@ func TestWaitForJobsRetriesRateLimitedTerminalMetadataByDefault(t *testing.T) {
 
 func TestCancelJobRetriesRateLimitsWithinOperationDeadline(t *testing.T) {
 	for _, tc := range []struct {
-		name      string
-		hint      string
-		wantCalls int
+		name           string
+		hint           string
+		clientTimeout  time.Duration
+		callerDeadline time.Duration
+		wantCalls      int
+		wantTimeout    time.Duration
 	}{
-		{name: "short hint", hint: "1", wantCalls: 2},
-		{name: "hint exceeds operation timeout", hint: "45", wantCalls: 1},
+		{name: "short hint", hint: "1", clientTimeout: 3 * time.Second, wantCalls: 2},
+		{name: "hint exceeds operation timeout", hint: "45", clientTimeout: 3 * time.Second, wantCalls: 1, wantTimeout: 3 * time.Second},
+		{name: "hint exceeds default timeout", hint: "45", wantCalls: 1, wantTimeout: 30 * time.Second},
+		{name: "caller deadline outlasts hint", hint: "45", clientTimeout: 3 * time.Second, callerDeadline: time.Minute, wantCalls: 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				var calls []time.Time
+				var options []xberg.Option
+				if tc.clientTimeout > 0 {
+					options = append(options, xberg.WithTimeout(tc.clientTimeout))
+				}
 				client := waitClient(t, func(r *http.Request) (*http.Response, error) {
 					if r.Method != http.MethodDelete {
 						return nil, fmt.Errorf("unexpected request %s %s", r.Method, r.URL)
@@ -414,17 +477,24 @@ func TestCancelJobRetriesRateLimitsWithinOperationDeadline(t *testing.T) {
 						return response, nil
 					}
 					return waitResponse(r, http.StatusNoContent, ""), nil
-				}, xberg.WithTimeout(3*time.Second))
-				err := client.CancelJob(context.Background(), jobUUID)
+				}, options...)
+				ctx := context.Background()
+				if tc.callerDeadline > 0 {
+					var cancel context.CancelFunc
+					ctx, cancel = context.WithTimeout(ctx, tc.callerDeadline)
+					defer cancel()
+				}
+				err := client.CancelJob(ctx, jobUUID)
 				if len(calls) != tc.wantCalls {
 					t.Fatalf("calls=%d, want %d, err=%v", len(calls), tc.wantCalls, err)
 				}
+				hint, _ := time.ParseDuration(tc.hint + "s")
 				if tc.wantCalls == 1 {
-					if !errors.Is(err, context.DeadlineExceeded) || time.Since(calls[0]) != 3*time.Second {
-						t.Fatalf("want operation deadline, got %v after %v", err, time.Since(calls[0]))
+					if !errors.Is(err, context.DeadlineExceeded) || time.Since(calls[0]) != tc.wantTimeout {
+						t.Fatalf("want operation deadline %v, got %v after %v", tc.wantTimeout, err, time.Since(calls[0]))
 					}
-				} else if err != nil || calls[1].Sub(calls[0]) < time.Second {
-					t.Fatalf("calls=%v err=%v", calls, err)
+				} else if err != nil || calls[1].Sub(calls[0]) < hint {
+					t.Fatalf("calls=%v err=%v, want a retry no sooner than %v", calls, err, hint)
 				}
 			})
 		})

@@ -145,7 +145,7 @@ Tier-specific methods are capability-gated — calling one against the wrong tie
 raises a clear error instead of a raw 404:
 
 - **Pro only:** `login`, `auth_config`, `get_rag_config`/`set_rag_config`, `get_license_info`, `put_local_upload`
-- **Pro only (control plane):** `list_projects`/`create_project`, `list_api_keys`/`create_api_key`/`revoke_api_key`, `list_integrations`/`create_integration`/`get_integration`/`delete_integration`, `connect_integration`/`disconnect_integration`, `list_integration_documents`/`fetch_integration_document`, and with a signed human session `pro_list_members`, `pro_list_invitations`, `pro_get_invitation_capabilities`, `pro_invite_user`, `pro_revoke_invitation`, `pro_accept_invitation`
+- **Pro only (control plane):** `list_projects`/`create_project`, `list_api_keys`/`create_api_key`/`revoke_api_key`, `list_integrations`/`create_integration`/`get_integration`/`delete_integration`, `connect_integration`/`disconnect_integration`, `list_integration_documents`/`fetch_integration_document`, and with a signed human session `pro_list_members`, `pro_remove_member`, `pro_list_invitations`, `pro_get_invitation_capabilities`, `pro_invite_user`, `pro_revoke_invitation`, `pro_accept_invitation`
 - **Enterprise only:** `enterprise_healthz` (returns `EnterpriseHealth`: `tier`, `rag`, `auto_tune`, `data_rooms`, decoded leniently), `versions`, `get_document`, `diff`/`get_diff_job`, `list_extraction_events`, `list_subscription_deliveries`/`get_subscription_delivery`
 - **Both tiers (data rooms)** — use `list_documents`, room management, item ordering,
   `download_room_item`, `list_room_members`, `list_room_eligible_members`, `add_room_member`,

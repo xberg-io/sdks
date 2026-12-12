@@ -324,6 +324,48 @@ func TestEditionProProjectMembershipReadsUseHumanSession(t *testing.T) {
 	}
 }
 
+func TestEditionProRemoveMemberSendsOneDeleteAndSurfacesRoomOwnerConflict(t *testing.T) {
+	t.Parallel()
+	const auth = "Bearer owner-session-fixture"
+	path := "/v1/projects/" + testRoomID + "/members/membership%2Fid"
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		editionRequest{"DELETE", path, auth, "", "", ""}.check(t, r)
+		if calls.Add(1) == 1 {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusConflict)
+		_, _ = io.WriteString(w, `{"error":{"code":"member.owns_room","message":"The teammate owns a room"}}`)
+	}))
+	defer server.Close()
+	c := mustClient(t, xberg.WithTarget(xberg.TargetPro), xberg.WithBaseURL(server.URL),
+		xberg.WithAPIKey("store-data-plane-fixture"), xberg.WithRetries(2))
+	ctx := xberg.WithProProject(context.Background(), "ambient-project")
+	if err := c.ProRemoveMember(ctx, testRoomID, "membership/id", "owner-session-fixture"); err != nil {
+		t.Fatalf("remove member: %v", err)
+	}
+	err := c.ProRemoveMember(ctx, testRoomID, "membership/id", "owner-session-fixture")
+	var conflict *xberg.XbergError
+	if !errors.As(err, &conflict) || conflict.Status != http.StatusConflict || conflict.Code != "member.owns_room" ||
+		conflict.Message != "The teammate owns a room" {
+		t.Fatalf("room owner removal = %v, want XbergError 409 member.owns_room", err)
+	}
+	if got := calls.Load(); got != 2 {
+		t.Fatalf("DELETE calls = %d, want 2 (one per removal, no 409 retry)", got)
+	}
+	if err := c.ProRemoveMember(ctx, testRoomID, "membership/id", " "); err == nil {
+		t.Fatal("blank session token was accepted")
+	}
+	enterprise := mustClient(t, xberg.WithTarget(xberg.TargetEnterprise), xberg.WithBaseURL(newRefusingServer(t)))
+	var tier *xberg.TierError
+	if err := enterprise.ProRemoveMember(ctx, testRoomID, "membership/id", "owner-session-fixture"); !errors.As(err, &tier) ||
+		tier.Required != "pro" {
+		t.Fatalf("Enterprise ProRemoveMember = %v, want TierError requiring pro", err)
+	}
+}
+
 func TestEditionProPublicationPreservesReviewVersionAndErrors(t *testing.T) {
 	t.Parallel()
 	const auth = "Bearer publisher-fixture"

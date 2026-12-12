@@ -439,6 +439,19 @@ func (c *Client) ProListMembers(ctx context.Context, projectID string, limit, of
 	return &out, nil
 }
 
+// ProRemoveMember removes an ordinary teammate's exact membership (not user)
+// ID using a verified Pro owner session
+// (DELETE /v1/projects/{projectID}/members/{membershipID}). A teammate who
+// still owns a room yields a 409 *XbergError; transfer the rooms first.
+func (c *Client) ProRemoveMember(ctx context.Context, projectID, membershipID, sessionToken string) error {
+	if err := c.requireTier(ctx, TargetPro, "ProRemoveMember"); err != nil {
+		return err
+	}
+	path := projectPath(projectID, "/members/"+escapePathSegment(membershipID))
+	spec := requestSpec{method: methodDelete, path: path, noConnectionRetry: true, retryRequiresOptIn: true}
+	return c.callSessionJSON(ctx, sessionToken, spec, nil, nil)
+}
+
 // ProListInvitations lists a project's pending invitations, without their
 // tokens, using a verified Pro OIDC session
 // (GET /v1/projects/{projectID}/invitations, paginated).

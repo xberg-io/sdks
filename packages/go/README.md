@@ -71,7 +71,8 @@ control plane — projects
 (`ListProjects`, `CreateProject`), API keys (`ListAPIKeys`, `CreateAPIKey`,
 `RevokeAPIKey`) and integrations (`ListIntegrations`, `CreateIntegration`,
 `GetIntegration`, `DeleteIntegration`, `ConnectIntegration`,
-`DisconnectIntegration`, `ListIntegrationDocuments`, `FetchIntegrationDocument`).
+`DisconnectIntegration`, `ListIntegrationDocuments`, `FetchIntegrationDocument`),
+and with a signed human session project members (`ProListMembers`, `ProRemoveMember`).
 Enterprise-only: `EnterpriseHealthz`, `GetDocument`, `Versions`, `Diff`, `GetDiffJob`,
 `ListExtractionEvents`, the webhook-subscription delivery history
 (`ListSubscriptionDeliveries`, `GetSubscriptionDelivery`), `GetRoomItemContent`, `GetRoomItemPage`

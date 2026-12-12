@@ -236,6 +236,7 @@ Pro projects, keys, integrations, and project invitations.
 | `ProUpdateProject` | ProUpdateProject renames a project |
 | `ProDeleteProject` | ProDeleteProject soft-deletes a project and revokes its API keys |
 | `ProListMembers` | ProListMembers lists a project's members using a verified Pro OIDC session (GET /v1/projects/{projectID}/members, paginated). |
+| `ProRemoveMember` | ProRemoveMember removes an ordinary teammate's exact membership (not user) ID using a verified Pro owner session (DELETE /v1/projects/{projectID}/members/{membershipID}) |
 | `ProListInvitations` | ProListInvitations lists a project's pending invitations, without their tokens, using a verified Pro OIDC session (GET /v1/projects/{projectID}/invitations, paginated). |
 | `ProGetInvitationCapabilities` | ProGetInvitationCapabilities reports whether the signed-in account can invite project teammates (GET /v1/projects/{projectID}/invitations/capabilities). |
 | `ProInviteUser` | ProInviteUser creates a project invitation using a verified Pro OIDC session. |

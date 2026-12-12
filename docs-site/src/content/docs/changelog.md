@@ -10,6 +10,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Remove an ordinary Pro project teammate by membership ID with a signed owner session.
+- Give a job cancel its own deadline (`timeout` in Python, `timeoutMs` or `signal` in TypeScript, a later context
+  deadline in Go) to wait out a `Retry-After` longer than the client's request timeout.
+
+### Changed
+
+- Align Go, Python and TypeScript with the Pro 0.8.17 API.
+
+### Fixed
+
+- The 0.15.0 entry for batched job status names only Pro; Enterprise 0.8.10 and later also answer
+  `POST /v1/jobs/status`, and the SDK waits with it on both editions.
+
 ## [0.16.0] - 2026-12-11
 
 ### Added
