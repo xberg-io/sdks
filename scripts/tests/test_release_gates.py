@@ -12,7 +12,15 @@ import pytest
 from ruamel.yaml import YAML
 
 ROOT = Path(__file__).resolve().parents[2]
-GATES = ("validate-versions", "validate-go", "check-pypi", "check-npm", "build-python", "build-typescript")
+GATES = (
+    "validate-versions",
+    "validate-go",
+    "live-deployments",
+    "check-pypi",
+    "check-npm",
+    "build-python",
+    "build-typescript",
+)
 
 
 def release_condition(expression: str, results: dict[str, str], *, dry_run: bool = False) -> bool:
@@ -85,7 +93,7 @@ def test_dispatch_builds_and_validates_the_requested_release_tag() -> None:
     checkouts = {
         name: [step for step in job["steps"] if step.get("uses", "").startswith("actions/checkout@")]
         for name, job in workflow["jobs"].items()
-        if any(step.get("uses", "").startswith("actions/checkout@") for step in job["steps"])
+        if any(step.get("uses", "").startswith("actions/checkout@") for step in job.get("steps", []))
     }
     assert set(checkouts) == {
         "validate-versions",
@@ -161,3 +169,14 @@ def test_registry_probe_distinguishes_absence_from_failure(
     else:
         assert result.returncode == 0, result.stderr
         assert output.read_text(encoding="utf-8") == f"exists={exists}\n"
+
+
+def test_live_deployment_gate_tests_the_release_tag_with_inherited_secrets() -> None:
+    workflow = YAML(typ="safe").load(ROOT / ".github/workflows/publish.yaml")
+    gate = workflow["jobs"]["live-deployments"]
+    assert gate["uses"] == "./.github/workflows/live-deployments.yml"
+    assert gate["secrets"] == "inherit"
+    assert gate["with"]["ref"] == "${{ needs.prepare.outputs.tag }}"
+    assert gate["permissions"] == {"contents": "read"}
+    for publisher in ("publish-pypi", "publish-npm", "github-release", "tag-go"):
+        assert "live-deployments" in workflow["jobs"][publisher]["needs"], publisher

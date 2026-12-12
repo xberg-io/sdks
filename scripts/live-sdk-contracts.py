@@ -17,13 +17,29 @@ from typing import TYPE_CHECKING, Any
 import httpx
 from ruamel.yaml import YAML
 
-from xberg_io_sdk import XbergClient, XbergError
+from xberg_io_sdk import NotFoundError, XbergClient, XbergError
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Sequence
 
 POLL_TIMEOUT_SECONDS = 180
 POLL_INTERVAL_SECONDS = 0.5
+CREDENTIAL_VARIABLES = ("XBERG_API_KEY", "XBERG_ADMIN_KEY", "XBERG_CONTROL_PLANE_TOKEN")
+SURFACE_CHECK = "served OpenAPI includes vendored operations"
+# ~keep Pro's /api-doc/openapi.json sits behind the demo's identity-aware proxy, so the
+# deployment profile cannot read it; the census records the skip rather than omitting the row.
+DEPLOYMENT_PLAN: dict[str, tuple[tuple[str, str | None], ...]] = {
+    tier: (
+        ("live server tier", None),
+        (SURFACE_CHECK, "IAP" if tier == "pro" else None),
+        ("single extraction round trip", None),
+        ("two concurrent extractions through the bulk wait", None),
+        ("terminal-cancel of a completed job", None),
+        ("missing job typed 404", None),
+        ("saved preset create/get/delete", None),
+    )
+    for tier in ("pro", "enterprise")
+}
 
 
 def require(condition: bool, message: str) -> None:
@@ -38,6 +54,14 @@ def required_environment(name: str) -> str:
     if not value:
         raise ValueError(f"{name} is required")
     return value
+
+
+def redact(text: str) -> str:
+    """Replace every configured credential value in text before it can reach a log."""
+    for key in CREDENTIAL_VARIABLES:
+        if os.environ.get(key):
+            text = text.replace(os.environ[key], "[credential]")
+    return text
 
 
 def mint_pro_key(base_url: str) -> tuple[str, str, str]:
@@ -61,15 +85,37 @@ class Checks:
         try:
             operation()
         except (XbergError, httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError) as exc:
-            detail = f"{type(exc).__name__}: {exc}"
-            for key in ("XBERG_API_KEY", "XBERG_ADMIN_KEY", "XBERG_CONTROL_PLANE_TOKEN"):
-                if os.environ.get(key):
-                    detail = detail.replace(os.environ[key], "[credential]")
+            detail = redact(f"{type(exc).__name__}: {exc}")
             self.results.append({"name": name, "status": "failed", "detail": detail})
             print(f"FAIL {name}: {detail}", flush=True)  # noqa: T201
         else:
             self.results.append({"name": name, "status": "passed"})
             print(f"PASS {name}", flush=True)  # noqa: T201
+
+    def skip(self, name: str, reason: str) -> None:
+        """Record a check that deliberately did not run, so the census can hold it to its plan."""
+        self.results.append({"name": name, "status": "skipped", "detail": reason})
+        print(f"SKIP {name}: skipped: {reason}", flush=True)  # noqa: T201
+
+    def finish_census(self, plan: Sequence[tuple[str, str | None]]) -> int:
+        """Require exactly the planned rows, each passed or skipped for its planned reason."""
+        names = [name for name, _ in plan]
+        executed = [row["name"] for row in self.results]
+        if executed != names:
+            print(f"census mismatch: planned {names}, recorded {executed}")  # noqa: T201
+            return 1
+        mismatched = [
+            row["name"]
+            for row, (_, reason) in zip(self.results, plan, strict=True)
+            if (row["status"], row.get("detail")) != (("skipped", reason) if reason else ("passed", None))
+        ]
+        passed = sum(row["status"] == "passed" for row in self.results)
+        skipped = sum(row["status"] == "skipped" for row in self.results)
+        print(f"Live SDK deployment census: {passed} passed, {skipped} skipped, {len(plan)} planned")  # noqa: T201
+        if mismatched:
+            print(f"census failed: {mismatched}")  # noqa: T201
+            return 1
+        return 0
 
     def finish(self, expected: int) -> int:
         """Require the complete check count and return failure for any mismatch."""
@@ -313,8 +359,119 @@ def verify_surface(base_url: str, tier: str) -> None:
     require(not expected - actual, f"vendored operations missing from live server: {sorted(expected - actual)}")
 
 
+def deployment_marker(run_id: str, name: str) -> str:
+    """A per-run, per-check token that only this run's fixtures carry."""
+    return f"sdk-ci-{run_id}-python-{name}-{uuid.uuid4().hex[:12]}"
+
+
+def submit_marker(client: XbergClient, directory: Path, marker: str) -> str:
+    """Submit one plain-text fixture that contains only its marker."""
+    file = directory / f"{marker}.txt"
+    file.write_text(f"Xberg SDK deployment fixture {marker}\n")
+    return str(client.extract(file=file).id)
+
+
+def require_marker(client: XbergClient, job_id: str, marker: str) -> None:
+    """Require the stored result of a completed job to carry its own marker."""
+    result = client.get_job_result(job_id)
+    require(str(result.job_id) == job_id, "result belongs to another job")
+    require(result.status == "completed", f"job {job_id} ended {result.status}")
+    documents = result.to_dict().get("results", [])
+    require(len(documents) == 1, "one text upload must return exactly one extracted document")
+    require(marker in documents[0].get("content", ""), "extracted content lost the run marker")
+
+
+def deployment_single(client: XbergClient, directory: Path, run_id: str) -> str:
+    """Submit, wait and read one extraction; return its completed job for the cancel check."""
+    marker = deployment_marker(run_id, "single")
+    job_id = submit_marker(client, directory, marker)
+    job = client.wait_for_job(
+        job_id, poll_interval=POLL_INTERVAL_SECONDS, timeout=POLL_TIMEOUT_SECONDS, backoff="constant"
+    )
+    require(str(job.id) == job_id and job.status == "completed", "single job did not complete")
+    require_marker(client, job_id, marker)
+    return job_id
+
+
+def deployment_bulk_wait(client: XbergClient, directory: Path, run_id: str) -> None:
+    """Submit two jobs separately and wait for both through the bulk wait, in request order."""
+    markers = [deployment_marker(run_id, f"bulk-{index}") for index in range(2)]
+    job_ids = [submit_marker(client, directory, marker) for marker in markers]
+    require(len(set(job_ids)) == 2, "two submissions returned the same job")
+    jobs = client.wait_for_jobs(
+        job_ids, poll_interval=POLL_INTERVAL_SECONDS, timeout=POLL_TIMEOUT_SECONDS, backoff="constant"
+    )
+    require([str(job.id) for job in jobs] == job_ids, "bulk wait lost the request order")
+    for job_id, marker in zip(job_ids, markers, strict=True):
+        require_marker(client, job_id, marker)
+
+
+def deployment_terminal_cancel(client: XbergClient, completed: list[str]) -> None:
+    """Cancel an already-completed job: the spec answers 204 and leaves the job completed."""
+    require(len(completed) == 1, "no completed job to cancel; the single extraction check failed")
+    client.cancel_job(completed[0])
+    require(client.get_job(completed[0]).status == "completed", "cancelling a completed job changed its status")
+
+
+def deployment_missing_job(client: XbergClient) -> None:
+    """Require the typed not-found error for a job ID no project owns."""
+    try:
+        client.get_job(str(uuid.uuid4()))
+    except NotFoundError as exc:
+        require(exc.status_code == 404, f"expected HTTP 404, got {exc.status_code}")
+    else:
+        raise ValueError("expected NotFoundError, request succeeded")
+
+
+def deployment_saved_preset(client: XbergClient, run_id: str) -> None:
+    """Create, read and delete one saved preset, deleting it even when a read fails."""
+    name = deployment_marker(run_id, "preset")
+    created = client.create_saved_preset(
+        {"name": name, "preferred_call_mode": "text_only", "schema": {"type": "object"}}
+    )
+    preset_id = str(created.id)
+    try:
+        require(created.success is True, "saved preset creation did not report success")
+        require(client.get_saved_preset(preset_id).name == name, "saved preset name did not round-trip")
+    finally:
+        client.delete_saved_preset(preset_id)
+    expect_status(lambda: client.get_saved_preset(preset_id), 404)
+
+
+def verify_deployment(args: argparse.Namespace) -> int:
+    """Run the fixed deployment census against a shared deployment with a project API key only."""
+    plan = DEPLOYMENT_PLAN[args.tier]
+    print(f"deployment census ({args.tier}, {len(plan)} rows): {[name for name, _ in plan]}", flush=True)  # noqa: T201
+    key = os.environ.get("XBERG_API_KEY", "")
+    missing = [name for name, value in (("XBERG_API_KEY", key), ("--base-url", args.base_url)) if not value]
+    if missing:
+        message = f"{', '.join(missing)} required for the deployment profile; it never mints a key and nothing ran"
+        print(message, file=sys.stderr)  # noqa: T201
+        return 1
+    run_id = os.environ.get("XBERG_LIVE_RUN_ID") or uuid.uuid4().hex[:12]
+    checks = Checks()
+    checks.run(plan[0][0], lambda: verify_tier(args.base_url, args.tier))
+    if plan[1][1]:
+        checks.skip(SURFACE_CHECK, plan[1][1])
+    else:
+        checks.run(SURFACE_CHECK, lambda: verify_surface(args.base_url, args.tier))
+    completed: list[str] = []
+    with (
+        XbergClient(base_url=args.base_url, api_key=key, target=args.tier) as client,
+        tempfile.TemporaryDirectory(prefix="xberg-sdk-deployment-") as directory,
+    ):
+        checks.run(plan[2][0], lambda: completed.append(deployment_single(client, Path(directory), run_id)))
+        checks.run(plan[3][0], lambda: deployment_bulk_wait(client, Path(directory), run_id))
+        checks.run(plan[4][0], lambda: deployment_terminal_cancel(client, completed))
+        checks.run(plan[5][0], lambda: deployment_missing_job(client))
+        checks.run(plan[6][0], lambda: deployment_saved_preset(client, run_id))
+    return checks.finish_census(plan)
+
+
 def verify(args: argparse.Namespace) -> int:
     """Run the requested live contract set and revoke a transient Pro key."""
+    if args.profile == "deployment":
+        return verify_deployment(args)
     key = os.environ.get("XBERG_API_KEY", "")
     minted: tuple[str, str, str] | None = None
     if not key and args.tier == "pro":
@@ -377,7 +534,15 @@ def main() -> int:
     parser.add_argument("command", choices=["verify", "pro-key"])
     parser.add_argument("--tier", choices=["pro", "enterprise"], default="pro")
     parser.add_argument("--base-url", required=True)
+    parser.add_argument(
+        "--profile",
+        choices=["local", "deployment"],
+        default="local",
+        help="local: a disposable test stack; deployment: a shared deployment, project API key only",
+    )
     args = parser.parse_args()
+    if args.command == "pro-key" and args.profile == "deployment":
+        parser.error("the deployment profile never mints keys")
     try:
         if args.command == "pro-key":
             print(mint_pro_key(args.base_url)[0])  # noqa: T201

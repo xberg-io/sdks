@@ -103,6 +103,16 @@ jobs:
           done
           echo "all manifests at $VERSION"
 
+  # The SDKs at the release tag must pass the live demo-deployment census before any publish. ~keep
+  live-deployments:
+    needs: prepare
+    permissions:
+      contents: read
+    uses: ./.github/workflows/live-deployments.yml
+    with:
+      ref: ${{ needs.prepare.outputs.tag }}
+    secrets: inherit
+
   check-pypi:
     needs: prepare
     if: needs.prepare.outputs.release_python == 'true'
@@ -245,7 +255,8 @@ jobs:
           mise run go:test
 
   publish-pypi:
-    needs: [prepare, validate-versions, validate-go, check-pypi, check-npm, build-python, build-typescript]
+    needs:
+      [prepare, validate-versions, validate-go, live-deployments, check-pypi, check-npm, build-python, build-typescript]
     if: |
       needs.prepare.outputs.release_python == 'true' &&
       (needs.check-pypi.outputs.exists != 'true' ||
@@ -273,7 +284,8 @@ jobs:
         run: ls -la dist/
 
   publish-npm:
-    needs: [prepare, validate-versions, validate-go, check-pypi, check-npm, build-python, build-typescript]
+    needs:
+      [prepare, validate-versions, validate-go, live-deployments, check-pypi, check-npm, build-python, build-typescript]
     if: |
       needs.prepare.outputs.release_node == 'true' &&
       (needs.check-npm.outputs.exists != 'true' ||
@@ -305,13 +317,24 @@ jobs:
 
   tag-go:
     needs:
-      [prepare, validate-versions, validate-go, check-pypi, check-npm, build-python, build-typescript, github-release]
+      [
+        prepare,
+        validate-versions,
+        validate-go,
+        live-deployments,
+        check-pypi,
+        check-npm,
+        build-python,
+        build-typescript,
+        github-release,
+      ]
     if: |
       always() &&
       !cancelled() &&
       needs.prepare.outputs.release_go == 'true' &&
       needs.validate-versions.result == 'success' &&
       needs.validate-go.result == 'success' &&
+      needs.live-deployments.result == 'success' &&
       needs.check-pypi.result == 'success' &&
       needs.check-npm.result == 'success' &&
       needs.build-python.result == 'success' &&
@@ -338,6 +361,7 @@ jobs:
         prepare,
         validate-versions,
         validate-go,
+        live-deployments,
         check-pypi,
         check-npm,
         build-python,
@@ -352,6 +376,7 @@ jobs:
       needs.prepare.result == 'success' &&
       needs.validate-versions.result == 'success' &&
       needs.validate-go.result == 'success' &&
+      needs.live-deployments.result == 'success' &&
       needs.check-pypi.result == 'success' &&
       needs.check-npm.result == 'success' &&
       needs.build-python.result == 'success' &&

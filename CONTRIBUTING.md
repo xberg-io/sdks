@@ -36,6 +36,39 @@ Most of this repository is generated from the API specification. Fix the spec or
 
 These SDKs carry end-user credentials. Keys must never reach logs, error messages, or serialized output.
 
+## Live deployment checks
+
+`.github/workflows/live-deployments.yml` runs the Python, TypeScript and Go SDKs, built from the checked-out
+source, against the live Pro and Enterprise demo deployments. Each language runs one fixed census per tier. It
+checks the `/healthz` tier, one text extraction round trip and two extractions waited through the bulk wait. It
+cancels a completed job (`204`, and the job stays `completed`), expects the typed `404` for a missing job, and
+creates, reads and deletes a saved preset. On Enterprise it also checks that the served `/api-doc/openapi.json` contains every
+`spec/api` operation; on Pro that row is recorded as `skipped: IAP`, because the demo's identity-aware proxy guards
+the document. A row that fails, or that never ran, fails the job. Each run submits three plain-text jobs and one
+preset per language and tier, marked `sdk-ci-<run id>`, and deletes the preset.
+
+It runs nightly, on demand, and from `publish.yaml`, where every publish job waits for it to pass against the
+release tag. Pull requests never run it.
+
+The workflow needs a GitHub environment named `live-deployments`. Restrict its deployment branches and tags to
+`main` and the `v*` release tags, so `publish.yaml` can use it, and give it:
+
+| Kind     | Name                            | Value                                           |
+| -------- | ------------------------------- | ----------------------------------------------- |
+| Variable | `XBERG_PRO_LIVE_URL`            | Pro demo origin, `https://app.pro.xberg.io`     |
+| Variable | `XBERG_ENTERPRISE_LIVE_URL`     | Enterprise data plane, `https://api.enterprise.xberg.io` |
+| Secret   | `XBERG_PRO_LIVE_API_KEY`        | Write-scoped project API key on Pro             |
+| Secret   | `XBERG_ENTERPRISE_LIVE_API_KEY` | Write-scoped project API key on Enterprise      |
+
+To create a key, sign in to the demo's console, create (or open) a project named `sdk-ci`, and on its API keys page
+create a key with write scope. Store it only as the environment secret; never use an admin key. Revoking the key on
+the same page and storing a new one rotates it.
+
+To rerun, open the workflow in the Actions tab and choose **Run workflow** on `main`, or rerun the failed jobs of an
+existing run. To run one language locally, set `XBERG_LIVE_TIER` (`pro` or `enterprise`), `XBERG_LIVE_BASE_URL` and
+`XBERG_API_KEY`, then run `mise run live:deployment:python`, `live:deployment:typescript` or `live:deployment:go`.
+Each fails, and lists its census, when a variable is missing.
+
 ## Commit guidelines
 
 Prefix your commit messages with a type:

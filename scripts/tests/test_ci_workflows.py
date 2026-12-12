@@ -143,3 +143,35 @@ def test_workflows_run_mise_tasks_and_never_go_task() -> None:
                 assert not re.search(r"(^|[\s;&|])task\s", run), f"{path.name} still runs go-task: {run}"
                 mise_runs += run.count("mise run ")
     assert mise_runs >= 27, mise_runs
+
+
+def test_live_deployment_workflow_keeps_keys_out_of_pull_requests() -> None:
+    text = (ROOT / ".github/workflows/live-deployments.yml").read_text(encoding="utf-8")
+    workflow = YAML(typ="safe").load(text)
+    assert set(workflow["on"]) == {"schedule", "workflow_dispatch", "workflow_call"}
+    assert "pull_request" not in text
+    assert workflow["permissions"] == {"contents": "read"}
+    job = workflow["jobs"]["sdk"]
+    assert job["environment"] == "live-deployments"
+    assert job["timeout-minutes"] <= 30
+    assert job["concurrency"]["cancel-in-progress"] is False
+    assert "matrix.tier" in job["concurrency"]["group"]
+    strategy = job["strategy"]
+    assert strategy["fail-fast"] is False
+    assert strategy["matrix"]["tier"] == ["pro", "enterprise"]
+    assert strategy["matrix"]["language"] == ["python", "typescript", "go"]
+    credentials = {entry["tier"]: entry for entry in strategy["matrix"]["include"] if "tier" in entry}
+    for tier, prefix in (("pro", "XBERG_PRO_LIVE"), ("enterprise", "XBERG_ENTERPRISE_LIVE")):
+        assert credentials[tier]["url_var"] == f"{prefix}_URL"
+        assert credentials[tier]["key_secret"] == f"{prefix}_API_KEY"
+    assert job["env"]["XBERG_LIVE_BASE_URL"] == "${{ vars[matrix.url_var] }}"
+    assert "secrets" not in str(job["env"])
+    keyed = [step for step in job["steps"] if "secrets" in str(step.get("env", {}))]
+    assert len(keyed) == 1
+    assert keyed[0]["env"] == {"XBERG_API_KEY": "${{ secrets[matrix.key_secret] }}"}
+    assert keyed[0]["run"] == "mise run live:deployment:${{ matrix.language }}"
+    checkout = job["steps"][0]
+    assert checkout["uses"].startswith("actions/checkout@")
+    assert checkout["with"] == {"ref": "${{ inputs.ref }}", "persist-credentials": False}
+    for language in strategy["matrix"]["language"]:
+        assert f'[tasks."live:deployment:{language}"]' in (ROOT / "mise.toml").read_text(encoding="utf-8")
