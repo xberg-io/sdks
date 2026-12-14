@@ -3679,6 +3679,21 @@ func (e ListAuditEntriesParamsAction) Valid() bool {
 	}
 }
 
+// Defines values for RedactTextParamsXXbergRedactionMode.
+const (
+	SignedSession RedactTextParamsXXbergRedactionMode = "signed-session"
+)
+
+// Valid indicates whether the value is a known member of the RedactTextParamsXXbergRedactionMode enum.
+func (e RedactTextParamsXXbergRedactionMode) Valid() bool {
+	switch e {
+	case SignedSession:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ListRoomsParamsState.
 const (
 	ListRoomsParamsStateDeleted ListRoomsParamsState = "deleted"
@@ -10219,8 +10234,8 @@ type PresetSummary struct {
 	Version           string         `json:"version"`
 }
 
-// PresignDocumentInput Document metadata for presigned upload (no bytes)
-type PresignDocumentInput struct {
+// PresignDocumentVersionInput Document metadata for presigned upload (no bytes)
+type PresignDocumentVersionInput struct {
 	// Config Per-file extraction config override.
 	// Merged with batch-level `config` at confirm time. None = use batch default.
 	Config *FileExtractionConfig `json:"config,omitempty"`
@@ -10255,7 +10270,7 @@ type PresignUploadRequest struct {
 	Context *map[string]string `json:"context,omitempty"`
 
 	// Documents Document metadata (no file data)
-	Documents []PresignDocumentInput `json:"documents"`
+	Documents []PresignDocumentVersionInput `json:"documents"`
 
 	// Preset Curated preset identifier, resolved the same way as `/v1/extract`'s
 	// `options.preset` (`api_types::ExtractionOptions::preset`). Mutually
@@ -12477,8 +12492,11 @@ type RedactTextParams struct {
 	XProjectID *openapi_types.UUID `json:"X-Project-ID,omitempty"`
 
 	// XXbergRedactionMode Set to signed-session to require a signed human session
-	XXbergRedactionMode *string `json:"X-Xberg-Redaction-Mode,omitempty"`
+	XXbergRedactionMode *RedactTextParamsXXbergRedactionMode `json:"X-Xberg-Redaction-Mode,omitempty"`
 }
+
+// RedactTextParamsXXbergRedactionMode defines parameters for RedactText.
+type RedactTextParamsXXbergRedactionMode string
 
 // ExtractParams defines parameters for Extract.
 type ExtractParams struct {

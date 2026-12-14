@@ -2233,6 +2233,7 @@ paths:
       tags:
         - enrich
       summary: Check access to standalone text redaction with a signed project session
+      description: Reports whether the selected project can submit standalone text redaction. Requires a signed human session with extraction permission on the project. Callers without a signed session receive 403.
       operationId: get_text_redaction_capabilities
       parameters:
         - name: X-Project-ID
@@ -2240,9 +2241,7 @@ paths:
           description: Authorized active project
           required: false
           schema:
-            type:
-              - string
-              - "null"
+            type: string
             format: uuid
       responses:
         "200":
@@ -2324,18 +2323,16 @@ paths:
           description: Authorized active project
           required: false
           schema:
-            type:
-              - string
-              - "null"
+            type: string
             format: uuid
         - name: X-Xberg-Redaction-Mode
           in: header
           description: Set to signed-session to require a signed human session
           required: false
           schema:
-            type:
-              - string
-              - "null"
+            type: string
+            enum:
+              - signed-session
       requestBody:
         content:
           application/json:
@@ -2941,7 +2938,11 @@ paths:
     post:
       tags:
         - jobs
-      summary: Read extraction job statuses in one project. First occurrences determine response order.
+      summary: Read extraction job statuses in one project.
+      description: |-
+        Accepts up to 100 extraction job IDs. Duplicate IDs are answered once, in the
+        order of their first occurrence. Missing and unreadable jobs report a null status.
+        `project_id` defaults to the authenticated project.
       operationId: batch_job_status
       requestBody:
         content:
@@ -21117,7 +21118,7 @@ components:
             type: string
         version:
           type: string
-    PresignDocumentInput:
+    PresignDocumentVersionInput:
       type: object
       description: Document metadata for presigned upload (no bytes)
       required:
@@ -21174,7 +21175,7 @@ components:
         documents:
           type: array
           items:
-            $ref: '#/components/schemas/PresignDocumentInput'
+            $ref: '#/components/schemas/PresignDocumentVersionInput'
           description: Document metadata (no file data)
         preset:
           type:
