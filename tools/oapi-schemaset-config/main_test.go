@@ -373,7 +373,7 @@ func TestDivergentClosureFollowsRefsIntoDivergentSchemas(t *testing.T) {
 	}
 
 	shared := []string{"JobResult", "JobStatus", "Wrapper"}
-	closure := divergentClosure(apiSpec.Components.Schemas, proSpec, shared)
+	closure := divergentClosure(apiSpec.Components.Schemas, proSpec, shared, nil)
 	if !equal(closure, []string{"JobStatus", "Wrapper"}) {
 		t.Errorf("divergentClosure = %v, want [JobStatus Wrapper]", closure)
 	}
@@ -572,5 +572,63 @@ func TestRunChainsPriorSchemaSets(t *testing.T) {
 	}
 	if _, present := schemas["ProjectResponse"]; !present {
 		t.Error("derived backend spec dropped the backend-only ProjectResponse")
+	}
+}
+
+// LoginRequest is Pro-only here, standing in for a schema an earlier SDK release
+// exported prefixed because the Enterprise spec then declared the name too.
+const pinnedBaseConfigFixture = baseConfigFixture + "published-prefixed-schemas:\n  - LoginRequest\n"
+
+func TestRunKeepsPublishedPrefixedSchemasPrefixedWithoutASharedName(t *testing.T) {
+	directory := t.TempDir()
+	const holder = "    LoginHolder:\n      type: object\n      properties:\n        request:\n          $ref: '#/components/schemas/LoginRequest'\n"
+	apiPath := filepath.Join(directory, "api.yaml")
+	proPath := filepath.Join(directory, "pro.yaml")
+	basePath := filepath.Join(directory, "base.yaml")
+	outPath := filepath.Join(directory, "derived.yaml")
+	for path, content := range map[string]string{
+		apiPath: apiSpecFixture, proPath: proSpecFixture + holder, basePath: pinnedBaseConfigFixture,
+	} {
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatalf("writing fixture %s: %v", path, err)
+		}
+	}
+
+	if err := run([]string{apiPath}, proPath, proPrefix, basePath, outPath); err != nil {
+		t.Fatalf("run: %v", err)
+	}
+
+	schemas := readDerivedSpec(t, outPath, proPrefix).Components.Schemas
+	if _, present := schemas["ProLoginRequest"]; !present {
+		t.Error("derived spec has no ProLoginRequest")
+	}
+	if _, present := schemas["LoginRequest"]; present {
+		t.Error("derived spec still declares the bare LoginRequest")
+	}
+	body := string(mustRead(t, derivedSpecPathFor(outPath, proPrefix)))
+	if !strings.Contains(body, "#/components/schemas/ProLoginRequest") ||
+		strings.Contains(body, "#/components/schemas/LoginRequest") {
+		t.Error("derived spec references were not moved to ProLoginRequest")
+	}
+	// oapi-codegen does not know the key, so it must not reach the derived config.
+	var derived map[string]any
+	if err := yaml.Unmarshal(mustRead(t, outPath), &derived); err != nil {
+		t.Fatalf("parsing derived config: %v", err)
+	}
+	if _, present := derived["published-prefixed-schemas"]; present {
+		t.Error("derived config still carries published-prefixed-schemas")
+	}
+}
+
+func TestRunRejectsAPublishedPrefixedSchemaTheSpecNoLongerDeclares(t *testing.T) {
+	base := baseConfigFixture + "published-prefixed-schemas:\n  - RemovedUpstream\n"
+	_, apiPath, proPath, basePath, outPath := writeFixtures(t, base)
+
+	err := run([]string{apiPath}, proPath, proPrefix, basePath, outPath)
+	if err == nil {
+		t.Fatal("run accepted a pinned schema the spec does not declare")
+	}
+	if !strings.Contains(err.Error(), "RemovedUpstream") {
+		t.Errorf("error = %q, want it to name the stale entry", err)
 	}
 }
