@@ -143,9 +143,14 @@ func run(priorSpecPaths []string, specPath, prefix, basePath, outputPath string)
 		}
 	}
 
+	pinned, err := publishedPrefixedSchemas(config, basePath, spec)
+	if err != nil {
+		return err
+	}
+
 	// Only a shared name whose two definitions generate the same Go type may be
 	// excluded. A divergent one is renamed instead, so this spec keeps its shape.
-	divergent := divergentClosure(priorSchemas, spec, sharedSchemas)
+	divergent := divergentClosure(priorSchemas, spec, sharedSchemas, pinned)
 	outputOptions["exclude-schemas"] = withoutNames(sharedSchemas, divergent)
 	outputOptions["include-operation-ids"] = newOperations
 
@@ -158,8 +163,9 @@ func run(priorSpecPaths []string, specPath, prefix, basePath, outputPath string)
 	}
 	for _, name := range divergent {
 		fmt.Fprintf(os.Stderr,
-			"%s: schema %q differs structurally from the already-generated definition; "+
-				"this schema set emits it as %s\n", toolName, name, renames[name])
+			"%s: schema %q differs structurally from the already-generated definition or is "+
+				"pinned by %s; this schema set emits it as %s\n",
+			toolName, name, publishedPrefixedSchemaKey, renames[name])
 	}
 
 	body, err := yaml.Marshal(config)
@@ -324,9 +330,12 @@ func schemaRefs(value any) map[string]struct{} {
 // it would hand Pro an Enterprise `ReadinessResponse` whose `Checks` is the
 // Enterprise struct, reintroducing through one field exactly the mismatch the
 // rename removes. A schema is only safe to share when everything it reaches is.
-func divergentClosure(priorSchemas map[string]any, spec *specDocument, shared []string) []string {
+func divergentClosure(priorSchemas map[string]any, spec *specDocument, shared, pinned []string) []string {
 	divergent := map[string]struct{}{}
 	for _, name := range divergentSharedSchemas(priorSchemas, spec, shared) {
+		divergent[name] = struct{}{}
+	}
+	for _, name := range pinned {
 		divergent[name] = struct{}{}
 	}
 
@@ -352,6 +361,42 @@ func divergentClosure(priorSchemas map[string]any, spec *specDocument, shared []
 	}
 	sort.Strings(names)
 	return names
+}
+
+// publishedPrefixedSchemaKey names the base-config list of schemas a released SDK
+// already exported behind the prefix.
+const publishedPrefixedSchemaKey = "published-prefixed-schemas"
+
+// publishedPrefixedSchemas reads and removes the base config's list of schemas a
+// released SDK already exported behind the prefix. They keep the prefix while the
+// spec declares them, even once no earlier schema set shares the name. Without
+// the pin, an upstream rename of the earlier set's schema moves this one to the
+// bare name. That drops the published prefixed type and gives the bare name a
+// different shape. oapi-codegen does not know the key, so it never reaches the
+// derived config.
+func publishedPrefixedSchemas(config map[string]any, basePath string, spec *specDocument) ([]string, error) {
+	value, present := config[publishedPrefixedSchemaKey]
+	delete(config, publishedPrefixedSchemaKey)
+	if !present {
+		return nil, nil
+	}
+	entries, ok := value.([]any)
+	if !ok {
+		return nil, fmt.Errorf("%s: %s is not a list", basePath, publishedPrefixedSchemaKey)
+	}
+	names := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		name, ok := entry.(string)
+		if !ok || name == "" {
+			return nil, fmt.Errorf("%s: %s holds a non-string or empty entry", basePath, publishedPrefixedSchemaKey)
+		}
+		if _, declared := spec.Components.Schemas[name]; !declared {
+			return nil, fmt.Errorf("%s: %s names %q, which the spec no longer declares; "+
+				"remove the entry and handle the dropped type", basePath, publishedPrefixedSchemaKey, name)
+		}
+		names = append(names, name)
+	}
+	return names, nil
 }
 
 // stripDocumentation recursively removes prose-only keys so two schemas that
@@ -523,8 +568,9 @@ func header(basePath, prefix string, shared, newOperations, divergent []string) 
 	builder.WriteString("# this file.\n")
 	if len(divergent) > 0 {
 		builder.WriteString("#\n")
-		builder.WriteString("# These shared schemas differ structurally from the already-generated definition,\n")
-		builder.WriteString("# so this schema set emits each under its own Go name in the derived spec:\n")
+		builder.WriteString("# These schemas differ structurally from the already-generated definition, or a\n")
+		builder.WriteString("# released SDK exported them prefixed (published-prefixed-schemas), so this schema\n")
+		builder.WriteString("# set emits each under its own Go name in the derived spec:\n")
 		for _, name := range divergent {
 			fmt.Fprintf(&builder, "#   %s -> %s\n", name, typeNameFor(prefix, name))
 		}

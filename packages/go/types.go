@@ -14,6 +14,14 @@ import (
 // against the old exported name compiling. Prefer ExtractionJobResponse.
 type JobResponse = ExtractionJobResponse
 
+// PresignDocumentInput is the previous name of [PresignDocumentVersionInput].
+//
+// ~keep The upstream Enterprise schema was renamed PresignDocumentInput ->
+// PresignDocumentVersionInput, which renamed the generated type with it. This
+// alias keeps code written against the old exported name compiling. Prefer
+// PresignDocumentVersionInput.
+type PresignDocumentInput = PresignDocumentVersionInput
+
 // DeleteProjectParams holds the optional erase flag for Enterprise project
 // deletion. ~keep The backend generator omits the parameter struct when Pro
 // declares the same operation ID, so preserve the exported type here.

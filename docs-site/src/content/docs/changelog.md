@@ -19,9 +19,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Align Go, Python and TypeScript with the Pro 0.8.17 API.
+- Align Go, Python and TypeScript with the Pro 0.8.18 API and the Enterprise API of the same revision. An
+  Enterprise presigned upload document accepts an optional `document_id` that records the upload as a new version
+  of that document.
 
 ### Fixed
 
+- Go: keep `ProPresignDocumentInput` and the Enterprise `PresignDocumentInput`. Upstream renamed the Enterprise
+  schema to `PresignDocumentVersionInput`; `PresignDocumentInput` is now an alias of it, and every published
+  `Pro`- and `Backend`-prefixed type stays prefixed when a later spec sync renames its Enterprise counterpart.
 - The 0.15.0 entry for batched job status names only Pro; Enterprise 0.8.10 and later also answer
   `POST /v1/jobs/status`, and the SDK waits with it on both editions.
 

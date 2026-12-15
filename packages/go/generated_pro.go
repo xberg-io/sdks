@@ -706,19 +706,6 @@ type OidcInfo struct {
 	Provider *string `json:"provider,omitempty"`
 }
 
-// PresignDocumentInput Document metadata for presigned upload (no bytes).
-type PresignDocumentInput struct {
-	// Config Per-file extraction config override.
-	// Merged with batch-level `config` at confirm time. None = use batch default.
-	Config *ProFileExtractionConfig `json:"config,omitempty"`
-
-	// Filename Original filename
-	Filename string `json:"filename"`
-
-	// MimeType MIME type of the document
-	MimeType string `json:"mime_type"`
-}
-
 // ProBatchJobStatusEntry One requested extraction job's current lifecycle state.
 type ProBatchJobStatusEntry struct {
 	// Id Requested extraction job UUID.
@@ -1264,6 +1251,19 @@ type ProLlmConfig struct {
 	UseManaged *bool `json:"use_managed,omitempty"`
 }
 
+// ProPresignDocumentInput Document metadata for presigned upload (no bytes).
+type ProPresignDocumentInput struct {
+	// Config Per-file extraction config override.
+	// Merged with batch-level `config` at confirm time. None = use batch default.
+	Config *ProFileExtractionConfig `json:"config,omitempty"`
+
+	// Filename Original filename
+	Filename string `json:"filename"`
+
+	// MimeType MIME type of the document
+	MimeType string `json:"mime_type"`
+}
+
 // ProPresignUploadRequest Request body for presigning upload URLs.
 type ProPresignUploadRequest struct {
 	// Config Batch-level extraction configuration (applied to all documents).
@@ -1276,7 +1276,7 @@ type ProPresignUploadRequest struct {
 	Context *map[string]string `json:"context,omitempty"`
 
 	// Documents Document metadata (no file data)
-	Documents []PresignDocumentInput `json:"documents"`
+	Documents []ProPresignDocumentInput `json:"documents"`
 
 	// Preset Curated preset identifier, resolved the same way as `/v1/extract`'s
 	// `options.preset`. Mutually exclusive with `saved_preset_id` and with

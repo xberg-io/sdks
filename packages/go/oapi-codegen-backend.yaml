@@ -51,3 +51,43 @@ output-options:
 # enum surface stable while the later sets move out of its way.
 compatibility:
   always-prefix-enum-values: true
+
+# ~keep Every schema a released SDK exports as Backend<Name>. oapi-schemaset-config keeps
+# ~keep these prefixed while this spec declares them, so an upstream rename in an earlier
+# ~keep schema set cannot move one to the bare name and drop the published type. Add a
+# ~keep name when a release first exports it prefixed; never remove one without a
+# ~keep compatibility alias.
+published-prefixed-schemas:
+  - ArchiveEntry
+  - ArchiveMetadata
+  - AudioMetadata
+  - BibtexMetadata
+  - CitationMetadata
+  - CodeMetadata
+  - CreateIntegrationRequest
+  - CreateProjectRequest
+  - CsvMetadata
+  - DbfMetadata
+  - DjotContent
+  - DocxMetadata
+  - EmailMetadata
+  - EpubMetadata
+  - ExcelMetadata
+  - ExtractedDocument
+  - ExtractedImage
+  - FictionBookMetadata
+  - FormatMetadata
+  - HealthResponse
+  - HtmlMetadata
+  - ImageMetadata
+  - JatsMetadata
+  - Metadata
+  - OcrMetadata
+  - PdfMetadata
+  - PptxMetadata
+  - PstMetadata
+  - ReadinessChecks
+  - ReadinessResponse
+  - TextMetadata
+  - UsageResponse
+  - XmlMetadata

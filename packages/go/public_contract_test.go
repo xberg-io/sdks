@@ -8,6 +8,7 @@ import (
 	"go/types"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"testing"
@@ -35,6 +36,8 @@ var contractIntendedBreaks = map[string]bool{
 }
 
 type contractType map[string]string
+
+var identifierPattern = regexp.MustCompile(`[A-Za-z_][A-Za-z0-9_]*`)
 
 func collectPublicTypes(t *testing.T, dir string) map[string]contractType {
 	t.Helper()
@@ -134,6 +137,23 @@ func TestPublicContractV090FieldsAreStable(t *testing.T) {
 	}
 	current := collectPublicTypes(t, ".")
 	exempt := os.Getenv(contractExemptEnv) == ""
+	// ~keep A compatibility alias (`type Old = New`, as for an upstream schema rename) keeps the old
+	// name compiling with the new definition, so a pinned struct is checked against what its name
+	// now resolves to and a field type is compared with every alias resolved on both sides.
+	aliases := map[string]string{}
+	for name, desc := range current {
+		if target, ok := desc["="]; ok && len(desc) == 1 && current[target] != nil {
+			aliases[name] = target
+		}
+	}
+	resolve := func(typ string) string {
+		return identifierPattern.ReplaceAllStringFunc(typ, func(word string) string {
+			if target, ok := aliases[word]; ok {
+				return target
+			}
+			return word
+		})
+	}
 
 	names := make([]string, 0, len(pinned))
 	for name := range pinned {
@@ -151,6 +171,9 @@ func TestPublicContractV090FieldsAreStable(t *testing.T) {
 			problems = append(problems, name+": type removed")
 			continue
 		}
+		if target, isAlias := aliases[name]; isAlias && pinned[name]["="] == "" {
+			got = current[target]
+		}
 		for field, want := range pinned[name] {
 			have, ok := got[field]
 			switch {
@@ -159,7 +182,7 @@ func TestPublicContractV090FieldsAreStable(t *testing.T) {
 			// Self-hosted LLMs require key omission. Keep both the field type and the JSON name pinned.
 			case exempt && name == "LlmConfig" && field == "ApiKey" &&
 				want == "string `json:\"api_key\"`" && have == "string `json:\"api_key,omitempty\"`":
-			case have != want:
+			case have != want && resolve(have) != resolve(want):
 				problems = append(problems, name+"."+field+": was `"+want+"`, now `"+have+"`")
 			}
 		}
