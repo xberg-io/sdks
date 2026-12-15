@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { NotFoundError, XbergClient } from "../dist/index.js";
 
-const WAIT = { timeoutMs: 180_000, pollIntervalMs: 500, backoff: "constant" };
+const WAIT = { timeoutMs: 300_000, pollIntervalMs: 500, backoff: "constant" };
 const CREDENTIALS = ["XBERG_API_KEY"];
 const SURFACE = "served OpenAPI includes vendored operations";
 const VENDORED_API_SPEC = fileURLToPath(new URL("../../../spec/api/openapi.yaml", import.meta.url));

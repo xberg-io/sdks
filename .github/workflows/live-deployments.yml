@@ -25,9 +25,10 @@ jobs:
     timeout-minutes: 30
     environment: live-deployments
     # One group per tier and language: a tier-only group would let the third queued sibling of a run
-    # cancel the second, since a concurrency group holds one running and one pending job. ~keep
+    # cancel the second, since a concurrency group holds one running and one pending job. A release
+    # (inputs.ref set) gets its own group, so a queued nightly cannot displace its pending gate. ~keep
     concurrency:
-      group: live-deployments-${{ matrix.tier }}-${{ matrix.language }}
+      group: live-deployments-${{ inputs.ref || 'scheduled' }}-${{ matrix.tier }}-${{ matrix.language }}
       cancel-in-progress: false
     strategy:
       fail-fast: false

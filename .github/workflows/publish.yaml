@@ -111,7 +111,6 @@ jobs:
     uses: ./.github/workflows/live-deployments.yml
     with:
       ref: ${{ needs.prepare.outputs.tag }}
-    secrets: inherit
 
   check-pypi:
     needs: prepare

@@ -171,11 +171,12 @@ def test_registry_probe_distinguishes_absence_from_failure(
         assert output.read_text(encoding="utf-8") == f"exists={exists}\n"
 
 
-def test_live_deployment_gate_tests_the_release_tag_with_inherited_secrets() -> None:
+def test_live_deployment_gate_tests_the_release_tag_without_caller_secrets() -> None:
     workflow = YAML(typ="safe").load(ROOT / ".github/workflows/publish.yaml")
     gate = workflow["jobs"]["live-deployments"]
     assert gate["uses"] == "./.github/workflows/live-deployments.yml"
-    assert gate["secrets"] == "inherit"
+    # The called job's live-deployments environment supplies its keys; no repo secret is passed.
+    assert "secrets" not in gate
     assert gate["with"]["ref"] == "${{ needs.prepare.outputs.tag }}"
     assert gate["permissions"] == {"contents": "read"}
     for publisher in ("publish-pypi", "publish-npm", "github-release", "tag-go"):

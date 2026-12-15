@@ -22,7 +22,7 @@ from xberg_io_sdk import NotFoundError, XbergClient, XbergError
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
-POLL_TIMEOUT_SECONDS = 180
+POLL_TIMEOUT_SECONDS = 300
 POLL_INTERVAL_SECONDS = 0.5
 CREDENTIAL_VARIABLES = ("XBERG_API_KEY", "XBERG_ADMIN_KEY", "XBERG_CONTROL_PLANE_TOKEN")
 SURFACE_CHECK = "served OpenAPI includes vendored operations"

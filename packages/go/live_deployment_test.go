@@ -22,7 +22,7 @@ import (
 	xberg "github.com/xberg-io/sdks/packages/go"
 )
 
-const liveWaitTimeout = 3 * time.Minute
+const liveWaitTimeout = 5 * time.Minute
 
 var liveWait = &xberg.WaitOptions{
 	Timeout:      liveWaitTimeout,
@@ -343,11 +343,14 @@ func (r *liveRun) checkSavedPreset(ctx context.Context) (err error) {
 	}
 	presetID := created.Id.String()
 	defer func() {
-		if deleteErr := r.client.DeleteSavedPreset(ctx, presetID); deleteErr != nil && err == nil {
+		// ~keep The check's own context may already be spent, and the preset must still go.
+		cleanup, cancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cancel()
+		if deleteErr := r.client.DeleteSavedPreset(cleanup, presetID); deleteErr != nil && err == nil {
 			err = deleteErr
 		}
 		if err == nil {
-			_, readErr := r.client.GetSavedPreset(ctx, presetID)
+			_, readErr := r.client.GetSavedPreset(cleanup, presetID)
 			err = liveNotFound(readErr)
 		}
 	}()
