@@ -201,6 +201,16 @@ def test_deployment_plan_skips_only_the_pro_surface_check() -> None:
     assert dict(module.DEPLOYMENT_PLAN["pro"])[module.SURFACE_CHECK] == "IAP"
 
 
+def test_surface_check_allows_only_the_deployment_configured_suggestion_paths() -> None:
+    module = live_module("live_surface")
+    get = {"get": {}}
+    vendored = {"/v1/extract": {"post": {}}, "/v1/preset-suggestions": {"get": {}, "post": {}}}
+    vendored["/v1/preset-suggestions/saved-presets/{preset_id}"] = get
+    assert module.missing_operations(vendored, {"/v1/extract": {"post": {}}}) == []
+    assert module.missing_operations(vendored, {"/v1/preset-suggestions": {"get": {}}}) == [("post", "/v1/extract")]
+    assert module.missing_operations({"/v1/jobs": get}, {"/v1/jobs/{id}": get}) == [("get", "/v1/jobs")]
+
+
 def test_check_failure_detail_redacts_every_credential(monkeypatch, capsys) -> None:
     module = live_module("live_redaction")
     monkeypatch.setenv("XBERG_API_KEY", "sk-project-secret")

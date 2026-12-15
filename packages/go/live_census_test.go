@@ -74,6 +74,27 @@ func checkLiveCensus(plan []liveCheck, rows []liveRow) error {
 	return nil
 }
 
+// liveDeploymentConfiguredPaths are dropped from the served Enterprise document unless the
+// deployment configures a suggestion model; /healthz does not report which.
+var liveDeploymentConfiguredPaths = map[string]bool{
+	"/v1/preset-suggestions":                           true,
+	"/v1/preset-suggestions/saved-presets/{preset_id}": true,
+}
+
+// missingLiveOperations returns the sorted vendored "METHOD path" operations the server
+// does not serve, except those on deployment-configured paths.
+func missingLiveOperations(vendored, served map[string]bool) []string {
+	var missing []string
+	for operation := range vendored {
+		_, path, _ := strings.Cut(operation, " ")
+		if !served[operation] && !liveDeploymentConfiguredPaths[path] {
+			missing = append(missing, operation)
+		}
+	}
+	slices.Sort(missing)
+	return missing
+}
+
 func redactCredentials(text string, credentials ...string) string {
 	for _, credential := range credentials {
 		if credential != "" {
@@ -155,5 +176,21 @@ func TestLiveFailureDetailRedactsCredentials(t *testing.T) {
 	got := redactCredentials("rejected sk-project-secret: sk-project-secret", "sk-project-secret", "")
 	if got != "rejected [credential]: [credential]" {
 		t.Fatalf("redacted detail = %q", got)
+	}
+}
+
+func TestMissingLiveOperationsAllowsOnlyTheDeploymentConfiguredSuggestionPaths(t *testing.T) {
+	vendored := map[string]bool{
+		"POST /v1/extract":                                     true,
+		"GET /v1/preset-suggestions":                           true,
+		"POST /v1/preset-suggestions":                          true,
+		"GET /v1/preset-suggestions/saved-presets/{preset_id}": true,
+	}
+	if missing := missingLiveOperations(vendored, map[string]bool{"POST /v1/extract": true}); len(missing) != 0 {
+		t.Fatalf("deployment-configured suggestion paths were required: %q", missing)
+	}
+	missing := missingLiveOperations(vendored, map[string]bool{"GET /v1/preset-suggestions": true})
+	if !slices.Equal(missing, []string{"POST /v1/extract"}) {
+		t.Fatalf("missing = %q, want only the required extract operation", missing)
 	}
 }

@@ -26,6 +26,10 @@ POLL_TIMEOUT_SECONDS = 300
 POLL_INTERVAL_SECONDS = 0.5
 CREDENTIAL_VARIABLES = ("XBERG_API_KEY", "XBERG_ADMIN_KEY", "XBERG_CONTROL_PLANE_TOKEN")
 SURFACE_CHECK = "served OpenAPI includes vendored operations"
+# ~keep Enterprise drops these from its served document unless the deployment configures a
+# suggestion model (services/api/src/rest/openapi.rs, deployed_openapi_spec); /healthz does not say which.
+DEPLOYMENT_CONFIGURED_PATHS = frozenset({"/v1/preset-suggestions", "/v1/preset-suggestions/saved-presets/{preset_id}"})
+OPERATION_METHODS = frozenset({"get", "post", "put", "patch", "delete"})
 # ~keep Pro's /api-doc/openapi.json sits behind the demo's identity-aware proxy, so the
 # deployment profile cannot read it; the census records the skip rather than omitting the row.
 DEPLOYMENT_PLAN: dict[str, tuple[tuple[str, str | None], ...]] = {
@@ -352,11 +356,22 @@ def verify_surface(base_url: str, tier: str) -> None:
         response = client.get(base_url + "/api-doc/openapi.json")
         response.raise_for_status()
         live = response.json()
-    methods = {"get", "post", "put", "patch", "delete"}
-    expected = {(method, path) for path, item in vendored["paths"].items() for method in item if method in methods}
-    actual = {(method, path) for path, item in live["paths"].items() for method in item if method in methods}
-    require(len(expected) > 0, "vendored OpenAPI declares no operations")
-    require(not expected - actual, f"vendored operations missing from live server: {sorted(expected - actual)}")
+    require(any(operations(vendored["paths"])), "vendored OpenAPI declares no operations")
+    missing = missing_operations(vendored["paths"], live["paths"])
+    require(not missing, f"vendored operations missing from live server: {missing}")
+
+
+def operations(paths: dict[str, dict[str, object]]) -> set[tuple[str, str]]:
+    """Every (method, path) operation an OpenAPI paths object declares."""
+    return {(method, path) for path, item in paths.items() for method in item if method in OPERATION_METHODS}
+
+
+def missing_operations(
+    vendored: dict[str, dict[str, object]], served: dict[str, dict[str, object]]
+) -> list[tuple[str, str]]:
+    """Vendored operations the server does not serve, except the deployment-configured ones."""
+    required = {(method, path) for method, path in operations(vendored) if path not in DEPLOYMENT_CONFIGURED_PATHS}
+    return sorted(required - operations(served))
 
 
 def deployment_marker(run_id: str, name: str) -> str:
