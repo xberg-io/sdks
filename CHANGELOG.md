@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Align Go, Python and TypeScript with the Pro 0.8.17 API.
+- CI: a nightly `live-deployments` workflow runs the Python, TypeScript and Go SDKs against the live Pro and
+  Enterprise demo deployments, and publishing waits for it to pass.
 
 ### Fixed
 

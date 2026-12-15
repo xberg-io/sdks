@@ -5,7 +5,7 @@ It complements the MSW unit tests and the existing Python live release checks.
 It does not provision infrastructure or connect directly to PostgreSQL.
 
 Run `mise run typescript:build`, then
-`mise run typescript:integration:test` for fifteen local controls.
+`mise run typescript:integration:test` for twenty-four local controls.
 The local HTTP server verifies actual SDK multipart serialization, opaque
 structured/RAG/enrichment payload transport, pagination, typed errors and a
 failed connection. These controls do not establish extraction or model quality.
@@ -46,3 +46,11 @@ This baseline does not claim API-key scope isolation, production authentication,
 provider inference, PDF/OCR quality, RAG ranking, active cancellation, crawling,
 auto-tune or Enterprise-only APIs. Those require separately authorized epochs.
 No cases are silently skipped when configuration is absent.
+
+## Deployment profile
+
+`deployment.mjs` runs the fixed seven-row census against a shared Pro or Enterprise
+deployment with one project API key, without the runtime guards, lease or journal
+above. `mise run live:deployment:typescript` builds the SDK and runs it with
+`XBERG_LIVE_TIER`, `XBERG_LIVE_BASE_URL` and `XBERG_API_KEY`; a missing value fails
+the run. CONTRIBUTING.md describes the workflow that runs it.

@@ -215,7 +215,28 @@ run = "pnpm exec tsc --noEmit -p tsconfig.contracts.json"
 [tasks."typescript:integration:test"]
 description = "Run the local HTTP deployment-contract controls against the built TypeScript SDK"
 dir = "{{config_root}}/packages/typescript/integration"
-run = "node --test contracts.test.mjs transport.test.mjs orchestration.test.mjs project-scope.test.mjs"
+run = "node --test contracts.test.mjs transport.test.mjs orchestration.test.mjs project-scope.test.mjs deployment.test.mjs"
+
+# The deployment profile: one fixed census per language against a shared Pro or Enterprise
+# deployment, authenticated by one project API key and never an admin key. Each task reads
+# XBERG_LIVE_TIER (pro|enterprise), XBERG_LIVE_BASE_URL and XBERG_API_KEY, and fails when any
+# is missing. The live-deployments workflow runs all three for each tier. ~keep
+[tasks."live:deployment:python"]
+description = "Run the Python SDK deployment census against XBERG_LIVE_BASE_URL"
+run = [
+  { task = "python:generate" },
+  'uv run python scripts/live-sdk-contracts.py verify --profile deployment --tier "${XBERG_LIVE_TIER:-}" --base-url "${XBERG_LIVE_BASE_URL:-}"',
+]
+
+[tasks."live:deployment:typescript"]
+description = "Build the TypeScript SDK and run its deployment census against XBERG_LIVE_BASE_URL"
+dir = "{{config_root}}/packages/typescript/integration"
+run = [{ task = "typescript:build" }, "node deployment.mjs"]
+
+[tasks."live:deployment:go"]
+description = "Run the Go SDK deployment census (build tag live) against XBERG_LIVE_BASE_URL"
+dir = "{{config_root}}/packages/go"
+run = "go test -tags live -count=1 -run '^TestLiveDeployment$' -v ."
 
 # The Go SDK ships ONE package (`xberg`) generated from THREE specs; see mise-tasks/go/generate.sh. ~keep
 [tasks."go:check:generated"]
