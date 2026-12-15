@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { NotFoundError } from "../dist/index.js";
-import { assertDeploymentCensus, deploymentPlan, redact, runDeployment } from "./deployment.mjs";
+import { assertDeploymentCensus, deploymentPlan, missingOperations, redact, runDeployment } from "./deployment.mjs";
 
 const JOB = "11111111-1111-4111-8111-111111111111";
 
@@ -160,4 +160,14 @@ test("a tier mismatch fails the tier row", async () => {
     fetchImpl: healthy("enterprise"),
   });
   assert.equal(rows[0].status, "failed");
+});
+
+test("surface check allows only the deployment-configured suggestion paths", () => {
+  const vendored = {
+    "/v1/extract": { post: {} },
+    "/v1/preset-suggestions": { get: {}, post: {} },
+    "/v1/preset-suggestions/saved-presets/{preset_id}": { get: {} },
+  };
+  assert.deepEqual(missingOperations(vendored, { "/v1/extract": { post: {} } }), []);
+  assert.deepEqual(missingOperations(vendored, { "/v1/preset-suggestions": { get: {} } }), ["POST /v1/extract"]);
 });

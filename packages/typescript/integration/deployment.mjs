@@ -10,6 +10,12 @@ const CREDENTIALS = ["XBERG_API_KEY"];
 const SURFACE = "served OpenAPI includes vendored operations";
 const VENDORED_API_SPEC = fileURLToPath(new URL("../../../spec/api/openapi.yaml", import.meta.url));
 const METHODS = new Set(["get", "post", "put", "patch", "delete"]);
+// Enterprise drops these from its served document unless the deployment configures a suggestion
+// model (services/api/src/rest/openapi.rs, deployed_openapi_spec); /healthz does not say which.
+const DEPLOYMENT_CONFIGURED_PATHS = new Set([
+  "/v1/preset-suggestions",
+  "/v1/preset-suggestions/saved-presets/{preset_id}",
+]);
 
 /** The fixed census for one tier. Pro's OpenAPI document sits behind the demo's identity-aware proxy. */
 export function deploymentPlan(tier) {
@@ -53,11 +59,20 @@ export function redact(text, environment = process.env) {
   return redacted;
 }
 
-async function vendoredOperations() {
+async function vendoredPaths() {
   const { stdout } = await promisify(execFile)("yq", ["-o=json", ".paths", VENDORED_API_SPEC], {
     maxBuffer: 64 * 1024 * 1024,
   });
-  return operationSet(JSON.parse(stdout));
+  return JSON.parse(stdout);
+}
+
+/** Vendored operations the server does not serve, except the deployment-configured ones. */
+export function missingOperations(vendored, served) {
+  const servedOperations = operationSet(served);
+  return [...operationSet(vendored)]
+    .filter((operation) => !DEPLOYMENT_CONFIGURED_PATHS.has(operation.slice(operation.indexOf(" ") + 1)))
+    .filter((operation) => !servedOperations.has(operation))
+    .sort();
 }
 
 function operationSet(paths) {
@@ -79,11 +94,10 @@ async function checkTier(baseUrl, tier, fetchImpl) {
 async function checkSurface(baseUrl, fetchImpl) {
   const response = await fetchImpl(`${baseUrl}/api-doc/openapi.json`, { redirect: "manual" });
   assert.equal(response.status, 200, `/api-doc/openapi.json answered ${response.status}`);
-  const served = operationSet((await response.json()).paths);
-  const vendored = await vendoredOperations();
-  assert.ok(vendored.size > 0, "vendored OpenAPI declares no operations");
-  const missing = [...vendored].filter((operation) => !served.has(operation));
-  assert.deepEqual(missing, [], "vendored operations missing from the live server");
+  const served = (await response.json()).paths;
+  const vendored = await vendoredPaths();
+  assert.ok(operationSet(vendored).size > 0, "vendored OpenAPI declares no operations");
+  assert.deepEqual(missingOperations(vendored, served), [], "vendored operations missing from the live server");
 }
 
 function fixture(marker) {
