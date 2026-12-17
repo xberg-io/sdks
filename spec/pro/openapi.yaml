@@ -1792,7 +1792,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/EnrichJobSubmitted'
         "400":
-          description: Text is invalid, the legacy options.labels field is non-empty (`rag.label_classification.unsupported`), a classification/chunk_classification/captioning stage's labels, chunks, definitions, or images are empty or exceed their count/length bounds, or a classification/captioning stage names an endpoint the egress policy refuses or a model this deployment cannot authenticate. TextRank requires Standard singleton Pro, no other stages, and valid input bounds
+          description: Text is invalid, the legacy options.labels field is non-empty (`rag.label_classification.unsupported`), a classification/chunk_classification/captioning stage's labels, chunks, definitions, or images are empty or exceed their count/length bounds, or a classification/captioning stage names an endpoint the egress policy refuses or a model this deployment cannot authenticate. TextRank requires Standard singleton Pro, no other stages, and valid input bounds; X-Project-ID must be a UUID when X-Xberg-Classification-Mode is signed-session
           content:
             application/json:
               schema:
@@ -1881,6 +1881,7 @@ paths:
       tags:
         - enrich
       summary: List dashboard classification providers for an admitted project
+      description: Lists the keyless local providers the dashboard may use for signed-session classification in the selected project. Requires a signed human session with access to an active project. API keys and sandbox credentials receive 403.
       operationId: get_classification_capabilities
       parameters:
         - name: project_id
@@ -1912,7 +1913,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ClassificationCapabilities'
         "400":
-          description: Project selectors are invalid
+          description: Project selectors are invalid; X-Project-ID must be a UUID
           content:
             application/json:
               schema:
@@ -1977,6 +1978,7 @@ paths:
       tags:
         - enrich
       summary: Check access to standalone text redaction with a signed project session
+      description: Reports whether the selected project can submit standalone text redaction. Requires a signed human session with extraction permission on the project. Callers without a signed session receive 403.
       operationId: get_text_redaction_capabilities
       parameters:
         - name: X-Project-ID
@@ -1984,9 +1986,7 @@ paths:
           description: Authorized active project
           required: false
           schema:
-            type:
-              - string
-              - "null"
+            type: string
             format: uuid
       responses:
         "200":
@@ -1996,7 +1996,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/TextRedactionCapabilities'
         "400":
-          description: Invalid or repeated X-Project-ID selector
+          description: Invalid or repeated X-Project-ID selector; X-Project-ID must be a UUID
           content:
             application/json:
               schema:
@@ -2068,18 +2068,16 @@ paths:
           description: Authorized active project
           required: false
           schema:
-            type:
-              - string
-              - "null"
+            type: string
             format: uuid
         - name: X-Xberg-Redaction-Mode
           in: header
           description: Set to signed-session to require a signed human session
           required: false
           schema:
-            type:
-              - string
-              - "null"
+            type: string
+            enum:
+              - signed-session
       requestBody:
         content:
           application/json:
@@ -2099,7 +2097,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/RedactTextResponse'
         "400":
-          description: Invalid request or unsupported input
+          description: Invalid request or unsupported input; X-Project-ID must be a UUID
           content:
             application/json:
               schema:
@@ -2688,6 +2686,8 @@ paths:
     post:
       tags:
         - extract
+      summary: Reserve a registered extraction attempt
+      description: Reserves a receipt for one POST /v1/extract/registered request. Send the returned attempt_id in X-Xberg-Registration-Attempt from a signed human session for the same account and project. Requires Standard singleton filesystem storage. The reservation expires at expires_at.
       operationId: reserve_registered_extraction_attempt
       parameters:
         - name: X-Project-ID
@@ -2706,6 +2706,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/RegistrationAttemptResponse'
+        "400":
+          description: X-Project-ID must be a UUID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         "401":
           description: Unauthorized
           content:
@@ -2765,6 +2771,8 @@ paths:
     get:
       tags:
         - extract
+      summary: Read a registered extraction attempt receipt
+      description: Reports whether a reserved registration attempt was accepted. Use it when a registered extraction ends with document_registration_unknown. Requires a signed human session for the account and project that reserved the attempt. A pending status leaves the outcome unconfirmed.
       operationId: get_registered_extraction_attempt
       parameters:
         - name: attempt_id
@@ -2789,7 +2797,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/RegistrationAttemptResponse'
         "400":
-          description: 'The request is malformed: a path parameter, a query parameter or the body did not parse'
+          description: 'The request is malformed: a path parameter, a query parameter or the body did not parse; X-Project-ID must be a UUID'
           content:
             application/json:
               schema:
@@ -3090,7 +3098,11 @@ paths:
     post:
       tags:
         - jobs
-      summary: Read extraction job statuses in one project. First occurrences determine response order.
+      summary: Read extraction job statuses in one project.
+      description: |-
+        Accepts up to 100 extraction job IDs. Duplicate IDs are answered once, in the
+        order of their first occurrence. Missing and unreadable jobs report a null status.
+        `project_id` defaults to the authenticated project.
       operationId: batch_job_status
       requestBody:
         content:
@@ -6416,6 +6428,7 @@ paths:
       tags:
         - members
       summary: List pending invitations to a project
+      description: Lists pending project invitations one page at a time, without their tokens. Requires a verified signed session with invitation read permission on Standard singleton filesystem storage. X-Project-Invitation-Revoke reports whether the caller may revoke one.
       operationId: list_pending_project_invitations
       parameters:
         - name: limit
@@ -6664,6 +6677,7 @@ paths:
       tags:
         - members
       summary: Check whether the current signed account can invite a project teammate
+      description: Succeeds only when the verified signed session holds project invitation permission on Standard singleton filesystem storage. allow_owner_role reports whether the caller may invite another owner.
       operationId: project_invitation_capabilities
       parameters:
         - name: project_id
@@ -6849,6 +6863,7 @@ paths:
       tags:
         - members
       summary: List members of a project
+      description: Lists the project's members one page at a time. Requires a verified signed session with member read permission on Standard singleton filesystem storage. X-Project-Member-Remove reports whether the caller may remove an ordinary member.
       operationId: list_project_members
       parameters:
         - name: limit
@@ -10266,6 +10281,7 @@ paths:
       tags:
         - rooms
       summary: Revoke a pending room invitation
+      description: Revokes a pending invitation to the explicitly selected room so its token can no longer be accepted. Requires a signed-in room manager with verified OIDC email and the installed Standard singleton named invitation capability.
       operationId: revoke_room_invitation
       parameters:
         - name: room_id
@@ -10883,7 +10899,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ItemContentResponse'
         "400":
-          description: Invalid project selector
+          description: Invalid project selector; X-Project-ID must be a UUID
           content:
             application/json:
               schema:
@@ -11097,7 +11113,7 @@ paths:
         "204":
           description: The caller left the room
         "400":
-          description: Invalid project selector
+          description: Invalid project selector; X-Project-ID must be a UUID
           content:
             application/json:
               schema:
@@ -11217,7 +11233,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ListRoomLinksResponse'
         "400":
-          description: Invalid project selector or pagination
+          description: Invalid project selector or pagination; X-Project-ID must be a UUID
           content:
             application/json:
               schema:
@@ -11318,7 +11334,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/RoomLinkAccessResponse'
         "400":
-          description: Invalid input
+          description: Invalid input; X-Project-ID must be a UUID
           content:
             application/json:
               schema:
@@ -11443,7 +11459,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/RoomLinkResponse'
         "400":
-          description: Invalid input
+          description: Invalid input; X-Project-ID must be a UUID
           content:
             application/json:
               schema:
@@ -11559,7 +11575,7 @@ paths:
         "204":
           description: Link revoked
         "400":
-          description: Invalid project selector
+          description: Invalid project selector; X-Project-ID must be a UUID
           content:
             application/json:
               schema:
@@ -12144,7 +12160,7 @@ paths:
         "204":
           description: Ownership transferred
         "400":
-          description: Invalid project selector or member fields
+          description: Invalid project selector or member fields; X-Project-ID must be a UUID
           content:
             application/json:
               schema:
