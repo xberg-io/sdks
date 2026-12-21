@@ -2233,6 +2233,7 @@ paths:
       tags:
         - enrich
       summary: Check access to standalone text redaction with a signed project session
+      description: Reports whether the selected project can submit standalone text redaction. Requires a signed human session with extraction permission on the project. Callers without a signed session receive 403.
       operationId: get_text_redaction_capabilities
       parameters:
         - name: X-Project-ID
@@ -2240,9 +2241,7 @@ paths:
           description: Authorized active project
           required: false
           schema:
-            type:
-              - string
-              - "null"
+            type: string
             format: uuid
       responses:
         "200":
@@ -2324,18 +2323,16 @@ paths:
           description: Authorized active project
           required: false
           schema:
-            type:
-              - string
-              - "null"
+            type: string
             format: uuid
         - name: X-Xberg-Redaction-Mode
           in: header
           description: Set to signed-session to require a signed human session
           required: false
           schema:
-            type:
-              - string
-              - "null"
+            type: string
+            enum:
+              - signed-session
       requestBody:
         content:
           application/json:
@@ -2941,7 +2938,11 @@ paths:
     post:
       tags:
         - jobs
-      summary: Read extraction job statuses in one project. First occurrences determine response order.
+      summary: Read extraction job statuses in one project.
+      description: |-
+        Accepts up to 100 extraction job IDs. Duplicate IDs are answered once, in the
+        order of their first occurrence. Missing and unreadable jobs report a null status.
+        `project_id` defaults to the authenticated project.
       operationId: batch_job_status
       requestBody:
         content:
@@ -6011,6 +6012,229 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         "503":
           description: Session authentication is temporarily unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "504":
+          description: The server did not produce a response in time (`details.limit` is `handler`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+      security:
+        - bearer_auth: []
+  /v1/rag/lexical-collections/{collection_id}/documents:
+    post:
+      tags:
+        - rag
+      summary: Submit text to a lexical collection
+      description: Registers caller-supplied text for lexical indexing in a provisioned collection and returns a job to poll. Retrying with the same job ID and exact text is safe. Mounted only when lexical intake is configured. Responses are never cached.
+      operationId: create_rag_lexical_document
+      parameters:
+        - name: collection_id
+          in: path
+          description: Lexical collection ID
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LexicalDocumentSubmission'
+        required: true
+      responses:
+        "202":
+          description: Text registered; poll the returned lexical job path
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreateDocumentAsyncResponse'
+        "400":
+          description: Malformed request, unknown field or invalid collection ID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "401":
+          description: Missing or invalid bearer token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "403":
+          description: The caller or the operator data policy does not allow RAG writes
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "404":
+          description: RAG disabled on project
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "408":
+          description: The request body stopped arriving before the upload completed (`details.limit` is `body_idle`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+        "409":
+          description: Lexical collection document quota exceeded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "413":
+          description: The request body is larger than this deployment accepts
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "415":
+          description: 'The request body was not sent with Content-Type: application/json'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "422":
+          description: Job ID is not a canonical ULID, or the collection or text is invalid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "429":
+          description: Rate limit exceeded for this caller. The body is the shared error envelope with code `rate_limited`; `Retry-After` and the `x-ratelimit-*` headers carry the wait.
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+              description: Seconds until this request may be retried.
+            x-ratelimit-after:
+              schema:
+                type: integer
+              description: Seconds until the rate-limit bucket admits another request.
+            x-ratelimit-limit:
+              schema:
+                type: integer
+              description: Maximum requests allowed in the current rate-limit burst.
+            x-ratelimit-remaining:
+              schema:
+                type: integer
+              description: Requests remaining in the current rate-limit burst.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "500":
+          description: Project configuration lookup failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "503":
+          description: Session authentication is unavailable or registration could not be confirmed. Retry with the same job ID and exact text.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "504":
+          description: The server did not produce a response in time (`details.limit` is `handler`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+      security:
+        - bearer_auth: []
+  /v1/rag/lexical-jobs/{job_id}:
+    get:
+      tags:
+        - rag
+      summary: Poll a lexical intake job
+      description: Returns the state of a lexical intake job submitted by the same authenticated actor in the same project. A job submitted by another actor is reported as not found. Mounted only when lexical intake is configured. Responses are never cached.
+      operationId: get_rag_lexical_job
+      parameters:
+        - name: job_id
+          in: path
+          description: Job ID (canonical ULID)
+          required: true
+          schema:
+            type: string
+            maxLength: 26
+            minLength: 26
+            pattern: ^[0-9A-HJKMNP-TV-Z]{26}$
+          example: 01ARZ3NDEKTSV4RRFFQ69G5FAV
+      responses:
+        "200":
+          description: Job status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RagJobStatusResponse'
+        "400":
+          description: 'The request is malformed: a path parameter, a query parameter or the body did not parse'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "401":
+          description: Missing or invalid bearer token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "403":
+          description: The caller or the operator data policy does not allow RAG status reads
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "404":
+          description: Job not found, submitted by another actor, or RAG disabled on project
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "422":
+          description: Job ID is not a canonical ULID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "429":
+          description: Rate limit exceeded for this caller. The body is the shared error envelope with code `rate_limited`; `Retry-After` and the `x-ratelimit-*` headers carry the wait.
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+              description: Seconds until this request may be retried.
+            x-ratelimit-after:
+              schema:
+                type: integer
+              description: Seconds until the rate-limit bucket admits another request.
+            x-ratelimit-limit:
+              schema:
+                type: integer
+              description: Maximum requests allowed in the current rate-limit burst.
+            x-ratelimit-remaining:
+              schema:
+                type: integer
+              description: Requests remaining in the current rate-limit burst.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "500":
+          description: Project configuration lookup failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "503":
+          description: Session authentication or lexical job status is temporarily unavailable
           content:
             application/json:
               schema:
@@ -17963,6 +18187,26 @@ components:
           description: |-
             Variance of the score across documents/trials, surfaced so callers
             can judge score stability rather than trusting a single number.
+    LexicalDocumentSubmission:
+      type: object
+      description: Direct text submitted to a provisioned lexical collection. Unknown fields are rejected.
+      required:
+        - job_id
+        - text
+      properties:
+        job_id:
+          type: string
+          description: Caller-chosen canonical ULID. Resubmitting the same job ID with the exact same text is idempotent.
+          example: 01ARZ3NDEKTSV4RRFFQ69G5FAV
+          maxLength: 26
+          minLength: 26
+          pattern: ^[0-9A-HJKMNP-TV-Z]{26}$
+        text:
+          type: string
+          description: Document text, 1 byte to 2 MiB of UTF-8 without NUL characters.
+          example: café 東京地下鉄案内
+          minLength: 1
+      additionalProperties: false
     LinkMetadata:
       type: object
       description: Link element metadata.
@@ -21117,7 +21361,7 @@ components:
             type: string
         version:
           type: string
-    PresignDocumentInput:
+    PresignDocumentVersionInput:
       type: object
       description: Document metadata for presigned upload (no bytes)
       required:
@@ -21174,7 +21418,7 @@ components:
         documents:
           type: array
           items:
-            $ref: '#/components/schemas/PresignDocumentInput'
+            $ref: '#/components/schemas/PresignDocumentVersionInput'
           description: Document metadata (no file data)
         preset:
           type:
@@ -21876,7 +22120,9 @@ components:
           $ref: '#/components/schemas/TextRedactionStrategy'
         text:
           type: string
-          description: Plain text, with a maximum decoded size of 128 KiB.
+          description: Plain text with at least one non-whitespace character, with a maximum decoded size of 128 KiB.
+          minLength: 1
+          pattern: \S
       additionalProperties: false
     RedactTextResponse:
       type: object
