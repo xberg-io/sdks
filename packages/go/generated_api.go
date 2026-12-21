@@ -3679,6 +3679,21 @@ func (e ListAuditEntriesParamsAction) Valid() bool {
 	}
 }
 
+// Defines values for RedactTextParamsXXbergRedactionMode.
+const (
+	SignedSession RedactTextParamsXXbergRedactionMode = "signed-session"
+)
+
+// Valid indicates whether the value is a known member of the RedactTextParamsXXbergRedactionMode enum.
+func (e RedactTextParamsXXbergRedactionMode) Valid() bool {
+	switch e {
+	case SignedSession:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ListRoomsParamsState.
 const (
 	ListRoomsParamsStateDeleted ListRoomsParamsState = "deleted"
@@ -8284,6 +8299,15 @@ type LeaderboardEntry struct {
 	Variance float64 `json:"variance"`
 }
 
+// LexicalDocumentSubmission Direct text submitted to a provisioned lexical collection. Unknown fields are rejected.
+type LexicalDocumentSubmission struct {
+	// JobId Caller-chosen canonical ULID. Resubmitting the same job ID with the exact same text is idempotent.
+	JobId string `json:"job_id"`
+
+	// Text Document text, 1 byte to 2 MiB of UTF-8 without NUL characters.
+	Text string `json:"text"`
+}
+
 // LinkMetadata Link element metadata.
 type LinkMetadata struct {
 	// Attributes Additional attributes as key-value pairs.
@@ -10219,8 +10243,8 @@ type PresetSummary struct {
 	Version           string         `json:"version"`
 }
 
-// PresignDocumentInput Document metadata for presigned upload (no bytes)
-type PresignDocumentInput struct {
+// PresignDocumentVersionInput Document metadata for presigned upload (no bytes)
+type PresignDocumentVersionInput struct {
 	// Config Per-file extraction config override.
 	// Merged with batch-level `config` at confirm time. None = use batch default.
 	Config *FileExtractionConfig `json:"config,omitempty"`
@@ -10255,7 +10279,7 @@ type PresignUploadRequest struct {
 	Context *map[string]string `json:"context,omitempty"`
 
 	// Documents Document metadata (no file data)
-	Documents []PresignDocumentInput `json:"documents"`
+	Documents []PresignDocumentVersionInput `json:"documents"`
 
 	// Preset Curated preset identifier, resolved the same way as `/v1/extract`'s
 	// `options.preset` (`api_types::ExtractionOptions::preset`). Mutually
@@ -10658,7 +10682,7 @@ type RedactTextRequest struct {
 	LiteralTerms *[]RedactionLiteral    `json:"literal_terms,omitempty"`
 	Strategy     *TextRedactionStrategy `json:"strategy,omitempty"`
 
-	// Text Plain text, with a maximum decoded size of 128 KiB.
+	// Text Plain text with at least one non-whitespace character, with a maximum decoded size of 128 KiB.
 	Text string `json:"text"`
 }
 
@@ -12477,8 +12501,11 @@ type RedactTextParams struct {
 	XProjectID *openapi_types.UUID `json:"X-Project-ID,omitempty"`
 
 	// XXbergRedactionMode Set to signed-session to require a signed human session
-	XXbergRedactionMode *string `json:"X-Xberg-Redaction-Mode,omitempty"`
+	XXbergRedactionMode *RedactTextParamsXXbergRedactionMode `json:"X-Xberg-Redaction-Mode,omitempty"`
 }
+
+// RedactTextParamsXXbergRedactionMode defines parameters for RedactText.
+type RedactTextParamsXXbergRedactionMode string
 
 // ExtractParams defines parameters for Extract.
 type ExtractParams struct {
@@ -12760,6 +12787,9 @@ type RetrieveJSONRequestBody = RetrieveRequest
 
 // RetrieveRankedFullTextJSONRequestBody defines body for RetrieveRankedFullText for application/json ContentType.
 type RetrieveRankedFullTextJSONRequestBody = RankedRequest
+
+// CreateRagLexicalDocumentJSONRequestBody defines body for CreateRagLexicalDocument for application/json ContentType.
+type CreateRagLexicalDocumentJSONRequestBody = LexicalDocumentSubmission
 
 // AcceptRoomInvitationJSONRequestBody defines body for AcceptRoomInvitation for application/json ContentType.
 type AcceptRoomInvitationJSONRequestBody = RoomAcceptInvitationRequest

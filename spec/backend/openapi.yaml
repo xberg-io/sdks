@@ -13190,7 +13190,9 @@ components:
           description: |-
             Recognition confidence: how confident about the text content.
 
-            Range: 0.0 to 1.0.
+            Range: 0.0 to 1.0. When the element's `backend_metadata` has
+            `recognition_confidence_unavailable: true`, the backend measured no confidence and
+            this 0.0 is a placeholder, not a low score.
     OcrElement:
       type: object
       description: |-
@@ -13205,7 +13207,14 @@ components:
       properties:
         backend_metadata:
           type: object
-          description: Backend-specific metadata that doesn't fit the unified schema.
+          description: |-
+            Backend-specific metadata that doesn't fit the unified schema.
+
+            `recognition_confidence_unavailable: true` marks an element whose backend reported no
+            recognition confidence, such as VLM OCR text: `confidence.recognition` is then a 0.0
+            placeholder, which confidence aggregates and `min_confidence` filtering ignore. Xberg sets
+            it on elements it builds from OCR text without a confidence; a backend that returns
+            `ocr_elements` directly sets it to mark a confidence it did not measure.
           additionalProperties: {}
           propertyNames:
             type: string
