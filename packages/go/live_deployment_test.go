@@ -207,14 +207,7 @@ func (r *liveRun) checkSurface(ctx context.Context) error {
 	if len(expected) == 0 {
 		return errors.New("vendored OpenAPI declares no operations")
 	}
-	actual := liveOperations(served.Paths)
-	var missing []string
-	for operation := range expected {
-		if !actual[operation] {
-			missing = append(missing, operation)
-		}
-	}
-	if len(missing) > 0 {
+	if missing := missingLiveOperations(expected, liveOperations(served.Paths)); len(missing) > 0 {
 		return fmt.Errorf("vendored operations missing from the live server: %q", missing)
 	}
 	return nil
