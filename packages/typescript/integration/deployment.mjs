@@ -11,10 +11,12 @@ const SURFACE = "served OpenAPI includes vendored operations";
 const VENDORED_API_SPEC = fileURLToPath(new URL("../../../spec/api/openapi.yaml", import.meta.url));
 const METHODS = new Set(["get", "post", "put", "patch", "delete"]);
 // Enterprise drops these from its served document unless the deployment configures a suggestion
-// model (services/api/src/rest/openapi.rs, deployed_openapi_spec); /healthz does not say which.
+// model or lexical intake respectively (services/api/src/rest/openapi.rs, deployed_openapi_spec); /healthz does not say which.
 const DEPLOYMENT_CONFIGURED_PATHS = new Set([
   "/v1/preset-suggestions",
   "/v1/preset-suggestions/saved-presets/{preset_id}",
+  "/v1/rag/lexical-collections/{collection_id}/documents",
+  "/v1/rag/lexical-jobs/{job_id}",
 ]);
 
 /** The fixed census for one tier. Pro's OpenAPI document sits behind the demo's identity-aware proxy. */

@@ -84,6 +84,8 @@ GROUPS: list[tuple[str, str, list[str]]] = [
             "migrate_rag_embeddings",
             "get_rag_migration_job",
             "get_rag_job",
+            "create_rag_lexical_document",
+            "get_rag_lexical_job",
             "get_rag_config",
             "set_rag_config",
         ],

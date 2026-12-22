@@ -37,9 +37,9 @@ and [Xberg Pro](https://pro.xberg.io) document-processing APIs — one client, t
 - One client speaks to both products: shared
   extraction/jobs/presets/auto-tune/RAG surface, plus capability-gated
   tier-specific methods (Pro auth and control plane; Enterprise
-  uploads/usage/document diff/enrichment)
-- Generated from two OpenAPI 3.1 specs (Enterprise + Pro), then wrapped in
-  ergonomic helpers
+  control plane and document versions/diff)
+- Generated from three OpenAPI 3.1 specs (Enterprise data plane, Enterprise
+  control plane, Pro), then wrapped in ergonomic helpers
 - Configurable retry engine (honors `Retry-After`, exponential backoff)
 - Type-annotated end to end, `py.typed` shipped
 
@@ -64,9 +64,13 @@ from xberg_io_sdk import XbergClient
 # Enterprise and Pro are self-hosted; pass your deployment URL.
 with XbergClient(api_key="kz_...", base_url="https://xberg.example.com") as client:
     job = client.extract_and_wait(file=Path("invoice.pdf"))
-    if job.result is not None:
-        print(job.result.content)
+    result = client.get_job_result(str(job.id))
+    if result.results:
+        print(result.results[0].content)
 ```
+
+`extract_and_wait` returns the job record (status and statistics). Read the
+extracted text from `get_job_result`.
 
 ### Connecting to Xberg Pro
 
@@ -104,8 +108,8 @@ asyncio.run(main())
 ## Public API
 
 One `XbergClient` (sync) / `AsyncXbergClient` (async) serves both products.
-Constructor: `(api_key=None, base_url=None, target=None, timeout=30,
-headers=None, retries=0, retry_on=..., retry_backoff="exponential",
+Constructor: `(api_key=None, base_url=None, control_plane_base_url=None,
+control_plane_token=None, target=None, timeout=30, headers=None, retries=0, retry_on=..., retry_backoff="exponential",
 retry_non_idempotent=False)`. With `retries` set, 429 is retried for every
 method and 502/503/504 only for `GET`/`HEAD`/`OPTIONS`/`PUT`/`DELETE` without
 `If-Match`; `retry_non_idempotent=True` extends those statuses to `POST`/`PATCH`
@@ -144,9 +148,9 @@ Shared methods (both tiers):
 Tier-specific methods are capability-gated — calling one against the wrong tier
 raises a clear error instead of a raw 404:
 
-- **Pro only:** `login`, `auth_config`, `get_rag_config`/`set_rag_config`, `get_license_info`, `put_local_upload`
-- **Pro only (control plane):** `list_projects`/`create_project`, `list_api_keys`/`create_api_key`/`revoke_api_key`, `list_integrations`/`create_integration`/`get_integration`/`delete_integration`, `connect_integration`/`disconnect_integration`, `list_integration_documents`/`fetch_integration_document`, and with a signed human session `pro_list_members`, `pro_remove_member`, `pro_list_invitations`, `pro_get_invitation_capabilities`, `pro_invite_user`, `pro_revoke_invitation`, `pro_accept_invitation`
-- **Enterprise only:** `enterprise_healthz` (returns `EnterpriseHealth`: `tier`, `rag`, `auto_tune`, `data_rooms`, decoded leniently), `versions`, `get_document`, `diff`/`get_diff_job`, `list_extraction_events`, `list_subscription_deliveries`/`get_subscription_delivery`
+- **Pro only:** `login`, `auth_config`, `get_rag_config`/`set_rag_config`, `get_license_info`, `put_local_upload`, `pro_healthz`, `extract_keyed`, `register_extraction_document` and its registration-attempt methods
+- **Pro only (control plane):** `list_projects`/`create_project`, `list_api_keys`/`create_api_key`/`revoke_api_key`, `list_integrations`/`create_integration`/`get_integration`/`delete_integration`, `connect_integration`/`disconnect_integration`, `list_integration_documents`/`fetch_integration_document`, `get_integration_sync`/`set_integration_sync`, `bind_integration_rag_target`, `pro_get_project`/`pro_update_project`/`pro_delete_project`, and with a signed human session `pro_list_members`, `pro_remove_member` (not yet released: added after 0.16.0), `pro_list_invitations`, `pro_get_invitation_capabilities`, `pro_invite_user`, `pro_revoke_invitation`, `pro_accept_invitation`
+- **Enterprise only:** `enterprise_healthz` (returns `EnterpriseHealth`: `tier`, `rag`, `auto_tune`, `data_rooms`, decoded leniently), `versions`, `get_document`, `diff`/`get_diff_job`, `list_extraction_events`, `list_subscription_deliveries`/`get_subscription_delivery`, `get_project_extraction_config`/`set_project_extraction_config`/`clear_project_extraction_config`
 - **Both tiers (data rooms)** — use `list_documents`, room management, item ordering,
   `download_room_item`, `list_room_members`, `list_room_eligible_members`, `add_room_member`,
   `change_room_member_role`, `remove_room_member`, `transfer_room_ownership`, `leave_room`, the share-link
@@ -167,10 +171,10 @@ raises a clear error instead of a raw 404:
   login and exchange, and SCIM provisioning routes are reserved for these flows.
 - **Console account erasure** — Pro serves `DELETE /auth/account` through its console account flow.
 
-See the [complete list of excluded routes and reasons](https://github.com/xberg-io/sdks/blob/main/scripts/spec-coverage.py#L37-L66).
+See the [complete list of excluded routes and reasons](https://github.com/xberg-io/sdks/blob/main/scripts/spec-coverage.py#L40-L66).
 
 Errors are raised as one of:
-`XbergError` (base), `AuthError` (401 **and** 403), `ValidationError`,
+`XbergError` (base), `AuthError` (401 **and** 403), `ValidationError` (400 and 422),
 `NotFoundError`, `DataRoomsDisabledError` (404 `data_room.disabled`, a `NotFoundError`),
 `RequestTimeoutError` (408), `ResultExpiredError` (410),
 `PreconditionFailedError` (412), `PreconditionRequiredError` (428),
@@ -180,7 +184,7 @@ Errors are raised as one of:
 also expose `limit` and `timeout_seconds`.
 
 `verify_webhook_signature(secret, header, body)` checks a delivery's
-`X-Webhook-Signature` header (see the webhooks guide).
+`X-Webhook-Signature` header (see the webhooks guide). It rejects an empty secret.
 
 ## Documentation
 

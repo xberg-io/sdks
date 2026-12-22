@@ -125,6 +125,37 @@ func (c *Client) GetRagMigrationJob(ctx context.Context, name, jobID string) (js
 	return c.rawGet(ctx, path)
 }
 
+// CreateRagLexicalDocument submits text to a provisioned lexical collection
+// (POST /v1/rag/lexical-collections/{collectionID}/documents) and returns the job
+// to poll. body.JobId is a caller-chosen ULID, so resubmitting the same ID and
+// text is safe. No Pro or Enterprise release serves this route yet.
+func (c *Client) CreateRagLexicalDocument(
+	ctx context.Context,
+	collectionID string,
+	body LexicalDocumentSubmission,
+) (*CreateDocumentAsyncResponse, error) {
+	path := "/v1/rag/lexical-collections/" + escapePathSegment(collectionID) + "/documents"
+	spec, err := withJSONBody(requestSpec{method: methodPost, path: path, retrySafe: true}, body)
+	if err != nil {
+		return nil, err
+	}
+	var out CreateDocumentAsyncResponse
+	if err := c.doJSON(ctx, spec, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// GetRagLexicalJob polls a lexical intake job submitted by the same credential
+// (GET /v1/rag/lexical-jobs/{jobID}). No Pro or Enterprise release serves this route yet.
+func (c *Client) GetRagLexicalJob(ctx context.Context, jobID string) (*RagJobStatusResponse, error) {
+	var out RagJobStatusResponse
+	if err := c.getJSON(ctx, "/v1/rag/lexical-jobs/"+escapePathSegment(jobID), &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // GetRagJob fetches a RAG job's status (GET /v1/rag/jobs/{jobID}).
 func (c *Client) GetRagJob(ctx context.Context, jobID string) (json.RawMessage, error) {
 	return c.rawGet(ctx, "/v1/rag/jobs/"+escapePathSegment(jobID))

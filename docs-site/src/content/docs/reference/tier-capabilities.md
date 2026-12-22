@@ -36,14 +36,14 @@ The control-plane origin defaults to the data-plane origin.
 
 | API plane | Product release | Operations | Reached by the Python sync client | Deliberate exclusions |
 | --- | --- | ---: | ---: | ---: |
-| Pro | 0.8.10 | 115 | 111 | 4 |
-| Enterprise data plane | 0.8.10 | 103 | 102 | 1 |
-| Enterprise control plane | 0.8.10 | 94 | 74 | 20 |
+| Pro | 0.8.16 | 132 | 128 | 4 |
+| Enterprise data plane | 0.8.14 | 103 | 102 | 1 |
+| Enterprise control plane | 0.8.14 | 94 | 74 | 20 |
 
-The totals are for normalized vendor specs. They omit three retired Enterprise control-plane billing
+These are the totals for SDK 0.16.0, counted over normalized vendor specs. They omit three retired Enterprise control-plane billing
 operations while retaining their response types. The coverage command reports totals by API plane.
 The deliberate exclusions cover infrastructure probes, browser authentication, console account erasure,
-and identity-provider routes. [Coverage exclusion list and reasons](https://github.com/xberg-io/sdks/blob/main/scripts/spec-coverage.py#L37-L66)
+and identity-provider routes. [Coverage exclusion list and reasons](https://github.com/xberg-io/sdks/blob/main/scripts/spec-coverage.py#L40-L66)
 
 See the [method references](/reference/api-python/) and [OpenAPI reference](/reference/openapi/)
 for request and response schemas.

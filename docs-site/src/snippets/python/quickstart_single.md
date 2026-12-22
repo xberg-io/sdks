@@ -14,7 +14,7 @@ from xberg_io_sdk import XbergClient
 with XbergClient(
     api_key=os.environ["XBERG_API_KEY"],
     base_url=os.environ["XBERG_BASE_URL"],
-    target=os.environ["XBERG_TARGET"],
+    target="pro" if os.environ["XBERG_TARGET"] == "pro" else "enterprise",
 ) as client:
     job = client.extract_and_wait(file=Path(os.environ["XBERG_DOCUMENT"]))
     result = client.get_job_result(str(job.id))

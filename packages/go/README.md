@@ -66,17 +66,21 @@ tuning-profile registry (`ListTuningProfiles`, `GetTuningProfile`,
 `DeleteTuningProfile`), and the RAG surface (`ListRagCollections`,
 `RagRetrieve`, `DeleteRagCollection`, `DeleteRagDocuments`,
 `ListManagedEmbeddingPresets`, …). Pro-only: `AuthConfig`, `Login`,
-`GetLicenseInfo`, `PutLocalUpload`, `GetRagConfig`/`SetRagConfig`, and the
+`GetLicenseInfo`, `PutLocalUpload`, `GetRagConfig`/`SetRagConfig`, `ProHealthz`,
+`ExtractKeyed`, `RegisterExtractionDocument` and its registration-attempt methods, and the
 control plane — projects
 (`ListProjects`, `CreateProject`), API keys (`ListAPIKeys`, `CreateAPIKey`,
 `RevokeAPIKey`) and integrations (`ListIntegrations`, `CreateIntegration`,
 `GetIntegration`, `DeleteIntegration`, `ConnectIntegration`,
-`DisconnectIntegration`, `ListIntegrationDocuments`, `FetchIntegrationDocument`),
-and with a signed human session project members (`ProListMembers`, `ProRemoveMember`).
+`DisconnectIntegration`, `ListIntegrationDocuments`, `FetchIntegrationDocument`,
+`GetIntegrationSync`, `SetIntegrationSync`, `BindIntegrationRagTarget`),
+`ProGetProject`, `ProUpdateProject`, `ProDeleteProject`,
+and with a signed human session project members (`ProListMembers`, `ProRemoveMember`; `ProRemoveMember` is not yet released: added after 0.16.0).
 Enterprise-only: `EnterpriseHealthz`, `GetDocument`, `Versions`, `Diff`, `GetDiffJob`,
 `ListExtractionEvents`, the webhook-subscription delivery history
-(`ListSubscriptionDeliveries`, `GetSubscriptionDelivery`), `GetRoomItemContent`, `GetRoomItemPage`
-and room publication. Both tiers support `ListDocuments`, basic room management,
+(`ListSubscriptionDeliveries`, `GetSubscriptionDelivery`), project extraction defaults
+(`GetProjectExtractionConfig`, `SetProjectExtractionConfig`, `ClearProjectExtractionConfig`),
+`GetRoomItemContent`, `GetRoomItemPage` and room publication. Both tiers support `ListDocuments`, basic room management,
 `ListRoomItems`, `ReorderRoomItems`, `DownloadRoomItem`, room members, share links and room
 invitations (see the data rooms guide). Pro-only room methods: `GetProRoomItemContent` and
 `GetRoomSignedOriginalPolicy`/`SetRoomSignedOriginalPolicy`. Available on both
@@ -89,7 +93,7 @@ names and payloads are identical either way.
 
 ### Deliberate exclusions
 
-A few endpoints in the two specs are intentionally not surfaced:
+A few endpoints in the three specs are intentionally not surfaced:
 
 - `GET /readyz` — an infrastructure readiness probe for orchestrators, not
   client surface. (`GET /healthz` *is* used: it is how an untargeted client
@@ -136,8 +140,13 @@ func main() {
     if err != nil {
         log.Fatal(err)
     }
-    if job.Result != nil {
-        fmt.Println(job.Result.Content)
+    // The job record carries status and statistics; the text is in the job result.
+    result, err := client.GetJobResult(ctx, job.Id.String())
+    if err != nil {
+        log.Fatal(err)
+    }
+    if result.Results != nil && len(*result.Results) > 0 {
+        fmt.Println((*result.Results)[0].Content)
     }
 }
 ```
@@ -190,9 +199,13 @@ func main() {
         log.Fatal(err)
     }
     for i, job := range results {
+        result, err := client.GetJobResult(ctx, job.Id.String())
+        if err != nil {
+            log.Fatal(err)
+        }
         length := 0
-        if job.Result != nil {
-            length = len(job.Result.Content)
+        if result.Results != nil && len(*result.Results) > 0 {
+            length = len((*result.Results)[0].Content)
         }
         fmt.Printf("%s -> %d chars\n", paths[i], length)
     }
@@ -249,7 +262,8 @@ if err != nil {
 
 `body` must be the raw request bytes. Deliveries older or newer than five minutes
 are rejected (`errors.Is(err, xberg.ErrWebhookStale)`); `WithWebhookTolerance`
-and `WithWebhookClock` change the window and the clock.
+and `WithWebhookClock` change the window and the clock. An empty secret is
+rejected.
 
 ## Documentation
 

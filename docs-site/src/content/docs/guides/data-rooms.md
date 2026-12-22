@@ -173,6 +173,7 @@ settings = client.set_room_publication(
     room_id, {"state": "published", "mode": "live", "download_allowed": True}, if_match=settings.room_version
 )
 
+assert isinstance(settings.slug, str)  # set once the room is published
 anonymous = XbergClient(base_url="https://xberg.example.com", target="enterprise")
 public_room = anonymous.get_public_room(settings.slug)
 public_items = anonymous.list_public_room_items(settings.slug, limit=20)

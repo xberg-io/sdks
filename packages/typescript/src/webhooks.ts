@@ -29,6 +29,8 @@ const encoder = new TextEncoder();
  * element is tried, so a sender signing with two secrets during a rotation
  * still verifies. The digest comparison is constant-time (`crypto.subtle.verify`).
  *
+ * Throws on an empty `secret`, which is a receiver misconfiguration.
+ *
  * Pass the body exactly as received — re-serialising parsed JSON changes the
  * bytes and fails verification.
  */
@@ -38,6 +40,9 @@ export async function verifyWebhookSignature(
   body: string | Uint8Array,
   options: VerifyWebhookSignatureOptions = {},
 ): Promise<boolean> {
+  if (secret.length === 0) {
+    throw new TypeError("webhook secret must not be empty");
+  }
   const tolerance = options.toleranceSeconds ?? DEFAULT_WEBHOOK_TOLERANCE_SECONDS;
   const now = options.now ?? Math.floor(Date.now() / 1000);
 

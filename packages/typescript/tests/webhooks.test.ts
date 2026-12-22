@@ -59,3 +59,9 @@ describe("verifyWebhookSignature", () => {
     expect(await verifyWebhookSignature(SECRET, header, BODY, { now: T })).toBe(false);
   });
 });
+
+describe("verifyWebhookSignature without a secret", () => {
+  it("refuses an empty secret instead of verifying against it", async () => {
+    await expect(verifyWebhookSignature("", "t=1,v1=00", "{}", { now: 1 })).rejects.toThrow("secret must not be empty");
+  });
+});

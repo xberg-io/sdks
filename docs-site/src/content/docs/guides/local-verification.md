@@ -9,9 +9,9 @@ Failures identify a contract mismatch that transport fixtures alone cannot detec
 
 ## Prepare the deployments
 
-Run commands from the SDK repository after `mise run setup`. Set `XBERG_ENTERPRISE_DIR` to the sibling
-Enterprise checkout containing the shipping Compose files, migration scripts and specifications.
-The default is `../xberg-enterprise`.
+These checks are for maintainers who have the Enterprise source. Run commands from the SDK
+repository after `mise run setup`. Set `XBERG_ENTERPRISE_DIR` to your Enterprise source checkout,
+which holds the Compose files, migration scripts and specifications.
 
 For Enterprise, set `XBERG_ENTERPRISE_BINARY_DIR` to a directory containing Linux release binaries
 for `api`, `backend`, `worker`, `rag`, `vector-index-broker`, `vector-index-broker-launcher` and
@@ -20,7 +20,7 @@ those binaries' native runtime libraries, `/bin/sh` for broker initialization an
 for the presigned upload check. The harness mounts the binaries read-only and runs
 services with separate identities.
 
-For Pro, build the shipping `services/pro/Dockerfile` and set `PRO_IMAGE` to that local image tag.
+For Pro, build the Pro image from that checkout and set `PRO_IMAGE` to its local tag.
 Set `XBERG_PRO_LICENSE_FILE` to a private environment file containing your license assignment.
 The harness supplies an explicit administrator key to its own container.
 

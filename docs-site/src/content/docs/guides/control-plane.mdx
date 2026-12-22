@@ -64,7 +64,7 @@ Project enrollment and room grants are separate operations.
 | Create | `pro_invite_user` | `proInviteUser` | `ProInviteUser` |
 | Revoke pending invitation | `pro_revoke_invitation` | `proRevokeInvitation` | `ProRevokeInvitation` |
 | Accept | `pro_accept_invitation` | `proAcceptInvitation` | `ProAcceptInvitation` |
-| Remove teammate | `pro_remove_member` | `proRemoveMember` | `ProRemoveMember` |
+| Remove teammate (not yet released) | `pro_remove_member` | `proRemoveMember` | `ProRemoveMember` |
 
 Create the invitation with the project ID, recipient email, and role. Deliver the returned
 single-use token privately to the recipient. The invitee accepts with their own session and a
@@ -72,6 +72,7 @@ verified email matching the invitation. Omit the project selector on acceptance 
 token select the project. Any explicit selector must match the token's project.
 After a lost response, check the invitation or membership before trying the write again.
 
+Teammate removal was added after 0.16.0 and is not in a released package yet.
 A project owner removes an ordinary teammate by the exact membership ID from the member list, not
 the user ID. Removal also drops the teammate's room seats. The server refuses with 409 while the
 teammate still owns a room; transfer those rooms first.

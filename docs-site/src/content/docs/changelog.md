@@ -12,19 +12,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Submit text to a lexical collection and poll the returned job (`create_rag_lexical_document` and
+  `get_rag_lexical_job`, `createRagLexicalDocument` and `getRagLexicalJob`, `CreateRagLexicalDocument` and
+  `GetRagLexicalJob`). No Pro or Enterprise release serves these routes yet; later releases will serve them only
+  when lexical intake is configured. With retries
+  enabled, a submission is replayed like a read because its caller-chosen job ID makes it idempotent.
+- Enterprise presigned uploads accept a per-document `document_id` to upload a new version of a document.
 - Remove an ordinary Pro project teammate by membership ID with a signed owner session.
 - Give a job cancel its own deadline (`timeout` in Python, `timeoutMs` or `signal` in TypeScript, a later context
   deadline in Go) to wait out a `Retry-After` longer than the client's request timeout.
 
 ### Changed
 
-- Align Go, Python and TypeScript with the Pro 0.8.17 API.
+- Align Go, Python and TypeScript with the Pro 0.8.18 API and the current Enterprise specifications, which are
+  newer than the latest product releases.
+- Go types the `X-Xberg-Redaction-Mode` field of `RedactTextParams` as `*RedactTextParamsXXbergRedactionMode`
+  instead of `*string`.
+- Python raises `ValidationError` for HTTP 422, as Go and TypeScript already do. It was a bare `XbergError`,
+  which `ValidationError` subclasses.
+- Go returns a `*XbergError` carrying the job when a waited-on job fails or is cancelled. It was a plain error.
 - CI: a nightly `live-deployments` workflow runs the Python, TypeScript and Go SDKs against the live Pro and
   Enterprise demo deployments, and publishing waits for it to pass.
 
 ### Fixed
 
-- The 0.15.0 entry for batched job status names only Pro; Enterprise 0.8.10 and later also answer
+- A failed job's error message includes the server's reason in Go and TypeScript, as in Python.
+- Webhook signature verification refuses an empty secret: Python raises `ValueError`, TypeScript throws
+  `TypeError` and Go returns `ErrWebhookMissingSecret`. Python and Go previously verified against the empty key.
+- Go keeps the `PresignDocumentInput` type name after the Enterprise API renamed that schema.
+- The live deployment census no longer requires the lexical routes, which unconfigured deployments omit.
+- The 0.15.0 entry for batched job status names only Pro; Enterprise 0.8.9 and later also answer
   `POST /v1/jobs/status`, and the SDK waits with it on both editions.
 
 ## [0.16.0] - 2026-12-11

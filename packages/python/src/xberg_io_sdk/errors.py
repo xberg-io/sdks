@@ -50,7 +50,7 @@ class AuthError(XbergError):
 
 
 class ValidationError(XbergError):
-    """Raised when the API rejects the request with HTTP 400 (malformed input)."""
+    """Raised when the API rejects the request with HTTP 400 or 422 (malformed or invalid input)."""
 
 
 class NotFoundError(XbergError):
@@ -230,6 +230,7 @@ def _parse_error_envelope(payload: Any | None) -> tuple[str | None, str | None, 
 
 _STATUS_ERRORS: dict[int, type[XbergError]] = {
     400: ValidationError,
+    422: ValidationError,
     401: AuthError,
     403: AuthError,
     404: NotFoundError,

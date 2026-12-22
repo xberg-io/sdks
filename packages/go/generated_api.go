@@ -10243,8 +10243,8 @@ type PresetSummary struct {
 	Version           string         `json:"version"`
 }
 
-// PresignDocumentVersionInput Document metadata for presigned upload (no bytes)
-type PresignDocumentVersionInput struct {
+// PresignDocumentInput Document metadata for presigned upload (no bytes)
+type PresignDocumentInput struct {
 	// Config Per-file extraction config override.
 	// Merged with batch-level `config` at confirm time. None = use batch default.
 	Config *FileExtractionConfig `json:"config,omitempty"`
@@ -10279,7 +10279,7 @@ type PresignUploadRequest struct {
 	Context *map[string]string `json:"context,omitempty"`
 
 	// Documents Document metadata (no file data)
-	Documents []PresignDocumentVersionInput `json:"documents"`
+	Documents []PresignDocumentInput `json:"documents"`
 
 	// Preset Curated preset identifier, resolved the same way as `/v1/extract`'s
 	// `options.preset` (`api_types::ExtractionOptions::preset`). Mutually

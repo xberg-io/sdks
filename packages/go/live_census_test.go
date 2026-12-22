@@ -75,10 +75,12 @@ func checkLiveCensus(plan []liveCheck, rows []liveRow) error {
 }
 
 // liveDeploymentConfiguredPaths are dropped from the served Enterprise document unless the
-// deployment configures a suggestion model; /healthz does not report which.
+// deployment configures a suggestion model or lexical intake; /healthz does not report which.
 var liveDeploymentConfiguredPaths = map[string]bool{
-	"/v1/preset-suggestions":                           true,
-	"/v1/preset-suggestions/saved-presets/{preset_id}": true,
+	"/v1/preset-suggestions":                                true,
+	"/v1/preset-suggestions/saved-presets/{preset_id}":      true,
+	"/v1/rag/lexical-collections/{collection_id}/documents": true,
+	"/v1/rag/lexical-jobs/{job_id}":                         true,
 }
 
 // missingLiveOperations returns the sorted vendored "METHOD path" operations the server
@@ -179,12 +181,14 @@ func TestLiveFailureDetailRedactsCredentials(t *testing.T) {
 	}
 }
 
-func TestMissingLiveOperationsAllowsOnlyTheDeploymentConfiguredSuggestionPaths(t *testing.T) {
+func TestMissingLiveOperationsAllowsOnlyTheDeploymentConfiguredPaths(t *testing.T) {
 	vendored := map[string]bool{
-		"POST /v1/extract":                                     true,
-		"GET /v1/preset-suggestions":                           true,
-		"POST /v1/preset-suggestions":                          true,
-		"GET /v1/preset-suggestions/saved-presets/{preset_id}": true,
+		"POST /v1/extract":                                           true,
+		"GET /v1/preset-suggestions":                                 true,
+		"POST /v1/preset-suggestions":                                true,
+		"GET /v1/preset-suggestions/saved-presets/{preset_id}":       true,
+		"GET /v1/rag/lexical-jobs/{job_id}":                          true,
+		"POST /v1/rag/lexical-collections/{collection_id}/documents": true,
 	}
 	if missing := missingLiveOperations(vendored, map[string]bool{"POST /v1/extract": true}); len(missing) != 0 {
 		t.Fatalf("deployment-configured suggestion paths were required: %q", missing)

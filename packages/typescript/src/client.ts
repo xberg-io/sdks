@@ -168,6 +168,9 @@ import type {
   PresignUploadRequest,
   PresignUploadResponse,
   ListRagDocumentsResponse,
+  LexicalDocumentSubmission,
+  CreateDocumentAsyncResponse,
+  RagJobStatusResponse,
   SetRoomLinkAccessRequest,
   RoomLinkAccessResponse,
   JobPageInventory,
@@ -270,6 +273,7 @@ const EXTRACTIONS_PATH = "/v1/extractions";
 const DOCUMENTS_PATH = "/v1/documents";
 const JOBS_PATH = "/v1/jobs";
 const JOB_STATUS_PATH = `${JOBS_PATH}/status`;
+const LEXICAL_COLLECTIONS_PATH = "/v1/rag/lexical-collections/";
 const MAX_JOB_STATUS_IDS = 100;
 const MAX_TERMINAL_READS = 8;
 const MAX_TIMER_DELAY_MS = 2 ** 31 - 1;
@@ -1778,6 +1782,33 @@ export class XbergClient {
   public async getRagMigrationJob(name: string, jobId: string): Promise<unknown> {
     const path = `/v1/rag/collections/${encodePathSegment(name)}/migrate-embeddings/${encodePathSegment(jobId)}`;
     return await this.requestJson("GET", path);
+  }
+
+  /**
+   * Submit text to a provisioned lexical collection
+   * (`POST /v1/rag/lexical-collections/{collectionId}/documents`) and return the job to poll.
+   * `job_id` is a caller-chosen ULID, so resubmitting the same ID and text is safe.
+   * No Pro or Enterprise release serves this route yet; it needs lexical intake configured.
+   */
+  public async createRagLexicalDocument(
+    collectionId: string,
+    body: LexicalDocumentSubmission,
+    options: ProjectSelection = {},
+  ): Promise<CreateDocumentAsyncResponse> {
+    if (options.projectId !== undefined) await this.requireTier("pro", "projectId");
+    return await this.requestJson<CreateDocumentAsyncResponse>(
+      "POST",
+      `${LEXICAL_COLLECTIONS_PATH}${encodePathSegment(collectionId)}/documents`,
+      { json: body, headers: this.projectSelection(options) },
+    );
+  }
+
+  /** Poll a lexical intake job submitted by the same credential (`GET /v1/rag/lexical-jobs/{jobId}`). Not in a product release yet. */
+  public async getRagLexicalJob(jobId: string, options: ProjectSelection = {}): Promise<RagJobStatusResponse> {
+    if (options.projectId !== undefined) await this.requireTier("pro", "projectId");
+    return await this.requestJson<RagJobStatusResponse>("GET", `/v1/rag/lexical-jobs/${encodePathSegment(jobId)}`, {
+      headers: this.projectSelection(options),
+    });
   }
 
   /** Fetch a RAG job's status (`GET /v1/rag/jobs/{jobId}`). */
@@ -3447,7 +3478,9 @@ export class XbergClient {
     let attempt = 0;
     let interval = DEFAULT_RETRY_BACKOFF_BASE_MS;
     let rateLimitInterval = DEFAULT_RETRY_BACKOFF_BASE_MS;
-    const retryMethod = path === JOB_STATUS_PATH ? "GET" : method;
+    // ~keep Both POSTs are safe to replay: one only reads, the other is keyed by the caller's job ID.
+    const replaySafe = path === JOB_STATUS_PATH || path.startsWith(LEXICAL_COLLECTIONS_PATH);
+    const retryMethod = replaySafe ? "GET" : method;
     const jobBucket = method === "DELETE" ? "cancel" : "poll";
     let cooldownJitter: number | undefined;
     for (;;) {
@@ -3696,7 +3729,8 @@ function extractionJob(job: GetJobResponse): Job {
 
 function successfulJob(job: Job): Job {
   if (SUCCESS_JOB_STATUSES.includes(job.status)) return job;
-  throw new XbergError(`Job ${job.id} ended with status ${job.status}`, { status: 200, body: job });
+  const reason = job.error ? `: ${job.error}` : "";
+  throw new XbergError(`Job ${job.id} ended with status ${job.status}${reason}`, { status: 200, body: job });
 }
 
 function isUncertainSubmission(method: string, path: string): boolean {

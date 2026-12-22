@@ -14,21 +14,33 @@ A saved preset is a project-scoped, user-authored extraction configuration, dist
 curated read-only presets `presets()`/`presets`/`Presets` lists. Both tiers serve it at
 `/v1/saved_presets`.
 
+A saved preset needs a `name`, a JSON `schema` for the result and a `preferred_call_mode`
+(`text_only`, `vision_only` or `text_plus_vision`). On Pro, a saved preset contributes its `schema`,
+`system_prompt` and `context_template` to an extraction; the server stores the call mode without
+applying it, and rejects `extraction_config`, which is Enterprise only.
+
 ```python title="Python"
-created = client.create_saved_preset({"name": "invoices", "extraction_config": {"preset": "invoice"}})
-preset = client.get_saved_preset(created.id)
-client.update_saved_preset(created.id, {"name": "invoices-v2", "extraction_config": {"preset": "invoice"}})
-client.delete_saved_preset(created.id)
+schema = {"type": "object", "properties": {"total": {"type": "number"}}}
+created = client.create_saved_preset({"name": "invoices", "schema": schema, "preferred_call_mode": "text_only"})
+preset_id = str(created.id)
+preset = client.get_saved_preset(preset_id)
+client.update_saved_preset(preset_id, {"name": "invoices-v2"})
+client.delete_saved_preset(preset_id)
 ```
 
 ```ts title="TypeScript"
-const created = await client.createSavedPreset({ name: "invoices", extraction_config: { preset: "invoice" } });
+const schema = { type: "object", properties: { total: { type: "number" } } };
+const created = await client.createSavedPreset({ name: "invoices", schema, preferred_call_mode: "text_only" });
 const preset = await client.getSavedPreset(created.id);
 await client.deleteSavedPreset(created.id);
 ```
 
 ```go title="Go"
-created, err := client.CreateSavedPreset(ctx, xberg.CreateSavedPresetRequest{Name: "invoices"})
+created, err := client.CreateSavedPreset(ctx, xberg.CreateSavedPresetRequest{
+    Name:              "invoices",
+    Schema:            map[string]any{"type": "object", "properties": map[string]any{"total": map[string]any{"type": "number"}}},
+    PreferredCallMode: "text_only",
+})
 preset, err := client.GetSavedPreset(ctx, created.Id.String())
 err = client.DeleteSavedPreset(ctx, created.Id.String())
 ```
