@@ -97,8 +97,8 @@ Collections, documents and retrieval.
 | `migrateRagEmbeddings` |  |
 | `getRagMigrationJob` |  |
 | `getRagJob` |  |
-| `createRagLexicalDocument` | Submit text to a provisioned lexical collection |
-| `getRagLexicalJob` |  |
+| `createRagLexicalDocument` | Submit text to a lexical collection (not in a product release yet). |
+| `getRagLexicalJob` | Poll a lexical intake job (not in a product release yet). |
 | `getRagConfig` |  |
 | `setRagConfig` |  |
 

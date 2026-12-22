@@ -1785,7 +1785,8 @@ export class XbergClient {
   }
 
   /**
-   * Submit text to a provisioned lexical collection
+   * Submit text to a lexical collection (not in a product release yet).
+   *
    * (`POST /v1/rag/lexical-collections/{collectionId}/documents`) and return the job to poll.
    * `job_id` is a caller-chosen ULID, so resubmitting the same ID and text is safe.
    * No Pro or Enterprise release serves this route yet; it needs lexical intake configured.
@@ -1795,15 +1796,20 @@ export class XbergClient {
     body: LexicalDocumentSubmission,
     options: ProjectSelection = {},
   ): Promise<CreateDocumentAsyncResponse> {
+    const submission = { ...body };
     if (options.projectId !== undefined) await this.requireTier("pro", "projectId");
     return await this.requestJson<CreateDocumentAsyncResponse>(
       "POST",
       `${LEXICAL_COLLECTIONS_PATH}${encodePathSegment(collectionId)}/documents`,
-      { json: body, headers: this.projectSelection(options) },
+      { json: submission, headers: this.projectSelection(options) },
     );
   }
 
-  /** Poll a lexical intake job submitted by the same credential (`GET /v1/rag/lexical-jobs/{jobId}`). Not in a product release yet. */
+  /**
+   * Poll a lexical intake job (not in a product release yet).
+   *
+   * Only the credential that submitted it can poll it (`GET /v1/rag/lexical-jobs/{jobId}`).
+   */
   public async getRagLexicalJob(jobId: string, options: ProjectSelection = {}): Promise<RagJobStatusResponse> {
     if (options.projectId !== undefined) await this.requireTier("pro", "projectId");
     return await this.requestJson<RagJobStatusResponse>("GET", `/v1/rag/lexical-jobs/${encodePathSegment(jobId)}`, {
