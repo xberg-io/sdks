@@ -2071,9 +2071,9 @@ class XbergClient(_BaseClient):
         *,
         project_id: str | None = None,
     ) -> CreateDocumentAsyncResponse:
-        """Submit text to a provisioned lexical collection and return the job to poll.
+        """Submit text to a lexical collection (not in a product release yet).
 
-        No Pro or Enterprise release serves this route yet.
+        Returns the job to poll.
 
         The body's ``job_id`` is a caller-chosen ULID, so resubmitting the same ID and text is safe.
         The route exists only on deployments that configure lexical intake.
@@ -2091,7 +2091,7 @@ class XbergClient(_BaseClient):
         return CreateDocumentAsyncResponse.from_dict(_expect_object(payload, "lexical submission"))
 
     def get_rag_lexical_job(self, job_id: str, *, project_id: str | None = None) -> RagJobStatusResponse:
-        """Poll a lexical intake job submitted by the same credential. Not in a product release yet."""
+        """Poll a lexical intake job (not in a product release yet)."""
         headers = None
         if project_id is not None:
             self._require_tier("pro", "RAG project selection")
@@ -4733,6 +4733,7 @@ class AsyncXbergClient(_BaseClient):
         project_id: str | None = None,
     ) -> CreateDocumentAsyncResponse:
         """Async equivalent of :meth:`XbergClient.create_rag_lexical_document`."""
+        submission = dict(_coerce_body(body))
         headers = None
         if project_id is not None:
             await self._require_tier("pro", "RAG project selection")
@@ -4740,7 +4741,7 @@ class AsyncXbergClient(_BaseClient):
         payload = await self._request_json(
             "POST",
             f"/v1/rag/lexical-collections/{_q(str(collection_id))}/documents",
-            json_body=_coerce_body(body),
+            json_body=submission,
             extra_headers=headers,
         )
         return CreateDocumentAsyncResponse.from_dict(_expect_object(payload, "lexical submission"))

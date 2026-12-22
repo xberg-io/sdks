@@ -99,8 +99,8 @@ Collections, documents and retrieval.
 | `MigrateRagEmbeddings` | MigrateRagEmbeddings kicks off an embedding migration (POST /v1/rag/collections/{name}/migrate-embeddings). |
 | `GetRagMigrationJob` | GetRagMigrationJob polls an embedding-migration job (GET /v1/rag/collections/{name}/migrate-embeddings/{jobID}). |
 | `GetRagJob` | GetRagJob fetches a RAG job's status (GET /v1/rag/jobs/{jobID}). |
-| `CreateRagLexicalDocument` | CreateRagLexicalDocument submits text to a provisioned lexical collection (POST /v1/rag/lexical-collections/{collectionID}/documents) and returns the job to poll |
-| `GetRagLexicalJob` | GetRagLexicalJob polls a lexical intake job submitted by the same credential (GET /v1/rag/lexical-jobs/{jobID}) |
+| `CreateRagLexicalDocument` | CreateRagLexicalDocument submits text to a lexical collection (not in a product release yet) |
+| `GetRagLexicalJob` | GetRagLexicalJob polls a lexical intake job (not in a product release yet) |
 | `GetRagConfig` | GetRagConfig fetches a project's RAG config (GET /v1/projects/{projectID}/rag-config) |
 | `SetRagConfig` | SetRagConfig updates a project's RAG config (PUT /v1/projects/{projectID}/rag-config) |
 

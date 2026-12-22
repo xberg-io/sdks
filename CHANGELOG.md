@@ -35,7 +35,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A failed job's error message includes the server's reason in Go and TypeScript, as in Python.
 - Webhook signature verification refuses an empty secret: Python raises `ValueError`, TypeScript throws
-  `TypeError` and Go returns `ErrWebhookMissingSecret`. Python and Go previously verified against the empty key.
+  `TypeError` and Go returns an error that matches `ErrWebhookMissingSecret` with `errors.Is`. Python and Go previously verified against the empty key.
 - Go keeps the `PresignDocumentInput` type name after the Enterprise API renamed that schema.
 - The live deployment census no longer requires the lexical routes, which unconfigured deployments omit.
 - The 0.15.0 entry for batched job status names only Pro; Enterprise 0.8.9 and later also answer

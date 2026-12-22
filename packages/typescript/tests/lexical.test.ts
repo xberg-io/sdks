@@ -48,6 +48,18 @@ describe("lexical intake", () => {
     expect(requests).toHaveLength(2);
   });
 
+  it("sends the submission as it was when called, even if the caller reuses the object", async () => {
+    const { instance, requests } = client("pro", [
+      Response.json({ tier: "pro" }),
+      Response.json(ACCEPTED, { status: 202 }),
+    ]);
+    const body = { job_id: JOB, text: "hello" };
+    const pending = instance.createRagLexicalDocument(COLLECTION, body, { projectId: PROJECT });
+    body.text = "changed";
+    await pending;
+    expect(await requests.at(-1)?.json()).toEqual({ job_id: JOB, text: "hello" });
+  });
+
   it("reports why a job failed", async () => {
     const { instance } = client("enterprise", [
       Response.json({ job_type: "extraction", id: "job-1", status: "failed", filename: "a.pdf", error: "no text" }),
