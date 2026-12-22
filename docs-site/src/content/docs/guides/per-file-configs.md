@@ -27,7 +27,7 @@ entirely means "use the batch default" for every field.
 `extraction_timeout_secs` (at least 1; a value above the deployment's
 `XBERG_EXTRACTION_TIMEOUT_CEILING_SECS`, default 600, is clamped down rather than rejected, and an
 omitted value takes `XBERG_EXTRACTION_TIMEOUT_DEFAULT_SECS`, default 600), `output_format`,
-`result_format` and `include_document_structure` — 21 in all.
+`result_format`, `include_document_structure` and `ocr_strategy` — 22 in all.
 Batch-only fields — `use_cache`, `cache_namespace`, `cache_ttl_secs`,
 `max_concurrent_extractions`, `security_limits`, `max_archive_depth`,
 `max_embedded_file_bytes` — are not valid here; they apply to the whole request and have no

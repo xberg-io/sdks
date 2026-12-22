@@ -63,6 +63,8 @@ def verify_webhook_signature_or_raise(
     seconds and defaults to the current time. Raises
     :class:`WebhookSignatureError` with the rejection ``reason``.
     """
+    if not secret:
+        raise ValueError("webhook secret must not be empty")
     if tolerance < 0:
         raise ValueError("tolerance must be a non-negative number of seconds")
     timestamp: int | None = None

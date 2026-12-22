@@ -52,6 +52,7 @@ from xberg_io_sdk._generated_api.models.crawl_event_v1_type_1 import CrawlEventV
 from xberg_io_sdk._generated_api.models.crawl_event_v1_type_2 import CrawlEventV1Type2
 from xberg_io_sdk._generated_api.models.crawl_event_v1_type_3 import CrawlEventV1Type3
 from xberg_io_sdk._generated_api.models.create_auto_tune_job_response import CreateAutoTuneJobResponse
+from xberg_io_sdk._generated_api.models.create_document_async_response import CreateDocumentAsyncResponse
 from xberg_io_sdk._generated_api.models.create_saved_preset_response import CreateSavedPresetResponse
 from xberg_io_sdk._generated_api.models.enrich_job_status_type_0 import EnrichJobStatusType0
 from xberg_io_sdk._generated_api.models.enrich_job_status_type_1 import EnrichJobStatusType1
@@ -91,6 +92,7 @@ from xberg_io_sdk._generated_api.models.public_item_content_response import Publ
 from xberg_io_sdk._generated_api.models.public_items_response import PublicItemsResponse
 from xberg_io_sdk._generated_api.models.public_room_response import PublicRoomResponse
 from xberg_io_sdk._generated_api.models.publication_response import PublicationResponse
+from xberg_io_sdk._generated_api.models.rag_job_status_response import RagJobStatusResponse
 from xberg_io_sdk._generated_api.models.ranked_availability import RankedAvailability
 from xberg_io_sdk._generated_api.models.redact_text_response import RedactTextResponse
 from xberg_io_sdk._generated_api.models.reorder_items_response import ReorderItemsResponse
@@ -250,6 +252,7 @@ if TYPE_CHECKING:
     from xberg_io_sdk._generated_api.models.create_saved_preset_request import CreateSavedPresetRequest
     from xberg_io_sdk._generated_api.models.enrich_text_request import EnrichTextRequest
     from xberg_io_sdk._generated_api.models.extraction_config import ExtractionConfig
+    from xberg_io_sdk._generated_api.models.lexical_document_submission import LexicalDocumentSubmission
     from xberg_io_sdk._generated_api.models.preset_suggestion_request import PresetSuggestionRequest
     from xberg_io_sdk._generated_api.models.presign_upload_request import PresignUploadRequest
     from xberg_io_sdk._generated_api.models.promote_profile_request import PromoteProfileRequest
@@ -371,6 +374,7 @@ _TUNING_PROFILES_PATH = "/v1/tuning-profiles"
 _ENRICH_PATH = "/v1/enrich"
 _REDACTION_PATH = f"{_ENRICH_PATH}/redact"
 _EXTRACTIONS_PATH = "/v1/extractions"
+_LEXICAL_COLLECTIONS_PATH = "/v1/rag/lexical-collections/"
 # ~keep Both extraction submissions take the Pro project selector as `X-Project-ID`, not a query parameter.
 _BATCH_JOB_STATUS_PATH = "/v1/jobs/status"
 _MAX_JOB_STATUS_IDS = 100
@@ -1331,7 +1335,9 @@ class _BaseClient:
     ) -> bool:
         if wait_deadline is not None and status == 429:
             return True
-        retry_method = "GET" if path == _BATCH_JOB_STATUS_PATH else method
+        # ~keep Both POSTs are safe to replay: one only reads, the other is keyed by the caller's job ID.
+        replay_safe = path == _BATCH_JOB_STATUS_PATH or path.startswith(_LEXICAL_COLLECTIONS_PATH)
+        retry_method = "GET" if replay_safe else method
         return attempt < self._retries and self._should_retry_status(retry_method, status, conditional=conditional)
 
     def _should_retry_status(self, method: str, status: int, *, conditional: bool = False) -> bool:
@@ -2057,6 +2063,41 @@ class XbergClient(_BaseClient):
     def get_rag_migration_job(self, name: str, job_id: str) -> Any:
         """Poll an embedding-migration job (``GET .../migrate-embeddings/{job_id}``)."""
         return self._request_json("GET", f"/v1/rag/collections/{_q(name)}/migrate-embeddings/{_q(job_id)}")
+
+    def create_rag_lexical_document(
+        self,
+        collection_id: str | UUID,
+        body: LexicalDocumentSubmission | Mapping[str, Any],
+        *,
+        project_id: str | None = None,
+    ) -> CreateDocumentAsyncResponse:
+        """Submit text to a provisioned lexical collection and return the job to poll.
+
+        No Pro or Enterprise release serves this route yet.
+
+        The body's ``job_id`` is a caller-chosen ULID, so resubmitting the same ID and text is safe.
+        The route exists only on deployments that configure lexical intake.
+        """
+        headers = None
+        if project_id is not None:
+            self._require_tier("pro", "RAG project selection")
+            headers = _project_selection_header(project_id)
+        payload = self._request_json(
+            "POST",
+            f"/v1/rag/lexical-collections/{_q(str(collection_id))}/documents",
+            json_body=_coerce_body(body),
+            extra_headers=headers,
+        )
+        return CreateDocumentAsyncResponse.from_dict(_expect_object(payload, "lexical submission"))
+
+    def get_rag_lexical_job(self, job_id: str, *, project_id: str | None = None) -> RagJobStatusResponse:
+        """Poll a lexical intake job submitted by the same credential. Not in a product release yet."""
+        headers = None
+        if project_id is not None:
+            self._require_tier("pro", "RAG project selection")
+            headers = _project_selection_header(project_id)
+        payload = self._request_json("GET", f"/v1/rag/lexical-jobs/{_q(job_id)}", extra_headers=headers)
+        return RagJobStatusResponse.from_dict(_expect_object(payload, "lexical job status"))
 
     def get_rag_job(self, job_id: str) -> Any:
         """Fetch a RAG job's status (``GET /v1/rag/jobs/{job_id}``)."""
@@ -4683,6 +4724,35 @@ class AsyncXbergClient(_BaseClient):
     async def get_rag_migration_job(self, name: str, job_id: str) -> Any:
         """Async equivalent of :meth:`XbergClient.get_rag_migration_job`."""
         return await self._request_json("GET", f"/v1/rag/collections/{_q(name)}/migrate-embeddings/{_q(job_id)}")
+
+    async def create_rag_lexical_document(
+        self,
+        collection_id: str | UUID,
+        body: LexicalDocumentSubmission | Mapping[str, Any],
+        *,
+        project_id: str | None = None,
+    ) -> CreateDocumentAsyncResponse:
+        """Async equivalent of :meth:`XbergClient.create_rag_lexical_document`."""
+        headers = None
+        if project_id is not None:
+            await self._require_tier("pro", "RAG project selection")
+            headers = _project_selection_header(project_id)
+        payload = await self._request_json(
+            "POST",
+            f"/v1/rag/lexical-collections/{_q(str(collection_id))}/documents",
+            json_body=_coerce_body(body),
+            extra_headers=headers,
+        )
+        return CreateDocumentAsyncResponse.from_dict(_expect_object(payload, "lexical submission"))
+
+    async def get_rag_lexical_job(self, job_id: str, *, project_id: str | None = None) -> RagJobStatusResponse:
+        """Async equivalent of :meth:`XbergClient.get_rag_lexical_job`."""
+        headers = None
+        if project_id is not None:
+            await self._require_tier("pro", "RAG project selection")
+            headers = _project_selection_header(project_id)
+        payload = await self._request_json("GET", f"/v1/rag/lexical-jobs/{_q(job_id)}", extra_headers=headers)
+        return RagJobStatusResponse.from_dict(_expect_object(payload, "lexical job status"))
 
     async def get_rag_job(self, job_id: str) -> Any:
         """Async equivalent of :meth:`XbergClient.get_rag_job`."""

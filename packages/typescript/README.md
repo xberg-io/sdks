@@ -36,7 +36,7 @@ product: the shared surface (extraction, jobs, audit, curated presets, RAG) is
 written once, and tier-specific methods are capability-gated.
 
 - ESM-only, modern (Node 24+, Bun, Deno, Cloudflare Workers)
-- Dual-target: two generated schema sets (Enterprise + Pro), never merged
+- Dual-target: three generated schema sets (Enterprise data plane, Enterprise control plane, Pro), never merged
 - Generated types via `openapi-typescript`, runtime via `openapi-fetch`
 - Tree-shakable, no bundled dependencies
 
@@ -70,11 +70,15 @@ import { readFile } from "node:fs/promises";
 const client = new XbergClient({ baseUrl: "https://xberg.example.com", apiKey: process.env.XBERG_API_KEY! });
 
 const data = await readFile("invoice.pdf");
-const result = await client.extractAndWait({
+const job = await client.extractAndWait({
   file: { name: "invoice.pdf", data, mimeType: "application/pdf" },
 });
-console.log(result.result?.content);
+const output = await client.getJobResult(job.id);
+console.log(output.results?.[0]?.content);
 ```
+
+`extractAndWait` returns the job record (status and statistics). Read the
+extracted text from `getJobResult`.
 
 ## Quickstart — batch + parallel wait
 
@@ -125,15 +129,18 @@ Saved presets are shared, and both products serve them at `/v1/saved_presets`
 with identical schemas.
 
 Xberg Pro only: `login`, `authConfig`, `getRagConfig` / `setRagConfig`,
-`getLicenseInfo`, `putLocalUpload`, and the
+`getLicenseInfo`, `putLocalUpload`, `proHealthz`, `extractKeyed`,
+`registerExtractionDocument` and its registration-attempt methods, and the
 control plane — `listProjects` / `createProject`, `listApiKeys` / `createApiKey` /
 `revokeApiKey`, `listIntegrations` / `createIntegration` / `getIntegration` /
 `deleteIntegration`, `connectIntegration` / `disconnectIntegration`,
-`listIntegrationDocuments` / `fetchIntegrationDocument`, and with a signed human session
-`proListMembers` / `proRemoveMember`.
+`listIntegrationDocuments` / `fetchIntegrationDocument`, `getIntegrationSync` / `setIntegrationSync`,
+`bindIntegrationRagTarget`, `proGetProject` / `proUpdateProject` / `proDeleteProject`, and with a signed
+human session `proListMembers` / `proRemoveMember` (`proRemoveMember` is not yet released: added after 0.16.0).
 
 Xberg Enterprise only: `enterpriseHealthz`, `getDocument`, `versions`, `diff` / `getDiffJob`,
-`listExtractionEvents`, `listSubscriptionDeliveries` / `getSubscriptionDelivery`.
+`listExtractionEvents`, `listSubscriptionDeliveries` / `getSubscriptionDelivery`,
+`getProjectExtractionConfig` / `setProjectExtractionConfig` / `clearProjectExtractionConfig`.
 
 Both tiers also carry `stopAutoTuneJob` and `listManagedEmbeddingPresets`.
 
@@ -174,7 +181,7 @@ first attempt applied throws `NotFoundError`. 408 is not retried by default.
 
 `verifyWebhookSignature(secret, header, rawBody)` checks a delivery's
 `X-Webhook-Signature` header in constant time and rejects timestamps older or
-newer than five minutes.
+newer than five minutes. It rejects an empty secret.
 
 The low-level `createClient(...)` factory (a thin `openapi-fetch` wrapper)
 is still exported for direct OpenAPI access.

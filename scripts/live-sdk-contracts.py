@@ -27,8 +27,15 @@ POLL_INTERVAL_SECONDS = 0.5
 CREDENTIAL_VARIABLES = ("XBERG_API_KEY", "XBERG_ADMIN_KEY", "XBERG_CONTROL_PLANE_TOKEN")
 SURFACE_CHECK = "served OpenAPI includes vendored operations"
 # ~keep Enterprise drops these from its served document unless the deployment configures a
-# suggestion model (services/api/src/rest/openapi.rs, deployed_openapi_spec); /healthz does not say which.
-DEPLOYMENT_CONFIGURED_PATHS = frozenset({"/v1/preset-suggestions", "/v1/preset-suggestions/saved-presets/{preset_id}"})
+# suggestion model or lexical intake respectively (services/api/src/rest/openapi.rs, deployed_openapi_spec); /healthz does not say which.
+DEPLOYMENT_CONFIGURED_PATHS = frozenset(
+    {
+        "/v1/preset-suggestions",
+        "/v1/preset-suggestions/saved-presets/{preset_id}",
+        "/v1/rag/lexical-collections/{collection_id}/documents",
+        "/v1/rag/lexical-jobs/{job_id}",
+    }
+)
 OPERATION_METHODS = frozenset({"get", "post", "put", "patch", "delete"})
 # ~keep Pro's /api-doc/openapi.json sits behind the demo's identity-aware proxy, so the
 # deployment profile cannot read it; the census records the skip rather than omitting the row.

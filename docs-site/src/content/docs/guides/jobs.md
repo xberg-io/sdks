@@ -109,7 +109,7 @@ than the per-request timeout — the poll itself is always a short status read; 
 needs to span the whole extraction.
 
 `wait_for_jobs` / `waitForJobs` / `WaitForJobs` return results in the caller's original order, including
-repeated IDs. On both Pro and Enterprise 0.8.10 or later, they check up to 100 unique outstanding
+repeated IDs. On Pro 0.8.10 or later and Enterprise 0.8.9 or later, they check up to 100 unique outstanding
 IDs per `POST /v1/jobs/status` request. The SDK falls back to paced individual reads on older
 versions, including Pro 0.8.7, when the server reports that the batch route is absent. Other batch
 failures surface as errors. A job ending in `failed` or `cancelled` causes the wait to raise. All
@@ -131,6 +131,9 @@ for this operation. Pass `project_id` in Python, `projectId` in TypeScript, or c
 `cancel_job` / `cancelJob` / `CancelJob` issues `DELETE /v1/jobs/{id}` and is idempotent: a job
 already in a terminal state also answers 204. `list_jobs` / `listJobs` / `ListJobs` paginates
 `GET /v1/jobs` with `limit`/`offset`.
+
+The per-cancel deadline described below is not yet released: it was added after 0.16.0, where a
+rate-limited cancel is bounded by the client's request timeout.
 
 A rate-limited cancel retries only after the server's `Retry-After`, and by default only within the
 client's request timeout (30 seconds unless configured). To wait out a longer `Retry-After`, give

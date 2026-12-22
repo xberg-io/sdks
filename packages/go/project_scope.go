@@ -75,6 +75,9 @@ func ownsAsyncRagHeaderProjectScope(method string, parts []string) bool {
 	if len(parts) < 4 || parts[0] != "v1" || parts[1] != "rag" {
 		return false
 	}
+	if ownsLexicalHeaderProjectScope(method, parts) {
+		return true
+	}
 	if parts[2] == "jobs" {
 		return method == methodGet && len(parts) == 4 && parts[3] != ""
 	}
@@ -87,8 +90,22 @@ func ownsAsyncRagHeaderProjectScope(method string, parts []string) bool {
 	if len(parts) == 6 {
 		return method == methodGet && parts[4] == "migrate-embeddings" && parts[5] != ""
 	}
-	return len(parts) == 7 && method == methodPost && parts[4] == "documents" && parts[5] != "" &&
+	return len(parts) == 7 && method == methodPost && parts[4] == scopeDocuments && parts[5] != "" &&
 		parts[6] == "reindex"
+}
+
+// ownsLexicalHeaderProjectScope takes the segments of a /v1/rag/ path with at least four of them.
+func ownsLexicalHeaderProjectScope(method string, parts []string) bool {
+	if parts[3] == "" {
+		return false
+	}
+	switch parts[2] {
+	case "lexical-jobs":
+		return method == methodGet && len(parts) == 4
+	case "lexical-collections":
+		return method == methodPost && len(parts) == 5 && parts[4] == scopeDocuments
+	}
+	return false
 }
 
 func ownsRagHeaderProjectScope(method, path string) bool {
@@ -108,7 +125,7 @@ func ownsRagHeaderProjectScope(method, path string) bool {
 	if len(parts) == 4 {
 		return method == methodGet || method == methodDelete
 	}
-	return len(parts) == 5 && ((parts[4] == "documents" && (method == methodGet || method == methodPost || method == methodDelete)) ||
+	return len(parts) == 5 && ((parts[4] == scopeDocuments && (method == methodGet || method == methodPost || method == methodDelete)) ||
 		((parts[4] == "retrieve" || parts[4] == "retrieve-ranked-full-text") && method == methodPost) ||
 		(parts[4] == "ranked-full-text-availability" && method == methodGet))
 }
@@ -165,6 +182,7 @@ func ownsSuggestionProjectHeader(method, path string) bool {
 
 // Route segments whose requests carry the Pro project selector.
 const (
+	scopeDocuments            = "documents"
 	scopeMembers              = "members"
 	scopeInvitations          = "invitations"
 	scopeLinks                = "links"

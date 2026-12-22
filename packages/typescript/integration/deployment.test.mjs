@@ -162,11 +162,13 @@ test("a tier mismatch fails the tier row", async () => {
   assert.equal(rows[0].status, "failed");
 });
 
-test("surface check allows only the deployment-configured suggestion paths", () => {
+test("surface check allows only the deployment-configured paths", () => {
   const vendored = {
     "/v1/extract": { post: {} },
     "/v1/preset-suggestions": { get: {}, post: {} },
     "/v1/preset-suggestions/saved-presets/{preset_id}": { get: {} },
+    "/v1/rag/lexical-jobs/{job_id}": { get: {} },
+    "/v1/rag/lexical-collections/{collection_id}/documents": { post: {} },
   };
   assert.deepEqual(missingOperations(vendored, { "/v1/extract": { post: {} } }), []);
   assert.deepEqual(missingOperations(vendored, { "/v1/preset-suggestions": { get: {} } }), ["POST /v1/extract"]);

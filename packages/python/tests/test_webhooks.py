@@ -123,3 +123,9 @@ def test_defaults_now_to_the_current_clock(monkeypatch: pytest.MonkeyPatch) -> N
 def test_negative_tolerance_is_refused() -> None:
     with pytest.raises(ValueError, match="non-negative"):
         verify_webhook_signature(SECRET, HEADER, BODY, tolerance=-1, now=T)
+
+
+@pytest.mark.parametrize("secret", ["", b""])
+def test_an_empty_secret_is_refused(secret: str | bytes) -> None:
+    with pytest.raises(ValueError, match="secret must not be empty"):
+        verify_webhook_signature(secret, "t=1,v1=00", b"{}", now=1)

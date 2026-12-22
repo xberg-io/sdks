@@ -324,29 +324,36 @@ func nextPollInterval(current time.Duration) time.Duration {
 }
 
 // jobFromTerminal returns a terminal job or maps a failed/cancelled state to an
-// error carrying the server-supplied detail when present.
+// [*XbergError] carrying the job as Body and the server's reason when it sent one.
 func jobFromTerminal(jobID string, job *ExtractionJobResponse) (*ExtractionJobResponse, error) {
+	var message string
 	switch job.Status {
 	case JobStatusCompleted, JobStatusPartialSuccess:
 		return job, nil
 	case JobStatusFailed:
+		message = fmt.Sprintf("job %s failed", jobID)
 		if detail := jobFailureDetail(job); detail != "" {
-			return nil, fmt.Errorf("xberg: job %s failed: %s", jobID, detail)
+			message += ": " + detail
 		}
-		return nil, fmt.Errorf("xberg: job %s failed", jobID)
 	case JobStatusCancelled:
-		return nil, fmt.Errorf("xberg: job %s was cancelled", jobID)
+		message = fmt.Sprintf("job %s was cancelled", jobID)
 	default:
-		return nil, fmt.Errorf(
-			"xberg: job %s reached unrecognized terminal status %q", jobID, job.Status,
-		)
+		message = fmt.Sprintf("job %s reached unrecognized terminal status %q", jobID, job.Status)
 	}
+	body, err := json.Marshal(job)
+	if err != nil {
+		return nil, fmt.Errorf("xberg: %s: encoding the job: %w", message, err)
+	}
+	return nil, &XbergError{Message: message, Body: body}
 }
 
 // jobFailureDetail best-effort extracts a human-readable failure message from a
-// terminal job's inlined extraction result.
+// terminal job: its error field, else its inlined extraction result.
 func jobFailureDetail(job *ExtractionJobResponse) string {
-	if job.Result != nil && job.Result.Content != "" {
+	if job.Error != nil && *job.Error != "" {
+		return *job.Error
+	}
+	if job.Result != nil {
 		return job.Result.Content
 	}
 	return ""

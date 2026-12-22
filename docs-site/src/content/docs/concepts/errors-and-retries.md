@@ -41,7 +41,7 @@ Each client maps status codes onto typed errors:
 | Condition | Error |
 | --- | --- |
 | 401, 403 | authentication error |
-| 400 | validation error; Go also maps 422, and TypeScript 422 and every 4xx not listed here |
+| 400, 422 | validation error; TypeScript also maps every 4xx not listed here |
 | 404 | not-found error |
 | 408 | `RequestTimeoutError`: the request body stopped arriving; carries the limit and timeout length |
 | 410 | `ResultExpiredError`: the stored result has expired |
@@ -51,7 +51,7 @@ Each client maps status codes onto typed errors:
 | 504 | `GatewayTimeoutError`, a server error; carries the limit and timeout length |
 | other 5xx | server error |
 | client-side timeout | timeout error |
-| method not on this tier | tier error, raised before the request |
+| method not on this tier | raised before the request: `XbergError` in Python and TypeScript, `*TierError` in Go |
 
 All of them descend from one base error, so you can catch broadly or narrowly. The timeout fields
 are `limit` and `timeout_seconds` in Python, `limit` and `timeoutSeconds` in TypeScript, and `Limit`
@@ -109,4 +109,4 @@ When a job poll receives HTTP 429, waits on the same SDK client share the server
 Each waiting request adds its own small random delay before retrying. Cancellation has a separate
 cooldown. A job ending in `failed` or `cancelled` causes the wait to raise.
 A cancel waits out that cooldown only within its own deadline, the client's request timeout unless
-you [extend it](/guides/jobs/#cancelling-and-listing).
+you [extend it](/guides/jobs/#cancelling-and-listing) (not yet released: added after 0.16.0).

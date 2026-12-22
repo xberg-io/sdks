@@ -25,6 +25,8 @@ const DefaultWebhookTolerance = 300 * time.Second
 // returns a [*WebhookSignatureError] that matches exactly one of them under
 // errors.Is.
 var (
+	// ErrWebhookMissingSecret means the receiver passed an empty secret.
+	ErrWebhookMissingSecret = errors.New("webhook secret is empty")
 	// ErrWebhookMissingTimestamp means the header has no `t=<integer>` element.
 	ErrWebhookMissingTimestamp = errors.New("signature header has no t=<unix seconds> element")
 	// ErrWebhookMissingSignature means the header has no `v1=<hex>` element.
@@ -103,6 +105,10 @@ func VerifyWebhookSignature(secret []byte, header string, body []byte, opts ...W
 	cfg := webhookVerifyConfig{tolerance: DefaultWebhookTolerance, now: time.Now}
 	for _, opt := range opts {
 		opt(&cfg)
+	}
+
+	if len(secret) == 0 {
+		return &WebhookSignatureError{Reason: ErrWebhookMissingSecret}
 	}
 
 	timestamp, timestampOK, candidates := parseWebhookSignatureHeader(header)

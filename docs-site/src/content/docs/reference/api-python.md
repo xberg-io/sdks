@@ -97,6 +97,8 @@ Collections, documents and retrieval.
 | `migrate_rag_embeddings` | Kick off an embedding migration (``POST /v1/rag/collections/{name}/migrate-embeddings``). |
 | `get_rag_migration_job` | Poll an embedding-migration job (``GET .../migrate-embeddings/{job_id}``). |
 | `get_rag_job` | Fetch a RAG job's status (``GET /v1/rag/jobs/{job_id}``). |
+| `create_rag_lexical_document` | Submit text to a provisioned lexical collection and return the job to poll. |
+| `get_rag_lexical_job` | Poll a lexical intake job submitted by the same credential. Not in a product release yet. |
 | `get_rag_config` | Pro only: fetch a project's RAG config (``GET /v1/projects/{project_id}/rag-config``). |
 | `set_rag_config` | Pro only: update a project's RAG config (``PUT /v1/projects/{project_id}/rag-config``). |
 
