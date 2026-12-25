@@ -407,7 +407,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   package READMEs and tier documentation that described the refusal as intended are corrected with
   them.
 - Two gates were passing without examining anything. The control-plane coverage assertion hard-coded
-  48 of 48 operations, so a specification gaining a 49th turned a coverage *gain* into a failure; it
+  48 of 48 operations, so a specification gaining a 49th turned a coverage _gain_ into a failure; it
   now derives the count and refuses a specification with no operations. Six Go tier-probe tests used
   `Usage()` purely as the vehicle for exercising the gate, so ungating it would have left them green
   while testing nothing; they now probe an operation Pro genuinely lacks.
@@ -489,7 +489,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **`get_job_result` returned the wrong type and was gated to the wrong tier.** It was typed
-  against `GetJobResponse`, the `GET /v1/jobs/{id}` *metadata* schema, which shares no field with
+  against `GetJobResponse`, the `GET /v1/jobs/{id}` _metadata_ schema, which shares no field with
   `JobResult` beyond `status` and `completed_at` — reading `results` did not compile, and reading
   `id` compiled and was always empty. Both specs now declare the operation, so the Pro-only gate is
   gone too. Verified against a live Pro instance, which returns
@@ -498,7 +498,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   specs declare them, so they raised on Pro. Now ungated, and the previously missing sample
   endpoint is exposed.
 - **Pro was given the Enterprise shape for schemas the two specs define differently.** The Go
-  generator excluded every shared schema *name*; `ReadinessChecks` reports `nats` on Enterprise and
+  generator excluded every shared schema _name_; `ReadinessChecks` reports `nats` on Enterprise and
   `storage` on Pro, so a Pro caller got a field the service never sends and none for the one it
   does. Only structurally identical schemas are excluded now; a divergent one — or one reaching a
   divergent one through a `$ref` — is emitted under a `Pro`-prefixed name.
@@ -518,7 +518,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `ConnectionError` embeds `XbergError` for the base catch and unwraps to the transport cause for
   `errors.Is`.
 - **An event-stream frame could grow without bound in all three clients.** The per-line cap does
-  not bound an endless *succession* of ordinary `data:` lines that never reach the blank line
+  not bound an endless _succession_ of ordinary `data:` lines that never reach the blank line
   closing the frame; the cap now applies to the running frame total as well as the pending line.
 - **A malformed crawl frame raised a different type in each language** — `XbergError` in
   TypeScript, a bare `ValueError` in Python, a bare error in Go — so `except XbergError` and

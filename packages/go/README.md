@@ -96,7 +96,7 @@ names and payloads are identical either way.
 A few endpoints in the three specs are intentionally not surfaced:
 
 - `GET /readyz` — an infrastructure readiness probe for orchestrators, not
-  client surface. (`GET /healthz` *is* used: it is how an untargeted client
+  client surface. (`GET /healthz` _is_ used: it is how an untargeted client
   discovers the tier, and `EnterpriseHealthz` returns it on Enterprise.)
 - Pro's `GET /v1/oauth/callback` and `DELETE /auth/account` — browser redirect
   and cookie-session flows that a bearer-token client cannot drive. Pro's

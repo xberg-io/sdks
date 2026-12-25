@@ -21,8 +21,8 @@ This installs the toolchain, the dependencies, and the pre-commit hooks via `pol
 
 ## Quick reference
 
-| Command         | What it does                          |
-| --------------- | ------------------------------------- |
+| Command             | What it does                          |
+| ------------------- | ------------------------------------- |
 | `mise run setup`    | Install all dependencies (idempotent) |
 | `mise run generate` | Regenerate the SDKs from the API spec |
 | `mise run build`    | Build every SDK                       |
@@ -53,12 +53,12 @@ release tag. Pull requests never run it.
 The workflow needs a GitHub environment named `live-deployments`. Restrict its deployment branches and tags to
 `main` and the `v*` release tags, so `publish.yaml` can use it, and give it:
 
-| Kind     | Name                            | Value                                           |
-| -------- | ------------------------------- | ----------------------------------------------- |
-| Variable | `XBERG_PRO_LIVE_URL`            | Pro demo origin, `https://app.pro.xberg.io`     |
+| Kind     | Name                            | Value                                                    |
+| -------- | ------------------------------- | -------------------------------------------------------- |
+| Variable | `XBERG_PRO_LIVE_URL`            | Pro demo origin, `https://app.pro.xberg.io`              |
 | Variable | `XBERG_ENTERPRISE_LIVE_URL`     | Enterprise data plane, `https://api.enterprise.xberg.io` |
-| Secret   | `XBERG_PRO_LIVE_API_KEY`        | Write-scoped project API key on Pro             |
-| Secret   | `XBERG_ENTERPRISE_LIVE_API_KEY` | Write-scoped project API key on Enterprise      |
+| Secret   | `XBERG_PRO_LIVE_API_KEY`        | Write-scoped project API key on Pro                      |
+| Secret   | `XBERG_ENTERPRISE_LIVE_API_KEY` | Write-scoped project API key on Enterprise               |
 
 To create a key, sign in to the demo's console, create (or open) a project named `sdk-ci`, and on its API keys page
 create a key with write scope. Store it only as the environment secret; never use an admin key. Revoking the key on

@@ -72,7 +72,7 @@ def run_gate(
     client = tmp_path / "packages/python/src/xberg_io_sdk/client.py"
     client.parent.mkdir(parents=True)
     client.write_text(source)
-    return subprocess.run(  # noqa: S603
+    return subprocess.run(
         [sys.executable, str(tmp_path / "scripts/spec-coverage.py")], capture_output=True, text=True, check=False
     )
 

@@ -49,7 +49,7 @@ def test_pro_key_requires_explicit_admin_credential_before_external_commands(tmp
     docker.write_text(f'#!/bin/sh\ntouch "{marker}"\nexit 1\n')
     docker.chmod(0o700)
     environment["PATH"] = f"{tmp_path}:{environment['PATH']}"
-    result = subprocess.run(  # noqa: S603
+    result = subprocess.run(
         [str(ROOT / "scripts/pro-project-key.sh"), "http://127.0.0.1:1"],
         env=environment,
         capture_output=True,
@@ -67,7 +67,7 @@ def test_pro_verify_dispatches_the_sdk_contract_runner(tmp_path: Path) -> None:
     uv.write_text(f'#!/bin/sh\nprintf "%s\\n" "$@" > "{marker}"\nexit 23\n')
     uv.chmod(0o700)
     environment = {**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}"}
-    result = subprocess.run(  # noqa: S603
+    result = subprocess.run(
         [str(ROOT / "scripts/pro-contract-check.sh"), "http://127.0.0.1:1"],
         env=environment,
         capture_output=True,

@@ -1,4 +1,3 @@
-
 version = "5.0"
 name = 'sdks'
 description = 'Xberg API clients for Go, Python and TypeScript'

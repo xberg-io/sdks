@@ -348,7 +348,7 @@ def test_pro_run_mints_fresh_keys_and_always_revokes(tmp_path: Path, failed: boo
                     assert scoped["XBERG_CONTROL_PLANE_TOKEN"] == ""
                     if failed:
                         raise ValueError("failed snippet")
-            except ValueError as error:  # noqa: PERF203
+            except ValueError as error:
                 assert failed
                 assert str(error) == "failed snippet"
         assert [item[:3] for item in calls] == [

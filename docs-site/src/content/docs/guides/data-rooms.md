@@ -25,10 +25,10 @@ Every room carries an integer version. Versioned writes send the version you las
 the server refuses a stale one with 412 (`PreconditionFailedError`) and a missing one with 428
 (`PreconditionRequiredError`):
 
-| Write | Read the version from |
-| --- | --- |
-| Rename or describe a room | `version` on the room |
-| Reorder room items | `version` on the item list |
+| Write                                                 | Read the version from                      |
+| ----------------------------------------------------- | ------------------------------------------ |
+| Rename or describe a room                             | `version` on the room                      |
+| Reorder room items                                    | `version` on the item list                 |
 | Change publication settings or approve a Pro revision | `room_version` on the publication settings |
 
 The version travels in response bodies, not in an `ETag` header. Each versioned write returns the
@@ -52,26 +52,26 @@ product releases that include these routes. Use a signed-in human session with t
 room and project permissions. Pass an authorized project selector when working outside the
 session's default project.
 
-| Operation | Python | TypeScript | Go |
-| --- | --- | --- | --- |
-| List current grants | `list_room_members` | `listRoomMembers` | `ListRoomMembers` |
-| List eligible project members | `list_room_eligible_members` | `listRoomEligibleMembers` | `ListRoomEligibleMembers` |
-| Grant a room role | `add_room_member` | `addRoomMember` | `AddRoomMember` |
-| Change a room role | `change_room_member_role` | `changeRoomMemberRole` | `ChangeRoomMemberRole` |
-| Revoke a room grant | `remove_room_member` | `removeRoomMember` | `RemoveRoomMember` |
-| Leave a room | `leave_room` | `leaveRoom` | `LeaveRoom` |
-| Transfer ownership | `transfer_room_ownership` | `transferRoomOwnership` | `TransferRoomOwnership` |
-| List, create and revoke share links | `list_room_links`, `create_room_link`, `revoke_room_link` | `listRoomLinks`, `createRoomLink`, `revokeRoomLink` | `ListRoomLinks`, `CreateRoomLink`, `RevokeRoomLink` |
-| Turn link access on or off | `set_room_link_access` | `setRoomLinkAccess` | `SetRoomLinkAccess` |
-| List, issue and revoke room invitations | `list_room_invitations`, `create_room_invitation`, `revoke_room_invitation` | `listRoomInvitations`, `createRoomInvitation`, `revokeRoomInvitation` | `ListRoomInvitations`, `CreateRoomInvitation`, `RevokeRoomInvitation` |
-| Preview the verified text of a pinned item | `get_pro_room_item_content` | `getProRoomItemContent` | `GetProRoomItemContent` |
-| Read or change the signed original policy | `get_room_signed_original_policy`, `set_room_signed_original_policy` | `getRoomSignedOriginalPolicy`, `setRoomSignedOriginalPolicy` | `GetRoomSignedOriginalPolicy`, `SetRoomSignedOriginalPolicy` |
-| Download a signed original | `download_room_item` | `downloadRoomItem` | `DownloadRoomItem` |
-| Read publication settings | `get_pro_room_publication` | `getProRoomPublication` | `GetProRoomPublication` |
-| Stage or withdraw metadata | `set_pro_room_publication` | `setProRoomPublication` | `SetProRoomPublication` |
-| Approve a staged revision | `approve_pro_room_publication` | `approveProRoomPublication` | `ApproveProRoomPublication` |
-| Read public room metadata | `get_pro_public_room` | `getProPublicRoom` | `GetProPublicRoom` |
-| List public item metadata | `list_pro_public_room_items` | `listProPublicRoomItems` | `ListProPublicRoomItems` |
+| Operation                                  | Python                                                                      | TypeScript                                                            | Go                                                                    |
+| ------------------------------------------ | --------------------------------------------------------------------------- | --------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| List current grants                        | `list_room_members`                                                         | `listRoomMembers`                                                     | `ListRoomMembers`                                                     |
+| List eligible project members              | `list_room_eligible_members`                                                | `listRoomEligibleMembers`                                             | `ListRoomEligibleMembers`                                             |
+| Grant a room role                          | `add_room_member`                                                           | `addRoomMember`                                                       | `AddRoomMember`                                                       |
+| Change a room role                         | `change_room_member_role`                                                   | `changeRoomMemberRole`                                                | `ChangeRoomMemberRole`                                                |
+| Revoke a room grant                        | `remove_room_member`                                                        | `removeRoomMember`                                                    | `RemoveRoomMember`                                                    |
+| Leave a room                               | `leave_room`                                                                | `leaveRoom`                                                           | `LeaveRoom`                                                           |
+| Transfer ownership                         | `transfer_room_ownership`                                                   | `transferRoomOwnership`                                               | `TransferRoomOwnership`                                               |
+| List, create and revoke share links        | `list_room_links`, `create_room_link`, `revoke_room_link`                   | `listRoomLinks`, `createRoomLink`, `revokeRoomLink`                   | `ListRoomLinks`, `CreateRoomLink`, `RevokeRoomLink`                   |
+| Turn link access on or off                 | `set_room_link_access`                                                      | `setRoomLinkAccess`                                                   | `SetRoomLinkAccess`                                                   |
+| List, issue and revoke room invitations    | `list_room_invitations`, `create_room_invitation`, `revoke_room_invitation` | `listRoomInvitations`, `createRoomInvitation`, `revokeRoomInvitation` | `ListRoomInvitations`, `CreateRoomInvitation`, `RevokeRoomInvitation` |
+| Preview the verified text of a pinned item | `get_pro_room_item_content`                                                 | `getProRoomItemContent`                                               | `GetProRoomItemContent`                                               |
+| Read or change the signed original policy  | `get_room_signed_original_policy`, `set_room_signed_original_policy`        | `getRoomSignedOriginalPolicy`, `setRoomSignedOriginalPolicy`          | `GetRoomSignedOriginalPolicy`, `SetRoomSignedOriginalPolicy`          |
+| Download a signed original                 | `download_room_item`                                                        | `downloadRoomItem`                                                    | `DownloadRoomItem`                                                    |
+| Read publication settings                  | `get_pro_room_publication`                                                  | `getProRoomPublication`                                               | `GetProRoomPublication`                                               |
+| Stage or withdraw metadata                 | `set_pro_room_publication`                                                  | `setProRoomPublication`                                               | `SetProRoomPublication`                                               |
+| Approve a staged revision                  | `approve_pro_room_publication`                                              | `approveProRoomPublication`                                           | `ApproveProRoomPublication`                                           |
+| Read public room metadata                  | `get_pro_public_room`                                                       | `getProPublicRoom`                                                    | `GetProPublicRoom`                                                    |
+| List public item metadata                  | `list_pro_public_room_items`                                                | `listProPublicRoomItems`                                              | `ListProPublicRoomItems`                                              |
 
 Pro room invitations need an explicit project selector. Signed original downloads are off until a
 project manager enables them with the room version as `If-Match`. The text preview reports
@@ -230,8 +230,7 @@ try {
 
 `updateRoom(roomId, body, version)`, `reorderRoomItems(roomId, body, version)` and
 `setRoomPublication(roomId, body, version)` take the version as a number and send it as
-`If-Match: "<version>"`. They throw `PreconditionFailedError` on 412 and `PreconditionRequiredError` on
-428. Get the version from `getRoom` or the room returned by a versioned write, from
+`If-Match: "<version>"`. They throw `PreconditionFailedError` on 412 and `PreconditionRequiredError` on 428. Get the version from `getRoom` or the room returned by a versioned write, from
 `listRoomItems(...).version`, or from `getRoomPublication(...).room_version`. `addRoomItem` and
 `removeRoomItem` move the version without returning it, so read it again after them.
 

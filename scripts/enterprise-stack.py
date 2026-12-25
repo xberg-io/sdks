@@ -276,7 +276,7 @@ def runtime_services(
 
 def run(command: list[str], directory: Path, environment: dict[str, str], *, capture: bool = False) -> str:
     """Run a scoped command, retaining failures only in private diagnostics."""
-    result = subprocess.run(command, cwd=directory, env=environment, capture_output=True, text=True, check=False)  # noqa: S603
+    result = subprocess.run(command, cwd=directory, env=environment, capture_output=True, text=True, check=False)
     if result.returncode:
         diagnostics = Path(environment["TMPDIR"]).parent / "last-command.json"
         write_private(diagnostics, {"command": command, "stdout": result.stdout, "stderr": result.stderr})
@@ -404,7 +404,7 @@ def gcs_signing_credential() -> str:
     executable = shutil.which("openssl")
     if executable is None:
         raise RuntimeError("openssl is required for ephemeral GCS signing")
-    generated = subprocess.run(  # noqa: S603
+    generated = subprocess.run(
         [executable, "genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:2048"],
         capture_output=True,
         check=False,
@@ -593,7 +593,7 @@ def insert_crawl_fixture(directory: Path, state: dict[str, Any], enterprise: Pat
         text=True,
         timeout=30,
         check=False,
-    )  # noqa: S603
+    )
     if result.returncode != 0 or result.stdout.strip() != crawl_id:
         raise RuntimeError("crawl fixture insertion failed or returned the wrong row count")
     return crawl_id
@@ -701,7 +701,7 @@ def execute(directory: Path, state: dict[str, Any], command: list[str]) -> int:
     if state["tier"] == "enterprise" and state.get("upload_network"):
         environment["XBERG_UPLOAD_NETWORK"] = state["upload_network"]
         environment["XBERG_UPLOAD_RUNTIME_IMAGE"] = state["upload_runtime_image"]
-    return subprocess.run(command, cwd=ROOT, env=environment, check=False).returncode  # noqa: S603
+    return subprocess.run(command, cwd=ROOT, env=environment, check=False).returncode
 
 
 def main() -> int:
@@ -762,7 +762,7 @@ def main() -> int:
             json.dumps(
                 {key: state.get(key) for key in ("tier", "project", "api_url", "control_plane_url", "project_id")}
             )
-        )  # noqa: T201
+        )
     else:
         command = args.arguments[1:] if args.arguments[:1] == ["--"] else args.arguments
         if args.command == "verify":

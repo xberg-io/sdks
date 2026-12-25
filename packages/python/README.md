@@ -119,31 +119,31 @@ applied. A replayed `DELETE` whose first attempt applied raises `NotFoundError`.
 
 Shared methods (both tiers):
 
-| Method | Purpose |
-|---|---|
-| `extract(file=..., options=..., webhook=...)` | Submit one document, get back a `Job`. |
-| `extract_batch(files, options=...)` | Submit many documents in ONE multipart request. |
-| `get_job(job_id)` | Fetch a tagged extraction or crawl record. |
-| `wait_for_job(job_id, timeout=300, ...)` | Poll until terminal (raises on `failed`/`cancelled`). |
-| `wait_for_jobs(job_ids, ...)` | Wait for multiple jobs. |
-| `extract_and_wait(file=..., ...)` | Submit + wait in one call. |
-| `get_job_result(job_id)` | Fetch a job's stored `JobResult` envelope. |
-| `list_jobs(...)`, `audit(...)` | List jobs / read the audit log. |
-| `cancel_job(job_id)` | Cancel a job (idempotent — also 204s if already terminal). |
-| `list_rag_collections()`, `rag_retrieve(name, body)`, `get_rag_job(job_id)`, … | RAG collections/documents/retrieval. |
-| `delete_rag_documents(name, body)` | Delete documents from a collection by ID list or metadata filter. |
-| `presets()`, `get_preset(id)`, `get_preset_sample(id, name)` | Curated managed presets. |
-| `usage(...)` | Per-project usage totals for a date window. |
-| `presign_upload(body)`, `confirm_upload(body)` | Stage a large document in object storage, then submit it; return `PresignUploadResponse` / `ConfirmUploadResponse`. |
-| `get_job_page(job_id, page_number)` | A rendered page image, as raw `image/png` bytes. |
-| `submit_enrich(body)`, `get_enrich_status(job_id)` | Keyword, entity and label enrichment over extracted text. |
-| `stream_crawl_events(crawl_job_id)` | A generator of Server-Sent Events for a running crawl. |
-| `stop_auto_tune_job(id)` | Stop a running auto-tune job. |
-| `list_managed_embedding_presets()` | The deployment's available embedding presets. |
-| `list_saved_presets(...)`, `create_saved_preset(body)`, `get_saved_preset(id)`, `update_saved_preset(id, body)`, `delete_saved_preset(id)` | Project-owned saved presets. |
-| `list_auto_tune_jobs(...)`, `submit_auto_tune(request, files)`, `get_auto_tune_status(id)`, `get_auto_tune_result(id)`, `delete_auto_tune_job(id)` | Auto-tune runs (`submit_auto_tune` is multipart). |
-| `get_auto_tune_capabilities()`, `promote_auto_tune_profile(id, body)` | Discover tunable knobs; promote a run to a named profile. |
-| `list_tuning_profiles(...)`, `get_tuning_profile(id)`, `delete_tuning_profile(id)` | Promoted tuning profiles. |
+| Method                                                                                                                                             | Purpose                                                                                                             |
+| -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `extract(file=..., options=..., webhook=...)`                                                                                                      | Submit one document, get back a `Job`.                                                                              |
+| `extract_batch(files, options=...)`                                                                                                                | Submit many documents in ONE multipart request.                                                                     |
+| `get_job(job_id)`                                                                                                                                  | Fetch a tagged extraction or crawl record.                                                                          |
+| `wait_for_job(job_id, timeout=300, ...)`                                                                                                           | Poll until terminal (raises on `failed`/`cancelled`).                                                               |
+| `wait_for_jobs(job_ids, ...)`                                                                                                                      | Wait for multiple jobs.                                                                                             |
+| `extract_and_wait(file=..., ...)`                                                                                                                  | Submit + wait in one call.                                                                                          |
+| `get_job_result(job_id)`                                                                                                                           | Fetch a job's stored `JobResult` envelope.                                                                          |
+| `list_jobs(...)`, `audit(...)`                                                                                                                     | List jobs / read the audit log.                                                                                     |
+| `cancel_job(job_id)`                                                                                                                               | Cancel a job (idempotent — also 204s if already terminal).                                                          |
+| `list_rag_collections()`, `rag_retrieve(name, body)`, `get_rag_job(job_id)`, …                                                                     | RAG collections/documents/retrieval.                                                                                |
+| `delete_rag_documents(name, body)`                                                                                                                 | Delete documents from a collection by ID list or metadata filter.                                                   |
+| `presets()`, `get_preset(id)`, `get_preset_sample(id, name)`                                                                                       | Curated managed presets.                                                                                            |
+| `usage(...)`                                                                                                                                       | Per-project usage totals for a date window.                                                                         |
+| `presign_upload(body)`, `confirm_upload(body)`                                                                                                     | Stage a large document in object storage, then submit it; return `PresignUploadResponse` / `ConfirmUploadResponse`. |
+| `get_job_page(job_id, page_number)`                                                                                                                | A rendered page image, as raw `image/png` bytes.                                                                    |
+| `submit_enrich(body)`, `get_enrich_status(job_id)`                                                                                                 | Keyword, entity and label enrichment over extracted text.                                                           |
+| `stream_crawl_events(crawl_job_id)`                                                                                                                | A generator of Server-Sent Events for a running crawl.                                                              |
+| `stop_auto_tune_job(id)`                                                                                                                           | Stop a running auto-tune job.                                                                                       |
+| `list_managed_embedding_presets()`                                                                                                                 | The deployment's available embedding presets.                                                                       |
+| `list_saved_presets(...)`, `create_saved_preset(body)`, `get_saved_preset(id)`, `update_saved_preset(id, body)`, `delete_saved_preset(id)`         | Project-owned saved presets.                                                                                        |
+| `list_auto_tune_jobs(...)`, `submit_auto_tune(request, files)`, `get_auto_tune_status(id)`, `get_auto_tune_result(id)`, `delete_auto_tune_job(id)` | Auto-tune runs (`submit_auto_tune` is multipart).                                                                   |
+| `get_auto_tune_capabilities()`, `promote_auto_tune_profile(id, body)`                                                                              | Discover tunable knobs; promote a run to a named profile.                                                           |
+| `list_tuning_profiles(...)`, `get_tuning_profile(id)`, `delete_tuning_profile(id)`                                                                 | Promoted tuning profiles.                                                                                           |
 
 Tier-specific methods are capability-gated — calling one against the wrong tier
 raises a clear error instead of a raw 404:

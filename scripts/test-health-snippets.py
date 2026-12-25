@@ -33,7 +33,7 @@ def handler(payload: dict[str, Any], calls: list[tuple]) -> type[BaseHTTPRequest
         def log_message(self, *_args: object) -> None:
             return
 
-        def do_GET(self) -> None:  # noqa: N802  # ~keep Standard-library HTTP dispatch name.
+        def do_GET(self) -> None:  # ~keep Standard-library HTTP dispatch name.
             calls.append((self.command, self.path, self.headers.get("Authorization"), self.headers.get("X-Project-ID")))
             data = json.dumps(payload).encode()
             self.send_response(200)

@@ -296,7 +296,7 @@ def upload_presigned(url: str, content: bytes) -> None:
         text=True,
         timeout=60,
         check=False,
-    )  # noqa: S603
+    )
     require(
         result.returncode == 0,
         f"container upload transport failed (exit {result.returncode}, status {result.stdout[-3:]}); SDK presign succeeded",

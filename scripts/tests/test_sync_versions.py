@@ -48,7 +48,7 @@ def build_repository(root: Path, *, version: str, manifest_version: str) -> None
 
 def run_script(root: Path, *arguments: str) -> subprocess.CompletedProcess[str]:
     """Invoke the copied script exactly as the version:sync task does."""
-    return subprocess.run(  # noqa: S603
+    return subprocess.run(
         [sys.executable, str(root / "scripts" / SCRIPT.name), *arguments],
         capture_output=True,
         text=True,

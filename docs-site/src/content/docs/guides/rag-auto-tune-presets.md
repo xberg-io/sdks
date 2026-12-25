@@ -89,9 +89,7 @@ status = client.get_auto_tune_status(job.auto_tune_job_id)
 ```ts title="TypeScript"
 const job = await client.submitAutoTune({
   request: {
-    documents: [
-      { filename: "invoice.pdf", ground_truth_kind: "structured", ground_truth: groundTruthJson },
-    ],
+    documents: [{ filename: "invoice.pdf", ground_truth_kind: "structured", ground_truth: groundTruthJson }],
   },
   files: [{ name: "invoice.pdf", data: invoiceBytes, mimeType: "application/pdf" }],
 });
@@ -149,7 +147,9 @@ except XbergError as exc:
 try {
   await client.createRagCollection({ name: "policies", embedding_dim: 384 });
   const ingest = await client.addRagDocuments("policies", {
-    kind: "text", external_id: "doc-1", text: "Refunds are available within 30 days.",
+    kind: "text",
+    external_id: "doc-1",
+    text: "Refunds are available within 30 days.",
   });
 } catch (err) {
   console.error("RAG ingest failed", err);

@@ -45,7 +45,7 @@ your own correlation id.
 
 The event body is the exact JSON `WebhookEvent` posted to your URL — not something you fetch
 separately. It always carries `event` (`job.completed`, `job.failed`, …), `event_id` (stable across
-retries of the *same* event — dedupe on it), `job_id` and `timestamp`. `results` is present only on
+retries of the _same_ event — dedupe on it), `job_id` and `timestamp`. `results` is present only on
 `job.completed`, and only when the result fits in 100 KiB — otherwise fetch it with
 `get_job_result`/`getJobResult`/`GetJobResult`. `error` is present only on `job.failed`.
 
@@ -100,7 +100,7 @@ A webhook removes the poll loop but does not remove the need to handle a job tha
 (a dropped delivery, an unreachable endpoint) — treat it as a fast path and still poll or fetch the
 job on your own timeout as a fallback for jobs your webhook handler has not seen close.
 
-Managed webhook *subscriptions* — a standing registration independent of any single extract call —
+Managed webhook _subscriptions_ — a standing registration independent of any single extract call —
 are an Enterprise control-plane feature. On Pro, the inline `webhook` documented here is the only way
 to request a delivery.
 

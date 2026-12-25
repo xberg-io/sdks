@@ -295,7 +295,7 @@ def test_gcs_fixture_uses_distinct_ephemeral_signing_keys() -> None:
     assert first["type"] == "service_account"
     assert first["client_email"] == "sdk-live@fixture.invalid"
     assert first["private_key"] != second["private_key"]
-    checked = subprocess.run(  # noqa: S603
+    checked = subprocess.run(
         ["openssl", "pkey", "-check", "-noout"],
         input=first["private_key"],
         text=True,

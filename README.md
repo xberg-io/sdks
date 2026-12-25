@@ -29,11 +29,11 @@ and [Xberg Pro](https://pro.xberg.io). One package per language, one dual-target
 point it at an Enterprise or a Pro deployment and it exposes the shared surface plus the tier-specific
 methods available on that target. Generated from the upstream OpenAPI 3.1 specifications.
 
-| Language | Package | Registry | Codegen |
-|----------|---------|----------|---------|
-| Python | `xberg-io-sdk` | [PyPI](https://pypi.org/project/xberg-io-sdk/) | openapi-python-client (httpx) |
-| TypeScript / Node.js | `@xberg-io/sdk` | [npm](https://www.npmjs.com/package/@xberg-io/sdk) | openapi-typescript (openapi-fetch) |
-| Go | `github.com/xberg-io/sdks/packages/go` | [pkg.go.dev](https://pkg.go.dev/github.com/xberg-io/sdks/packages/go) | oapi-codegen |
+| Language             | Package                                | Registry                                                              | Codegen                            |
+| -------------------- | -------------------------------------- | --------------------------------------------------------------------- | ---------------------------------- |
+| Python               | `xberg-io-sdk`                         | [PyPI](https://pypi.org/project/xberg-io-sdk/)                        | openapi-python-client (httpx)      |
+| TypeScript / Node.js | `@xberg-io/sdk`                        | [npm](https://www.npmjs.com/package/@xberg-io/sdk)                    | openapi-typescript (openapi-fetch) |
+| Go                   | `github.com/xberg-io/sdks/packages/go` | [pkg.go.dev](https://pkg.go.dev/github.com/xberg-io/sdks/packages/go) | oapi-codegen                       |
 
 ## Install
 

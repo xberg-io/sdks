@@ -28,30 +28,30 @@ length:
 Older servers send a flat `{ "error": "<code>", "message": "..." }` body instead. All three clients
 decode both shapes and use the server's message as the error message:
 
-| Client | Fields on every error |
-| --- | --- |
-| Python | `status`, `code`, `message`, `details` (a `dict`) |
-| TypeScript | `status`, `code`, `message`, `details` |
-| Go | `Status`, `Code`, `Message`, `Details` (`json.RawMessage`) |
+| Client     | Fields on every error                                      |
+| ---------- | ---------------------------------------------------------- |
+| Python     | `status`, `code`, `message`, `details` (a `dict`)          |
+| TypeScript | `status`, `code`, `message`, `details`                     |
+| Go         | `Status`, `Code`, `Message`, `Details` (`json.RawMessage`) |
 
 ## The hierarchy
 
 Each client maps status codes onto typed errors:
 
-| Condition | Error |
-| --- | --- |
-| 401, 403 | authentication error |
-| 400, 422 | validation error; TypeScript also maps every 4xx not listed here |
-| 404 | not-found error |
-| 408 | `RequestTimeoutError`: the request body stopped arriving; carries the limit and timeout length |
-| 410 | `ResultExpiredError`: the stored result has expired |
-| 412 | `PreconditionFailedError`: the `If-Match` version is stale |
-| 428 | `PreconditionRequiredError`: the request needs `If-Match` |
-| 429 | rate-limit error, carrying the retry delay when the server sends one |
-| 504 | `GatewayTimeoutError`, a server error; carries the limit and timeout length |
-| other 5xx | server error |
-| client-side timeout | timeout error |
-| method not on this tier | raised before the request: `XbergError` in Python and TypeScript, `*TierError` in Go |
+| Condition               | Error                                                                                          |
+| ----------------------- | ---------------------------------------------------------------------------------------------- |
+| 401, 403                | authentication error                                                                           |
+| 400, 422                | validation error; TypeScript also maps every 4xx not listed here                               |
+| 404                     | not-found error                                                                                |
+| 408                     | `RequestTimeoutError`: the request body stopped arriving; carries the limit and timeout length |
+| 410                     | `ResultExpiredError`: the stored result has expired                                            |
+| 412                     | `PreconditionFailedError`: the `If-Match` version is stale                                     |
+| 428                     | `PreconditionRequiredError`: the request needs `If-Match`                                      |
+| 429                     | rate-limit error, carrying the retry delay when the server sends one                           |
+| 504                     | `GatewayTimeoutError`, a server error; carries the limit and timeout length                    |
+| other 5xx               | server error                                                                                   |
+| client-side timeout     | timeout error                                                                                  |
+| method not on this tier | raised before the request: `XbergError` in Python and TypeScript, `*TierError` in Go           |
 
 All of them descend from one base error, so you can catch broadly or narrowly. The timeout fields
 are `limit` and `timeout_seconds` in Python, `limit` and `timeoutSeconds` in TypeScript, and `Limit`
@@ -77,11 +77,11 @@ because a rate-limited request did no work. Batch job status is a read operation
 like a `GET`. Use the following options to opt in to gateway retries for other `POST` and `PATCH`
 requests.
 
-| Client | Option |
-| --- | --- |
-| Python | `retry_non_idempotent=True` |
-| TypeScript | `retryNonIdempotent: true` |
-| Go | `WithRetryNonIdempotent(true)` |
+| Client     | Option                         |
+| ---------- | ------------------------------ |
+| Python     | `retry_non_idempotent=True`    |
+| TypeScript | `retryNonIdempotent: true`     |
+| Go         | `WithRetryNonIdempotent(true)` |
 
 A request that carries `If-Match`, such as the versioned data-room writes (`update_room`,
 `reorder_room_items`, `set_room_publication` and their TypeScript and Go counterparts), counts as

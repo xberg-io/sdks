@@ -6,11 +6,11 @@ description: Install the Xberg client for Python, TypeScript or Go, and point it
 One package per language, each carrying a single client that serves both Xberg Enterprise and
 Xberg Pro.
 
-| Language | Package | Requires |
-| --- | --- | --- |
-| Python | [`xberg-io-sdk`](https://pypi.org/project/xberg-io-sdk/) | Python 3.11+ |
-| TypeScript / Node.js | [`@xberg-io/sdk`](https://www.npmjs.com/package/@xberg-io/sdk) | Node 24+, ESM only |
-| Go | [`github.com/xberg-io/sdks/packages/go`](https://pkg.go.dev/github.com/xberg-io/sdks/packages/go) | Go 1.27+ |
+| Language             | Package                                                                                           | Requires           |
+| -------------------- | ------------------------------------------------------------------------------------------------- | ------------------ |
+| Python               | [`xberg-io-sdk`](https://pypi.org/project/xberg-io-sdk/)                                          | Python 3.11+       |
+| TypeScript / Node.js | [`@xberg-io/sdk`](https://www.npmjs.com/package/@xberg-io/sdk)                                    | Node 24+, ESM only |
+| Go                   | [`github.com/xberg-io/sdks/packages/go`](https://pkg.go.dev/github.com/xberg-io/sdks/packages/go) | Go 1.27+           |
 
 ## Python
 

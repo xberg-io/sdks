@@ -103,23 +103,23 @@ for (const r of results) console.log(r.id, r.status);
 
 Shared surface (both tiers):
 
-| Method | Returns |
-|---|---|
-| `extract({ file, options? })` | `Promise<Job>` |
-| `extractBatch({ files, options? })` | `Promise<Job[]>` |
-| `getJob(jobId)` | `Promise<GetJobResponse>` (tagged extraction or crawl) |
-| `getJobResult(jobId)` | `Promise<JobResult>` |
-| `waitForJob(jobId, opts?)` | `Promise<Job>` |
-| `waitForJobs(jobIds, opts?)` | `Promise<Job[]>` |
-| `extractAndWait({ file, options?, ...waitOpts })` | `Promise<Job>` |
-| `listJobs({ limit?, offset? })` | `Promise<ListJobsResponse>` |
-| `cancelJob(jobId)` | `Promise<void>` |
-| `audit({ action?, limit?, offset? })` | `Promise<ListAuditEntriesResponse>` |
-| `presets()`, `getPreset(id)`, `getPresetSample(id, name)` | Curated preset registry |
-| `listSavedPresets({ limit?, offset? })`, `createSavedPreset(body)`, `getSavedPreset(id)`, `updateSavedPreset(id, body)`, `deleteSavedPreset(id)` | Project-owned saved presets |
-| `listAutoTuneJobs({ limit?, offset? })`, `submitAutoTune({ request, files })`, `getAutoTuneCapabilities()`, `getAutoTuneStatus(id)`, `getAutoTuneResult(id)`, `promoteAutoTuneProfile(id, body)`, `deleteAutoTuneJob(id)` | Auto-tune |
-| `listTuningProfiles({ limit?, offset? })`, `getTuningProfile(id)`, `deleteTuningProfile(id)` | Tuning profiles |
-| `listRagCollections()`, `createRagCollection(body)`, `deleteRagCollection(name)`, `ragRetrieve(name, body)`, `deleteRagDocuments(name, body)`, … | RAG surface |
+| Method                                                                                                                                                                                                                    | Returns                                                |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| `extract({ file, options? })`                                                                                                                                                                                             | `Promise<Job>`                                         |
+| `extractBatch({ files, options? })`                                                                                                                                                                                       | `Promise<Job[]>`                                       |
+| `getJob(jobId)`                                                                                                                                                                                                           | `Promise<GetJobResponse>` (tagged extraction or crawl) |
+| `getJobResult(jobId)`                                                                                                                                                                                                     | `Promise<JobResult>`                                   |
+| `waitForJob(jobId, opts?)`                                                                                                                                                                                                | `Promise<Job>`                                         |
+| `waitForJobs(jobIds, opts?)`                                                                                                                                                                                              | `Promise<Job[]>`                                       |
+| `extractAndWait({ file, options?, ...waitOpts })`                                                                                                                                                                         | `Promise<Job>`                                         |
+| `listJobs({ limit?, offset? })`                                                                                                                                                                                           | `Promise<ListJobsResponse>`                            |
+| `cancelJob(jobId)`                                                                                                                                                                                                        | `Promise<void>`                                        |
+| `audit({ action?, limit?, offset? })`                                                                                                                                                                                     | `Promise<ListAuditEntriesResponse>`                    |
+| `presets()`, `getPreset(id)`, `getPresetSample(id, name)`                                                                                                                                                                 | Curated preset registry                                |
+| `listSavedPresets({ limit?, offset? })`, `createSavedPreset(body)`, `getSavedPreset(id)`, `updateSavedPreset(id, body)`, `deleteSavedPreset(id)`                                                                          | Project-owned saved presets                            |
+| `listAutoTuneJobs({ limit?, offset? })`, `submitAutoTune({ request, files })`, `getAutoTuneCapabilities()`, `getAutoTuneStatus(id)`, `getAutoTuneResult(id)`, `promoteAutoTuneProfile(id, body)`, `deleteAutoTuneJob(id)` | Auto-tune                                              |
+| `listTuningProfiles({ limit?, offset? })`, `getTuningProfile(id)`, `deleteTuningProfile(id)`                                                                                                                              | Tuning profiles                                        |
+| `listRagCollections()`, `createRagCollection(body)`, `deleteRagCollection(name)`, `ragRetrieve(name, body)`, `deleteRagDocuments(name, body)`, …                                                                          | RAG surface                                            |
 
 `Job` is the job envelope (`GET /v1/jobs/{id}`); `JobResult` is the stored
 extraction result (`GET /v1/jobs/{id}/result`). They are different schemas — the
@@ -157,7 +157,7 @@ a Server-Sent Events stream).
 A few documented endpoints are deliberately left out of the client:
 
 - `GET /readyz` — an infrastructure readiness probe for orchestrators, not
-  application surface. `GET /healthz` *is* used: it backs the tier probe
+  application surface. `GET /healthz` _is_ used: it backs the tier probe
   and `enterpriseHealthz`.
 - `GET /v1/oauth/callback` and `DELETE /auth/account` (Pro) — browser
   redirect/cookie flows, not API-key surface. `POST /auth/login`, which does
@@ -175,8 +175,7 @@ response header.
 `retries` enables retries (off by default). 429 and transport failures are
 retried for every method; 502, 503 and 504 only for GET, HEAD, OPTIONS, PUT and
 DELETE without `If-Match`, because a POST, PATCH or versioned write the gateway
-timed out on may still have run, and a replayed `If-Match` write then fails with
-412. Set `retryNonIdempotent: true` to retry them too. A replayed DELETE whose
+timed out on may still have run, and a replayed `If-Match` write then fails with 412. Set `retryNonIdempotent: true` to retry them too. A replayed DELETE whose
 first attempt applied throws `NotFoundError`. 408 is not retried by default.
 
 `verifyWebhookSignature(secret, header, rawBody)` checks a delivery's

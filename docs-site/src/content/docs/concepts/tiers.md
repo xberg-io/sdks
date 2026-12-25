@@ -20,7 +20,7 @@ dependency on `/healthz` being reachable.
 
 ## What gating does
 
-A method the connected tier does not serve raises a tier error *before* any request goes out. That
+A method the connected tier does not serve raises a tier error _before_ any request goes out. That
 is deliberate — the alternative is a 404 from a route that was never there, which is much harder to
 read. See [Tier capabilities](/reference/tier-capabilities/) for the full matrix.
 
