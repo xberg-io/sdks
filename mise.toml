@@ -169,8 +169,8 @@ description = "Run Python tests with coverage"
 run = "uv run pytest packages/python/tests --cov=xberg_io_sdk --cov-report=term --cov-report=html"
 
 [tasks."python:lint"]
-description = "Type-check Python sources (Pyrefly); poly lint runs ruff"
-run = "uv run pyrefly check"
+description = "Lint Python sources (ruff + Pyrefly)"
+run = ["uv run ruff check packages/python/src packages/python/tests", "uv run pyrefly check"]
 
 [tasks."python:publish"]
 description = "Publish wheel + sdist to PyPI (uses UV_PUBLISH_TOKEN or trusted publishing)"
