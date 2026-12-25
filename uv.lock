@@ -970,7 +970,6 @@ dev = [
     { name = "pytest-asyncio" },
     { name = "pytest-cov" },
     { name = "respx" },
-    { name = "ruff" },
     { name = "validate-pyproject" },
     { name = "xberg-io-sdk" },
 ]
@@ -988,7 +987,6 @@ dev = [
     { name = "pytest-asyncio", specifier = ">=1.4.1" },
     { name = "pytest-cov", specifier = ">=7.1.0" },
     { name = "respx", specifier = ">=0.23.1" },
-    { name = "ruff", specifier = ">=0.17.3" },
     { name = "validate-pyproject", specifier = ">=0.27" },
     { name = "xberg-io-sdk", editable = "packages/python" },
 ]

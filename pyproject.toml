@@ -30,7 +30,6 @@ dev = [
   "pytest-asyncio>=1.4.1",
   "pytest-cov>=7.1.0",
   "respx>=0.23.1",
-  "ruff>=0.17.3",
   "validate-pyproject>=0.27",
   "xberg-io-sdk",
 ]
@@ -46,79 +45,6 @@ cache-keys = [
   { file = "spec/pro/openapi.yaml" },
 ]
 
-[tool.ruff]
-target-version = "py311"
-line-length = 120
-src = ["packages/python/src"]
-extend-exclude = [
-  "packages/python/src/xberg_io_sdk/_generated_api",
-  "packages/python/src/xberg_io_sdk/_generated_backend",
-  "packages/python/src/xberg_io_sdk/_generated_pro",
-  "spec",
-]
-format.docstring-code-line-length = 120
-format.docstring-code-format = true
-lint.select = ["ALL"]
-lint.ignore = [
-  "ANN401",
-  # ~keep ruff 0.16 promoted CPY001 into `ALL`. This project carries its licence in the
-  # root LICENSE file rather than a per-file header, so the rule fires on every source
-  # file and asks for a convention the repo deliberately does not use.
-  "CPY001",
-  "ASYNC109",
-  "ASYNC110",
-  "BLE001",
-  "COM812",
-  "D100",
-  "D104",
-  "D107",
-  "D205",
-  "E501",
-  "EM",
-  "FBT",
-  "FIX",
-  "ISC001",
-  "PD011",
-  "PGH003",
-  "PLR2004",
-  "PLW0603",
-  "S104",
-  "S110",
-  "S603",
-  "TD",
-  "TRY",
-]
-lint.per-file-ignores."**/tests/**/*.*" = [
-  "A005",
-  "ANN",
-  "ARG001",
-  "ARG002",
-  "ASYNC230",
-  "BLE001",
-  "D",
-  "N806",
-  "N815",
-  "PGH003",
-  "PLC",
-  "PLR0915",
-  "PLR2004",
-  "PT006",
-  "PT007",
-  "PT013",
-  "PT017",
-  "PT031",
-  "RUF012",
-  "S",
-  "SIM117",
-  "SLF001",
-]
-lint.isort.known-first-party = ["xberg_io_sdk"]
-lint.mccabe.max-complexity = 15
-lint.pydocstyle.convention = "google"
-lint.pylint.max-args = 10
-lint.pylint.max-branches = 15
-lint.pylint.max-returns = 10
-
 [tool.pyproject-fmt]
 keep_full_version = true
 max_supported_python = "3.14"
@@ -132,7 +58,6 @@ project-excludes = [
   "packages/python/src/xberg_io_sdk/_generated_backend/**",
   "packages/python/src/xberg_io_sdk/_generated_pro/**",
 ]
-
 
 [tool.pytest]
 ini_options.testpaths = ["packages/python/tests"]
