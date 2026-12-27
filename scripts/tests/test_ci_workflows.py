@@ -167,9 +167,16 @@ def test_live_deployment_workflow_keeps_keys_out_of_pull_requests() -> None:
     assert job["env"]["XBERG_LIVE_BASE_URL"] == "${{ vars[matrix.url_var] }}"
     assert "secrets" not in str(job["env"])
     keyed = [step for step in job["steps"] if "secrets" in str(step.get("env", {}))]
-    assert len(keyed) == 1
-    assert keyed[0]["env"] == {"XBERG_API_KEY": "${{ secrets[matrix.key_secret] }}"}
-    assert keyed[0]["run"] == "mise run live:deployment:${{ matrix.language }}"
+    assert [step["run"] for step in keyed] == [
+        "mise run live:deployment:${{ matrix.language }}",
+        "bash scripts/live-sweep.sh",
+    ]
+    census, sweep = keyed
+    assert census["env"] == {"XBERG_API_KEY": "${{ secrets[matrix.key_secret] }}"}
+    assert sweep["if"] == "always()"
+    assert sweep["env"]["XBERG_API_KEY"] == census["env"]["XBERG_API_KEY"]
+    assert sweep["env"]["XBERG_LIVE_SWEEP_PREFIX"].endswith("-${{ matrix.language }}-")
+    assert job["env"]["XBERG_LIVE_SURFACE_GATE"] == "${{ inputs.ref && 'warn' || 'fail' }}"
     checkout = job["steps"][0]
     assert checkout["uses"].startswith("actions/checkout@")
     assert checkout["with"] == {"ref": "${{ inputs.ref }}", "persist-credentials": False}

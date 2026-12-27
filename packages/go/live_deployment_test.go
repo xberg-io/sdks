@@ -207,10 +207,12 @@ func (r *liveRun) checkSurface(ctx context.Context) error {
 	if len(expected) == 0 {
 		return errors.New("vendored OpenAPI declares no operations")
 	}
-	if missing := missingLiveOperations(expected, liveOperations(served.Paths)); len(missing) > 0 {
-		return fmt.Errorf("vendored operations missing from the live server: %q", missing)
+	missing := missingLiveOperations(expected, liveOperations(served.Paths))
+	warning, err := judgeLiveSurface(missing, os.Getenv("XBERG_LIVE_SURFACE_GATE"))
+	if warning != "" {
+		fmt.Println(warning)
 	}
-	return nil
+	return err
 }
 
 func (r *liveRun) submit(ctx context.Context, name string) (string, string, error) {

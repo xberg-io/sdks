@@ -93,13 +93,18 @@ async function checkTier(baseUrl, tier, fetchImpl) {
   assert.equal((await response.json()).tier, tier, "live server tier differs from the requested SDK target");
 }
 
-async function checkSurface(baseUrl, fetchImpl) {
+async function checkSurface(baseUrl, fetchImpl, log) {
   const response = await fetchImpl(`${baseUrl}/api-doc/openapi.json`, { redirect: "manual" });
   assert.equal(response.status, 200, `/api-doc/openapi.json answered ${response.status}`);
   const served = (await response.json()).paths;
   const vendored = await vendoredPaths();
   assert.ok(operationSet(vendored).size > 0, "vendored OpenAPI declares no operations");
-  assert.deepEqual(missingOperations(vendored, served), [], "vendored operations missing from the live server");
+  const missing = missingOperations(vendored, served);
+  if (missing.length > 0 && process.env.XBERG_LIVE_SURFACE_GATE === "warn") {
+    log(`::warning::vendored operations missing from the live server: ${JSON.stringify(missing)}`);
+    return;
+  }
+  assert.deepEqual(missing, [], "vendored operations missing from the live server");
 }
 
 function fixture(marker) {
@@ -118,7 +123,7 @@ async function requireMarker(client, jobId, marker) {
   assert.ok(result.results[0].content.includes(marker), "extracted content lost the run marker");
 }
 
-function deploymentChecks({ client, tier, baseUrl, runId, fetchImpl }) {
+function deploymentChecks({ client, tier, baseUrl, runId, fetchImpl, log }) {
   const marker = (name) => `sdk-ci-${runId}-typescript-${name}-${randomUUID().slice(0, 12)}`;
   const submit = async (name) => {
     const value = marker(name);
@@ -128,7 +133,7 @@ function deploymentChecks({ client, tier, baseUrl, runId, fetchImpl }) {
   const state = {};
   return [
     () => checkTier(baseUrl, tier, fetchImpl),
-    () => checkSurface(baseUrl, fetchImpl),
+    () => checkSurface(baseUrl, fetchImpl, log),
     async () => {
       const job = await submit("single");
       const terminal = await client.waitForJob(job.id, WAIT);
@@ -187,7 +192,7 @@ function deploymentChecks({ client, tier, baseUrl, runId, fetchImpl }) {
 export async function runDeployment({ client, tier, baseUrl, runId, fetchImpl = fetch, log = () => {} }) {
   const plan = deploymentPlan(tier);
   const rows = [];
-  const operations = deploymentChecks({ client, tier, baseUrl, runId, fetchImpl });
+  const operations = deploymentChecks({ client, tier, baseUrl, runId, fetchImpl, log });
   assert.equal(operations.length, plan.length, "every planned check needs exactly one operation");
   for (const [index, entry] of plan.entries()) {
     if (entry.skip) {

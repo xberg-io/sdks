@@ -173,3 +173,27 @@ test("surface check allows only the deployment-configured paths", () => {
   assert.deepEqual(missingOperations(vendored, { "/v1/extract": { post: {} } }), []);
   assert.deepEqual(missingOperations(vendored, { "/v1/preset-suggestions": { get: {} } }), ["POST /v1/extract"]);
 });
+
+test("a release warns about a lagging surface and a nightly run fails on it", async () => {
+  const fetchImpl = (url) =>
+    Promise.resolve(Response.json(url.endsWith("/healthz") ? { tier: "enterprise" } : { paths: {} }));
+  const run = async (gate) => {
+    const lines = [];
+    process.env.XBERG_LIVE_SURFACE_GATE = gate;
+    try {
+      const { rows } = await runDeployment({
+        client: stubClient().client,
+        tier: "enterprise",
+        baseUrl: "https://enterprise.example.test",
+        runId: "unit",
+        fetchImpl,
+        log: (line) => lines.push(line),
+      });
+      return { status: rows[1].status, warned: lines.some((line) => line.startsWith("::warning::")) };
+    } finally {
+      delete process.env.XBERG_LIVE_SURFACE_GATE;
+    }
+  };
+  assert.deepEqual(await run("warn"), { status: "passed", warned: true });
+  assert.deepEqual(await run("fail"), { status: "failed", warned: false });
+});

@@ -60,7 +60,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: xberg-io/actions/setup-mise@v1
         with:
-          install-args: node pnpm
+          install-args: node pnpm yq
       # setup-node cached the pnpm store. ~keep
       - name: Resolve the pnpm store
         id: pnpm-store

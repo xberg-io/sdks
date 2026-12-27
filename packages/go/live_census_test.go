@@ -97,6 +97,19 @@ func missingLiveOperations(vendored, served map[string]bool) []string {
 	return missing
 }
 
+// judgeLiveSurface fails on missing vendored operations, or in "warn" mode returns
+// them as a GitHub warning annotation.
+func judgeLiveSurface(missing []string, gate string) (string, error) {
+	if len(missing) == 0 {
+		return "", nil
+	}
+	message := fmt.Sprintf("vendored operations missing from the live server: %q", missing)
+	if gate == "warn" {
+		return "::warning::" + message, nil
+	}
+	return "", errors.New(message)
+}
+
 func redactCredentials(text string, credentials ...string) string {
 	for _, credential := range credentials {
 		if credential != "" {
@@ -196,5 +209,21 @@ func TestMissingLiveOperationsAllowsOnlyTheDeploymentConfiguredPaths(t *testing.
 	missing := missingLiveOperations(vendored, map[string]bool{"GET /v1/preset-suggestions": true})
 	if !slices.Equal(missing, []string{"POST /v1/extract"}) {
 		t.Fatalf("missing = %q, want only the required extract operation", missing)
+	}
+}
+
+func TestLiveSurfaceGateWarnsOnlyWhenAsked(t *testing.T) {
+	missing := []string{"POST /v1/extract"}
+	for _, gate := range []string{"", "fail"} {
+		if warning, err := judgeLiveSurface(missing, gate); err == nil || warning != "" {
+			t.Errorf("gate %q: warning %q, error %v", gate, warning, err)
+		}
+	}
+	warning, err := judgeLiveSurface(missing, "warn")
+	if err != nil || !strings.HasPrefix(warning, "::warning::") {
+		t.Errorf("warn gate: warning %q, error %v", warning, err)
+	}
+	if warning, err := judgeLiveSurface(nil, "warn"); err != nil || warning != "" {
+		t.Errorf("complete surface: warning %q, error %v", warning, err)
 	}
 }

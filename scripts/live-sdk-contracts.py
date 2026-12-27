@@ -365,6 +365,9 @@ def verify_surface(base_url: str, tier: str) -> None:
         live = response.json()
     require(any(operations(vendored["paths"])), "vendored OpenAPI declares no operations")
     missing = missing_operations(vendored["paths"], live["paths"])
+    if missing and os.environ.get("XBERG_LIVE_SURFACE_GATE") == "warn":
+        print(f"::warning::vendored operations missing from live server: {missing}", flush=True)  # noqa: T201
+        return
     require(not missing, f"vendored operations missing from live server: {missing}")
 
 

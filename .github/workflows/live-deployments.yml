@@ -52,6 +52,8 @@ jobs:
       XBERG_LIVE_TIER: ${{ matrix.tier }}
       XBERG_LIVE_BASE_URL: ${{ vars[matrix.url_var] }}
       XBERG_LIVE_RUN_ID: ${{ github.run_id }}-${{ github.run_attempt }}
+      # A release (inputs.ref set) only warns about vendored operations the demo does not serve yet. ~keep
+      XBERG_LIVE_SURFACE_GATE: ${{ inputs.ref && 'warn' || 'fail' }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -70,3 +72,9 @@ jobs:
         env:
           XBERG_API_KEY: ${{ secrets[matrix.key_secret] }}
         run: mise run live:deployment:${{ matrix.language }}
+      - name: Sweep leftover saved presets
+        if: always()
+        env:
+          XBERG_API_KEY: ${{ secrets[matrix.key_secret] }}
+          XBERG_LIVE_SWEEP_PREFIX: sdk-ci-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.language }}-
+        run: bash scripts/live-sweep.sh

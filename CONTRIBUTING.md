@@ -45,7 +45,13 @@ cancels a completed job (`204`, and the job stays `completed`), expects the type
 creates, reads and deletes a saved preset. On Enterprise it also checks that the served `/api-doc/openapi.json` contains every
 `spec/api` operation; on Pro that row is recorded as `skipped: IAP`, because the demo's identity-aware proxy guards
 the document. A row that fails, or that never ran, fails the job. Each run submits three plain-text jobs and one
-preset per language and tier, marked `sdk-ci-<run id>`, and deletes the preset.
+preset per language and tier, marked `sdk-ci-<run id>`, and deletes the preset. A final step, which also runs after
+a failure or cancellation, deletes any saved preset that run left behind (`scripts/live-sweep.sh`). Extraction jobs
+stay: the API has no operation that deletes one.
+
+When `publish.yaml` calls the workflow, vendored operations the Enterprise demo does not serve yet raise a warning
+instead of failing the row, so a demo that lags the vendored spec does not block a release. Nightly and manual runs
+fail on them.
 
 It runs nightly, on demand, and from `publish.yaml`, where every publish job waits for it to pass against the
 release tag. Pull requests never run it.

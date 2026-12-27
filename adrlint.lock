@@ -50,3 +50,8 @@ blake3 = "d0916877e8dc30f50e74ffc077b2211c80e1ccc9e4b6293d6bc92532accbe290"
 number = 9
 status = "accepted"
 blake3 = "9c7a7266dd443c1c1b4601788d04a3af3f6a18a444f4ff7d6d650286f4614f4b"
+
+[adrs."adrs/0010-warn-rather-than-fail-on-a-lagging-demo-surface-at-release.md"]
+number = 10
+status = "accepted"
+blake3 = "e5c29351d0fbacb3d8a4795c36e53047f84da5941a2f101b9b7aaf160154698e"

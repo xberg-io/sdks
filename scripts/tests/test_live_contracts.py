@@ -6,6 +6,7 @@ import importlib.util
 import os
 import subprocess
 import threading
+from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -199,6 +200,17 @@ def test_deployment_plan_skips_only_the_pro_surface_check() -> None:
         assert len(plan) == 7
         assert [name for name, reason in plan if reason] == skipped
     assert dict(module.DEPLOYMENT_PLAN["pro"])[module.SURFACE_CHECK] == "IAP"
+
+
+@pytest.mark.parametrize(("gate", "fails"), [("warn", False), ("fail", True)])
+def test_surface_gate_warns_on_a_lagging_server_only_when_asked(gate: str, fails: bool, monkeypatch, capsys) -> None:
+    module = live_module(f"live_surface_gate_{gate}")
+    response = module.httpx.Response(200, json={"paths": {}}, request=module.httpx.Request("GET", "http://demo"))
+    monkeypatch.setattr(module.httpx.Client, "get", lambda *_args, **_kwargs: response)
+    monkeypatch.setenv("XBERG_LIVE_SURFACE_GATE", gate)
+    with pytest.raises(ValueError, match="missing from live server") if fails else nullcontext():
+        module.verify_surface("http://demo", "enterprise")
+    assert ("::warning::" in capsys.readouterr().out) is not fails
 
 
 def test_surface_check_allows_only_the_deployment_configured_paths() -> None:
