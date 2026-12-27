@@ -460,6 +460,7 @@ FileInput = Path | bytes | BinaryIO
 """Accepted shapes for a single file argument: filesystem path, raw bytes, or an open binary stream."""
 
 GetJobResponse: TypeAlias = GetJobResponseVariant0 | GetJobResponseVariant1
+_EMPTY_ELEMENT_METADATA: dict[str, dict[str, Any]] = {"additional": {}}
 _JobRecordT = TypeVar("_JobRecordT", ExtractionJobResponse, GetJobResponseVariant0)
 
 OptionsInput: TypeAlias = ExtractionOptions | dict[str, Any] | None
@@ -889,13 +890,14 @@ def _shared_document(document: Mapping[str, Any]) -> dict[str, Any]:
     Pro may omit ``tables`` and an element's ``additional`` metadata, and describes file formats the
     Enterprise union lacks. :func:`_attach_pro_formats` puts those formats back after decoding.
     """
-    shared = {"tables": [], **document}
+    shared: dict[str, Any] = {**document}
+    shared.setdefault("tables", [])
     metadata = shared.get("metadata")
     if isinstance(metadata, dict) and _pro_format(metadata) is not None:
         shared["metadata"] = {key: value for key, value in metadata.items() if key != "format"}
     if isinstance(shared.get("elements"), list):
         shared["elements"] = [
-            {**element, "metadata": {"additional": {}, **element["metadata"]}}
+            {**element, "metadata": {**_EMPTY_ELEMENT_METADATA, **element["metadata"]}}
             if isinstance(element, dict) and isinstance(element.get("metadata"), dict)
             else element
             for element in shared["elements"]
