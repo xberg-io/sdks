@@ -1695,25 +1695,28 @@ export class XbergClient {
   }
 
   // -- Shared RAG surface ------------------------------------------------
+  //
+  // Every method here takes an optional `projectId`, Pro only, that selects a
+  // project other than the credential's default for that one call.
 
   /** List RAG collections (`GET /v1/rag/collections`). */
-  public async listRagCollections(): Promise<unknown> {
-    return await this.requestJson("GET", "/v1/rag/collections");
+  public async listRagCollections(options: ProjectSelection = {}): Promise<unknown> {
+    return await this.ragRequest("GET", "/v1/rag/collections", options);
   }
 
   /** Create a RAG collection (`POST /v1/rag/collections`). */
-  public async createRagCollection(body: Record<string, unknown>): Promise<unknown> {
-    return await this.requestJson("POST", "/v1/rag/collections", { json: body });
+  public async createRagCollection(body: Record<string, unknown>, options: ProjectSelection = {}): Promise<unknown> {
+    return await this.ragRequest("POST", "/v1/rag/collections", options, body);
   }
 
   /** Fetch a RAG collection (`GET /v1/rag/collections/{name}`). */
-  public async getRagCollection(name: string): Promise<unknown> {
-    return await this.requestJson("GET", `/v1/rag/collections/${encodePathSegment(name)}`);
+  public async getRagCollection(name: string, options: ProjectSelection = {}): Promise<unknown> {
+    return await this.ragRequest("GET", `/v1/rag/collections/${encodePathSegment(name)}`, options);
   }
 
   /** Delete a RAG collection (`DELETE /v1/rag/collections/{name}`). The spec documents a 204 with no content. */
-  public async deleteRagCollection(name: string): Promise<void> {
-    await this.requestJson("DELETE", `/v1/rag/collections/${encodePathSegment(name)}`);
+  public async deleteRagCollection(name: string, options: ProjectSelection = {}): Promise<void> {
+    await this.ragRequest("DELETE", `/v1/rag/collections/${encodePathSegment(name)}`, options);
   }
 
   /** List the documents in a RAG collection, using the returned cursor for the next page. */
@@ -1731,8 +1734,12 @@ export class XbergClient {
   }
 
   /** Add documents to a RAG collection (`POST /v1/rag/collections/{name}/documents`). */
-  public async addRagDocuments(name: string, body: Record<string, unknown>): Promise<unknown> {
-    return await this.requestJson("POST", `/v1/rag/collections/${encodePathSegment(name)}/documents`, { json: body });
+  public async addRagDocuments(
+    name: string,
+    body: Record<string, unknown>,
+    options: ProjectSelection = {},
+  ): Promise<unknown> {
+    return await this.ragRequest("POST", `/v1/rag/collections/${encodePathSegment(name)}/documents`, options, body);
   }
 
   /**
@@ -1741,57 +1748,86 @@ export class XbergClient {
    * {@link deleteRagCollection}, this answers `200` with a body reporting how
    * many documents were removed.
    */
-  public async deleteRagDocuments(name: string, body: Record<string, unknown>): Promise<unknown> {
-    return await this.requestJson("DELETE", `/v1/rag/collections/${encodePathSegment(name)}/documents`, {
-      json: body,
-    });
+  public async deleteRagDocuments(
+    name: string,
+    body: Record<string, unknown>,
+    options: ProjectSelection = {},
+  ): Promise<unknown> {
+    return await this.ragRequest("DELETE", `/v1/rag/collections/${encodePathSegment(name)}/documents`, options, body);
   }
 
   /** Reindex a RAG document (`POST /v1/rag/collections/{name}/documents/{id}/reindex`). */
-  public async reindexRagDocument(name: string, documentId: string, body?: Record<string, unknown>): Promise<unknown> {
+  public async reindexRagDocument(
+    name: string,
+    documentId: string,
+    body?: Record<string, unknown>,
+    options: ProjectSelection = {},
+  ): Promise<unknown> {
     const path = `/v1/rag/collections/${encodePathSegment(name)}/documents/${encodePathSegment(documentId)}/reindex`;
-    return await this.requestJson("POST", path, body !== undefined ? { json: body } : {});
+    return await this.ragRequest("POST", path, options, body);
   }
 
   /** Check whether ranked full-text retrieval is available for a collection. */
-  public async ragRankedFullTextAvailability(name: string): Promise<RankedAvailability> {
-    return await this.requestJson(
+  public async ragRankedFullTextAvailability(
+    name: string,
+    options: ProjectSelection = {},
+  ): Promise<RankedAvailability> {
+    return await this.ragRequest(
       "GET",
       `/v1/rag/collections/${encodePathSegment(name)}/ranked-full-text-availability`,
+      options,
     );
   }
 
   /** Search a collection using ranked full-text retrieval. */
-  public async ragRetrieveRankedFullText(name: string, body: RankedRequest): Promise<RetrieveResponse> {
-    return await this.requestJson("POST", `/v1/rag/collections/${encodePathSegment(name)}/retrieve-ranked-full-text`, {
-      json: body,
-    });
+  public async ragRetrieveRankedFullText(
+    name: string,
+    body: RankedRequest,
+    options: ProjectSelection = {},
+  ): Promise<RetrieveResponse> {
+    return await this.ragRequest(
+      "POST",
+      `/v1/rag/collections/${encodePathSegment(name)}/retrieve-ranked-full-text`,
+      options,
+      body,
+    );
   }
 
   /** Retrieve chunks from a RAG collection (`POST /v1/rag/collections/{name}/retrieve`). */
-  public async ragRetrieve(name: string, body: Record<string, unknown>): Promise<unknown> {
-    return await this.requestJson("POST", `/v1/rag/collections/${encodePathSegment(name)}/retrieve`, { json: body });
+  public async ragRetrieve(
+    name: string,
+    body: Record<string, unknown>,
+    options: ProjectSelection = {},
+  ): Promise<unknown> {
+    return await this.ragRequest("POST", `/v1/rag/collections/${encodePathSegment(name)}/retrieve`, options, body);
   }
 
   /** Kick off an embedding migration (`POST /v1/rag/collections/{name}/migrate-embeddings`). */
-  public async migrateRagEmbeddings(name: string, body: Record<string, unknown>): Promise<unknown> {
-    return await this.requestJson("POST", `/v1/rag/collections/${encodePathSegment(name)}/migrate-embeddings`, {
-      json: body,
-    });
+  public async migrateRagEmbeddings(
+    name: string,
+    body: Record<string, unknown>,
+    options: ProjectSelection = {},
+  ): Promise<unknown> {
+    return await this.ragRequest(
+      "POST",
+      `/v1/rag/collections/${encodePathSegment(name)}/migrate-embeddings`,
+      options,
+      body,
+    );
   }
 
   /** Poll an embedding-migration job (`GET .../migrate-embeddings/{jobId}`). */
-  public async getRagMigrationJob(name: string, jobId: string): Promise<unknown> {
+  public async getRagMigrationJob(name: string, jobId: string, options: ProjectSelection = {}): Promise<unknown> {
     const path = `/v1/rag/collections/${encodePathSegment(name)}/migrate-embeddings/${encodePathSegment(jobId)}`;
-    return await this.requestJson("GET", path);
+    return await this.ragRequest("GET", path, options);
   }
 
   /**
-   * Submit text to a lexical collection (not in a product release yet).
+   * Submit text to a lexical collection.
    *
    * (`POST /v1/rag/lexical-collections/{collectionId}/documents`) and return the job to poll.
    * `job_id` is a caller-chosen ULID, so resubmitting the same ID and text is safe.
-   * No Pro or Enterprise release serves this route yet; it needs lexical intake configured.
+   * Pro 0.9.0 serves this route when lexical intake is configured.
    */
   public async createRagLexicalDocument(
     collectionId: string,
@@ -1808,7 +1844,7 @@ export class XbergClient {
   }
 
   /**
-   * Poll a lexical intake job (not in a product release yet).
+   * Poll a lexical intake job, served by Pro 0.9.0 when lexical intake is configured.
    *
    * Only the credential that submitted it can poll it (`GET /v1/rag/lexical-jobs/{jobId}`).
    */
@@ -1820,16 +1856,18 @@ export class XbergClient {
   }
 
   /** Fetch a RAG job's status (`GET /v1/rag/jobs/{jobId}`). */
-  public async getRagJob(jobId: string): Promise<unknown> {
-    return await this.requestJson("GET", `/v1/rag/jobs/${encodePathSegment(jobId)}`);
+  public async getRagJob(jobId: string, options: ProjectSelection = {}): Promise<unknown> {
+    return await this.ragRequest("GET", `/v1/rag/jobs/${encodePathSegment(jobId)}`, options);
   }
 
   /**
    * List the managed embedding presets this server build ships
    * (`GET /v1/rag/embedding-presets`), in the canonical backend order.
    */
-  public async listManagedEmbeddingPresets(): Promise<ListManagedEmbeddingPresetsResponse> {
-    return await this.requestJson<ListManagedEmbeddingPresetsResponse>("GET", "/v1/rag/embedding-presets");
+  public async listManagedEmbeddingPresets(
+    options: ProjectSelection = {},
+  ): Promise<ListManagedEmbeddingPresetsResponse> {
+    return await this.ragRequest<ListManagedEmbeddingPresetsResponse>("GET", "/v1/rag/embedding-presets", options);
   }
 
   // -- Shared saved presets ----------------------------------------------
@@ -3149,6 +3187,22 @@ export class XbergClient {
 
   private projectSelection(options: ProjectSelection): Record<string, string> {
     return options.projectId === undefined ? {} : { [this.projectHeaderName()]: options.projectId };
+  }
+
+  /** Send a RAG request for the credential's project, or on Pro for the one `options` selects. */
+  private async ragRequest<T = unknown>(
+    method: string,
+    path: string,
+    options: ProjectSelection,
+    body?: object,
+  ): Promise<T> {
+    const init: RequestParts = {
+      headers: this.projectSelection(options),
+      // ~keep Copied before the tier check yields, so the request carries the body as it was at the call.
+      ...(body === undefined ? {} : { json: { ...body } }),
+    };
+    if (options.projectId !== undefined) await this.requireTier("pro", "projectId");
+    return this.requestJson<T>(method, path, init);
   }
 
   private projectSession(options: ProjectSessionOptions): Pick<RequestParts, "headers" | "bearerToken"> {

@@ -210,7 +210,8 @@ const jobs = await pro.listJobs({ projectId, limit: 20, offset: 0 });
 ```
 
 The same option is accepted by `extract`, `extractBatch`, `getJob`, `cancelJob`,
-`waitForJob` and `waitForJobs`. Omitting it preserves the credential's default
+`waitForJob` and `waitForJobs`, and as the last argument of every RAG method
+(`pro.ragRetrieve(name, body, { projectId })`), which sends `X-Project-ID`. Omitting it preserves the credential's default
 project. This option is Pro-only; an Enterprise target rejects it before
 submission. Project API keys still cannot select another project's data.
 
