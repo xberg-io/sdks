@@ -442,7 +442,7 @@ func (c *Client) ProListMembers(ctx context.Context, projectID string, limit, of
 // ProRemoveMember removes an ordinary teammate's exact membership (not user)
 // ID using a verified Pro owner session
 // (DELETE /v1/projects/{projectID}/members/{membershipID}). A teammate who
-// still owns a room yields a 409 *XbergError; transfer the rooms first.
+// still owns a room yields a [ConflictError]; transfer the rooms first.
 func (c *Client) ProRemoveMember(ctx context.Context, projectID, membershipID, sessionToken string) error {
 	if err := c.requireTier(ctx, TargetPro, "ProRemoveMember"); err != nil {
 		return err

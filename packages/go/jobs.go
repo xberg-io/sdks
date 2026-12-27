@@ -141,7 +141,7 @@ func (c *Client) CancelJob(ctx context.Context, jobID string) error {
 // GET /v1/jobs/{id}/result. The returned [JobResult] carries the extracted
 // documents in Results (opaque JSON, one entry per document), any child job
 // IDs produced by a split, and any non-fatal per-document errors. The server
-// answers 409 — surfaced as an [XbergError] — while the job has not reached a
+// answers 409 — surfaced as a [ConflictError] — while the job has not reached a
 // terminal successful state.
 //
 // Part of the shared surface (Enterprise + Pro).

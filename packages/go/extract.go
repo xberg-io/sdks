@@ -79,7 +79,7 @@ func (c *Client) ExtractBatch(
 // It sends every file in a single multipart request with idempotencyKey as the
 // required Idempotency-Key header. Resubmitting the same files and configuration under
 // the same key replays the accepted response instead of creating new jobs;
-// reusing the key for different input fails with 409. Select a project with
+// reusing the key for different input fails with 409 ([ConflictError]). Select a project with
 // [WithProProject]. Each returned job is fetched via [Client.GetJob], as in
 // [Client.ExtractBatch].
 //

@@ -142,7 +142,7 @@ func (c *Client) ListRooms(
 }
 
 // CreateRoom creates a room in the project (POST /v1/rooms). A project at its
-// room limit is refused with 409. Not retried on 502/503/504 unless
+// room limit is refused with 409 ([ConflictError]). Not retried on 502/503/504 unless
 // [WithRetryNonIdempotent] is set.
 func (c *Client) CreateRoom(ctx context.Context, body CreateRoomRequest) (*RoomResponse, error) {
 	return roomJSON[RoomResponse](ctx, c, "CreateRoom", roomCall{shared: true, method: methodPost, path: roomsPath, body: body})
@@ -231,7 +231,7 @@ func (c *Client) DeleteRoom(ctx context.Context, roomID string) error {
 
 // RestoreRoom restores a deleted room inside its restore window
 // (POST /v1/rooms/{roomID}/restore). A project at its room limit is refused
-// with 409.
+// with 409 ([ConflictError]).
 func (c *Client) RestoreRoom(ctx context.Context, roomID string) (*RoomResponse, error) {
 	call := roomCall{shared: true, method: methodPost, path: roomPath(roomID, "/restore")}
 	return roomJSON[RoomResponse](ctx, c, "RestoreRoom", call)
@@ -248,7 +248,7 @@ func (c *Client) ListRoomItems(ctx context.Context, roomID string, limit, offset
 
 // AddRoomItem adds a project document to the end of a room
 // (POST /v1/rooms/{roomID}/items). The document needs a finished version; one
-// already in the room, or a full room, is refused with 409. It moves the room
+// already in the room, or a full room, is refused with 409 ([ConflictError]). It moves the room
 // version without returning it.
 func (c *Client) AddRoomItem(ctx context.Context, roomID string, body AddItemRequest) (*RoomItemResponse, error) {
 	call := roomCall{shared: true, method: methodPost, path: roomPath(roomID, "/items"), body: body}
@@ -301,7 +301,7 @@ func (c *Client) GetProRoomItemContent(ctx context.Context, roomID, documentID s
 // DownloadRoomItem returns the original bytes of a room item
 // (GET /v1/rooms/{roomID}/items/{documentID}/download). A room that does not
 // allow downloads answers 403 ([AuthError]); a file over the document limit
-// answers 413. On Pro the room's signed-original policy must be enabled.
+// answers 413 ([PayloadTooLargeError]). On Pro the room's signed-original policy must be enabled.
 func (c *Client) DownloadRoomItem(ctx context.Context, roomID, documentID string) ([]byte, error) {
 	call := roomCall{
 		shared: true,

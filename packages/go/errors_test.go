@@ -220,3 +220,48 @@ func TestTruncatedRateLimitResponsePreservesStatusDelayAndReadError(t *testing.T
 		t.Fatalf("expected rate limit with a one-second hint and the read error, got %v", err)
 	}
 }
+
+func TestError_ConflictAndPayloadTooLargeAreTyped(t *testing.T) {
+	t.Parallel()
+	const body = `{"error":{"code":"fixture.code","message":"refused"}}`
+	for _, tc := range []struct {
+		status int
+		as     func(error) (*xberg.XbergError, bool)
+		prefix string
+	}{
+		{http.StatusConflict, func(err error) (*xberg.XbergError, bool) {
+			var target *xberg.ConflictError
+			if !errors.As(err, &target) {
+				return nil, false
+			}
+			return &target.XbergError, true
+		}, "xberg: conflict: "},
+		{http.StatusRequestEntityTooLarge, func(err error) (*xberg.XbergError, bool) {
+			var target *xberg.PayloadTooLargeError
+			if !errors.As(err, &target) {
+				return nil, false
+			}
+			return &target.XbergError, true
+		}, "xberg: payload too large: "},
+	} {
+		t.Run(http.StatusText(tc.status), func(t *testing.T) {
+			t.Parallel()
+			err := getJobError(t, tc.status, body)
+			typed, ok := tc.as(err)
+			if !ok {
+				t.Fatalf("status %d mapped to %T", tc.status, err)
+			}
+			if typed.Status != tc.status || typed.Code != "fixture.code" || !strings.HasPrefix(err.Error(), tc.prefix) {
+				t.Errorf("error = %+v (%v)", typed, err)
+			}
+			var base *xberg.XbergError
+			if !errors.As(err, &base) || base.Message != "refused" {
+				t.Errorf("errors.As(*XbergError) = %+v", base)
+			}
+			var validation *xberg.ValidationError
+			if errors.As(err, &validation) || xberg.IsRetryable(err) {
+				t.Errorf("%T must be neither a ValidationError nor retryable", err)
+			}
+		})
+	}
+}
