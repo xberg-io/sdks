@@ -16,15 +16,52 @@ export type ExtractionOptions = components["schemas"]["ExtractionOptions"];
 export type ExtractionConfig = components["schemas"]["ExtractionConfig"];
 /** A per-file extraction override, carried by `DocumentInput.config` and the `config-<filename>` multipart part. */
 export type FileExtractionConfig = components["schemas"]["FileExtractionConfig"];
-export type ExtractedDocument = components["schemas"]["ExtractedDocument"];
+/**
+ * Every status either product reports: `awaiting_upload` is Enterprise only,
+ * `completed_with_errors` is Pro only.
+ */
+export type JobStatus = components["schemas"]["JobStatus"] | proComponents["schemas"]["JobStatus"];
+/** An element of either product: Pro may omit `metadata.additional`, which Enterprise always sends. */
+type ExtractedElement = Omit<components["schemas"]["Element"], "metadata"> & {
+  metadata: proComponents["schemas"]["ElementMetadata"];
+};
+/** A document extracted from an archive, itself a document of either product. */
+type ExtractedArchiveEntry = Omit<components["schemas"]["ArchiveEntry"], "result"> & { result: ExtractedDocument };
+/** An extracted image, whose OCR result is itself a document of either product. */
+type ExtractedDocumentImage = Omit<components["schemas"]["ExtractedImage"], "ocr_result"> & {
+  ocr_result?: ExtractedDocument;
+};
+/** Document metadata of either product: Pro reads formats Enterprise does not, such as GeoJSON. */
+type ExtractedMetadata = Omit<components["schemas"]["Metadata"], "format"> & {
+  format?: components["schemas"]["FormatMetadata"] | proComponents["schemas"]["FormatMetadata"];
+};
+/**
+ * An extracted document as either product answers it: a field is optional here
+ * when one of them may omit it.
+ */
+export interface ExtractedDocument extends Omit<
+  components["schemas"]["ExtractedDocument"],
+  "children" | "elements" | "images" | "metadata" | "tables"
+> {
+  metadata: ExtractedMetadata;
+  children?: ExtractedArchiveEntry[] | null;
+  elements?: ExtractedElement[] | null;
+  images?: ExtractedDocumentImage[] | null;
+  /** Always sent by Enterprise; Pro may omit it. */
+  tables?: components["schemas"]["Table"][];
+}
 export type ExtractionResult = ExtractedDocument;
 // ~keep Upstream renamed this schema `JobResponse` -> `ExtractionJobResponse`; `Job` is public API and stays.
-export type Job = components["schemas"]["ExtractionJobResponse"];
-export type JobStatus = components["schemas"]["JobStatus"];
+export type Job = Omit<components["schemas"]["ExtractionJobResponse"], "result" | "status"> & {
+  result?: ExtractedDocument;
+  status: JobStatus;
+};
 export type WebhookConfig = components["schemas"]["WebhookConfig"];
 export type ExtractResponse = components["schemas"]["ExtractResponse"];
 export type DocumentInput = components["schemas"]["DocumentInput"];
-export type ListJobsResponse = components["schemas"]["ListJobsResponse"];
+export type ListJobsResponse = Omit<components["schemas"]["ListJobsResponse"], "jobs"> & {
+  jobs: (Omit<components["schemas"]["JobSummary"], "status"> & { status: JobStatus })[];
+};
 export type ListAuditEntriesResponse = components["schemas"]["ListAuditEntriesResponse"];
 export type PresetSummary = components["schemas"]["PresetSummary"];
 export type PresetDetail = components["schemas"]["PresetDetail"];
@@ -34,7 +71,11 @@ export type PresetDetail = components["schemas"]["PresetDetail"];
  * `GET /v1/jobs/{id}/result` on both tiers. Distinct from {@link Job}, which is
  * the job's metadata record from `GET /v1/jobs/{id}`.
  */
-export type JobResult = components["schemas"]["JobResult"];
+export type JobResult = Omit<components["schemas"]["JobResult"], "results" | "status"> & {
+  results?: (components["schemas"]["JobResultDocument"] &
+    Pick<proComponents["schemas"]["JobResultDocument"], "structured_errors">)[];
+  status: JobStatus;
+};
 /** A non-fatal per-document error attached to a {@link JobResult}. */
 export type JobResultError = components["schemas"]["JobResultError"];
 

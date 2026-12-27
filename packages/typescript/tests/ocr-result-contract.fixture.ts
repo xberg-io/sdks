@@ -1,4 +1,4 @@
-import type { ExtractedDocument, ExtractionConfig, components, proComponents } from "../src/index.js";
+import type { ExtractedDocument, ExtractionConfig, JobStatus, components, proComponents } from "../src/index.js";
 
 export const recoveredDocument: ExtractedDocument = {
   content: "Recovered invoice total 125.50",
@@ -11,8 +11,19 @@ export const recoveredDocument: ExtractedDocument = {
 export const sharedOcrConfig: ExtractionConfig = {
   ocr: { backend: "paddleocr", paddle_ocr_settings: { device: "cpu", threads: 2 } },
 };
-export const enterpriseDocument: components["schemas"]["ExtractedDocument"] = recoveredDocument;
-export const proDocument: proComponents["schemas"]["ExtractedDocument"] = recoveredDocument;
+// ~keep The shared document type must hold what either product answers, archive children included.
+export function acceptsEnterpriseDocument(document: components["schemas"]["ExtractedDocument"]): ExtractedDocument {
+  return document;
+}
+export function acceptsProDocument(document: proComponents["schemas"]["ExtractedDocument"]): ExtractedDocument {
+  return document;
+}
+export function readElementNotes(document: ExtractedDocument): Record<string, string>[] {
+  // @ts-expect-error -- ~keep Pro may omit `additional`, so reading it without a fallback must not compile.
+  const unchecked: Record<string, string>[] = (document.elements ?? []).map((element) => element.metadata.additional);
+  return unchecked;
+}
+export const jobStatuses: JobStatus[] = ["awaiting_upload", "completed_with_errors"];
 
 // @ts-expect-error -- ~keep xberg#2041 defines this reference as omission-only, not nullable.
 export const enterpriseNullRake: components["schemas"]["KeywordConfig"]["rake_params"] = null;
