@@ -1141,6 +1141,13 @@ def _parse_registration_attempt(payload: Any, expected_attempt_id: UUID | None =
     return receipt
 
 
+def _replay_safe_post(method: str, path: str) -> bool:
+    """Whether a POST is safe to repeat after a lost response: a read, or keyed by the caller."""
+    return method == "POST" and (
+        path in {_BATCH_JOB_STATUS_PATH, "/v1/extract/keyed"} or path.startswith(_LEXICAL_COLLECTIONS_PATH)
+    )
+
+
 def _uncertain_submission(method: str, path: str) -> bool:
     return method == "POST" and path in {
         "/v1/extract",
@@ -1356,13 +1363,15 @@ class _BaseClient:
             return True
         return self._retry_non_idempotent
 
-    def _allows_transport_retry(self, error: httpx.TransportError, *, uncertain_write: bool) -> bool:
+    def _allows_transport_retry(
+        self, error: httpx.TransportError, *, method: str, path: str, uncertain_write: bool
+    ) -> bool:
         # A connection or pool failure happened before sending request bytes.
-        return (
-            not uncertain_write
-            or self._retry_non_idempotent
-            or isinstance(error, (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout))
-        )
+        if self._retry_non_idempotent or isinstance(
+            error, (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout)
+        ):
+            return True
+        return _replay_safe_post(method, path) or (method.upper() in _IDEMPOTENT_METHODS and not uncertain_write)
 
     def _require_tier_or_raise(self, tier: str, required: Target, method_name: str) -> None:
         if tier != required:
@@ -1527,7 +1536,7 @@ class XbergClient(_BaseClient):
                 if (
                     retries.attempt < self._retries
                     and not _uncertain_submission(method, path)
-                    and self._allows_transport_retry(exc, uncertain_write=uncertain_write)
+                    and self._allows_transport_retry(exc, method=method, path=path, uncertain_write=uncertain_write)
                 ):
                     time.sleep(_job_wait_delay(retries.next_attempt(), wait_deadline))
                     continue
@@ -4190,7 +4199,7 @@ class AsyncXbergClient(_BaseClient):
                 if (
                     retries.attempt < self._retries
                     and not _uncertain_submission(method, path)
-                    and self._allows_transport_retry(exc, uncertain_write=uncertain_write)
+                    and self._allows_transport_retry(exc, method=method, path=path, uncertain_write=uncertain_write)
                 ):
                     await asyncio.sleep(_job_wait_delay(retries.next_attempt(), wait_deadline))
                     continue

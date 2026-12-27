@@ -177,3 +177,77 @@ async def test_async_post_retried_on_429_and_on_504_when_opted_in(base_url: str,
         assert await client.create_rag_collection({"name": "docs"}) == {"name": "docs"}
 
     assert route.call_count == 3
+
+
+SUBMITTED_WRITES = [
+    ("/v1/enrich", lambda client: client.submit_enrich({"text": "x"})),
+    ("/v1/auto-tune", lambda client: client.submit_auto_tune({"documents": []}, [b"x"])),
+    ("/v1/rag/collections", lambda client: client.create_rag_collection({"name": "docs"})),
+]
+
+
+@pytest.mark.parametrize(("path", "submit"), SUBMITTED_WRITES, ids=["enrich", "auto-tune", "rag-collection"])
+@respx.mock
+def test_post_is_not_replayed_after_a_lost_response(
+    base_url: str, api_key: str, sleeps: list[float], path: str, submit
+) -> None:
+    route = respx.post(f"{base_url}{path}").mock(side_effect=httpx.ReadError("response lost after send"))
+
+    with (
+        XbergClient(api_key=api_key, base_url=base_url, retries=3) as client,
+        pytest.raises(XbergError, match="network error"),
+    ):
+        submit(client)
+
+    assert route.call_count == 1
+    assert sleeps == []
+
+
+@pytest.mark.parametrize(
+    ("error", "opt_in"),
+    [(httpx.ReadError("response lost"), True), (httpx.ConnectError("never connected"), False)],
+    ids=["opted-in", "never-sent"],
+)
+@respx.mock
+def test_post_is_replayed_when_opted_in_or_never_sent(
+    base_url: str, api_key: str, sleeps: list[float], error: httpx.TransportError, *, opt_in: bool
+) -> None:
+    route = respx.post(f"{base_url}/v1/rag/collections").mock(
+        side_effect=[error, httpx.Response(201, json={"name": "docs"})]
+    )
+
+    with XbergClient(api_key=api_key, base_url=base_url, retries=1, retry_non_idempotent=opt_in) as client:
+        assert client.create_rag_collection({"name": "docs"}) == {"name": "docs"}
+
+    assert route.call_count == 2
+
+
+@respx.mock
+def test_keyed_extraction_is_replayed_after_a_lost_response(base_url: str, api_key: str, sleeps: list[float]) -> None:
+    route = respx.post(f"{base_url}/v1/extract/keyed").mock(
+        side_effect=[
+            httpx.ReadError("response lost"),
+            httpx.Response(202, json=make_extract_response(job_ids=[JOB_ID])),
+        ]
+    )
+    respx.get(f"{base_url}/v1/jobs/{JOB_ID}").mock(
+        return_value=httpx.Response(200, json=make_job_payload(job_id=JOB_ID))
+    )
+
+    with XbergClient(api_key=api_key, base_url=base_url, retries=1, target="pro") as client:
+        client.extract_keyed([b"x"], idempotency_key="retry-key-0001")
+
+    assert route.call_count == 2
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("no_async_sleep")
+@respx.mock
+async def test_async_post_is_not_replayed_after_a_lost_response(base_url: str, api_key: str) -> None:
+    route = respx.post(f"{base_url}/v1/enrich").mock(side_effect=httpx.ReadError("response lost after send"))
+
+    async with AsyncXbergClient(api_key=api_key, base_url=base_url, retries=3) as client:
+        with pytest.raises(XbergError, match="network error"):
+            await client.submit_enrich({"text": "x"})
+
+    assert route.call_count == 1

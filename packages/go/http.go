@@ -9,6 +9,7 @@ import (
 	"io"
 	"math"
 	"math/rand/v2"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -384,10 +385,29 @@ func (c *Client) shouldRetry(spec requestSpec, err error) bool {
 	}
 	var conn *ConnectionError
 	if errors.As(err, &conn) {
-		return !spec.noConnectionRetry && (spec.method != methodPost || !isExtractionSubmission(spec.path) || spec.idempotencyKey != "")
+		if spec.noConnectionRetry ||
+			(spec.method == methodPost && isExtractionSubmission(spec.path) && spec.idempotencyKey == "") {
+			return false
+		}
+		if neverSent(conn.Cause) {
+			return true
+		}
 	}
 	return spec.retrySafe || spec.idempotencyKey != "" || c.cfg.retryNonIdempotent ||
 		(!spec.retryRequiresOptIn && spec.ifMatch == "" && isIdempotentMethod(spec.method))
+}
+
+// neverSent reports a failure to open the connection, so no request bytes left the client.
+func neverSent(err error) bool {
+	// A proxy wraps the refused dial in a "proxyconnect" operation.
+	var op *net.OpError
+	for errors.As(err, &op) {
+		if op.Op == "dial" {
+			return true
+		}
+		err = op.Err
+	}
+	return false
 }
 
 // isIdempotentMethod reports whether repeating method is safe by HTTP

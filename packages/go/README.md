@@ -242,10 +242,13 @@ originate from an HTTP response — embeds `XbergError`, so a single
 
 ## Retries
 
-`WithRetries(n)` enables retries (off by default). Transport failures and 429
-(honoring `Retry-After`) are retried for every method; 502, 503 and 504 only for
-GET, HEAD, OPTIONS, PUT and DELETE without `If-Match`. A POST, PATCH or `If-Match`
-write the gateway timed out on may still have run, so it is retried only with
+`WithRetries(n)` enables retries (off by default). 429 (honoring `Retry-After`)
+is retried for every method, and so is a failure to connect, except for unkeyed
+extraction and redaction submissions, session rebinding and one-time writes such
+as membership changes. 502, 503, 504 and a lost response are retried only for
+GET, HEAD, OPTIONS, PUT and DELETE without `If-Match` (keyed extraction, batch
+job status and lexical submission are also replayed). A POST,
+PATCH or `If-Match` write the server may already have run is retried only with
 `WithRetryNonIdempotent(true)`; a replayed `If-Match` write that already applied
 fails with 412. A replayed DELETE whose first attempt applied returns
 `*NotFoundError`. A 408 is never retried.

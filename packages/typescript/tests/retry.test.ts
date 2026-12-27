@@ -278,6 +278,56 @@ describe("retry/backoff", () => {
     expect(calls).toBe(2);
   });
 
+  function failingClient(failure: Error, options: { retryNonIdempotent?: boolean } = {}) {
+    const calls: string[] = [];
+    const client = new XbergClient({
+      apiKey: "k",
+      baseUrl: TEST_BASE_URL,
+      target: "pro",
+      retries: 2,
+      sleep: async () => {},
+      fetch: (async (input: RequestInfo | URL) => {
+        calls.push(String(input));
+        throw failure;
+      }) as typeof fetch,
+      ...options,
+    });
+    return { client, calls };
+  }
+
+  const lost = () => new TypeError("fetch failed", { cause: { code: "UND_ERR_SOCKET" } });
+  const file = { data: new TextEncoder().encode("x"), name: "a.txt", mimeType: "text/plain" };
+
+  it("does not replay a POST after a lost response", async () => {
+    const submissions = [
+      (client: XbergClient) => client.createRagCollection({ name: "docs" }),
+      (client: XbergClient) => client.submitAutoTune({ request: { documents: [] }, files: [file] }),
+    ];
+    for (const submit of submissions) {
+      const { client, calls } = failingClient(lost());
+      await expect(submit(client)).rejects.toBeInstanceOf(XbergError);
+      expect(calls).toHaveLength(1);
+    }
+  });
+
+  it("replays a POST after a lost response when opted in", async () => {
+    const { client, calls } = failingClient(lost(), { retryNonIdempotent: true });
+    await expect(client.createRagCollection({ name: "docs" })).rejects.toBeInstanceOf(XbergError);
+    expect(calls).toHaveLength(3);
+  });
+
+  it("replays a POST that never connected and a keyed extraction", async () => {
+    const refused = failingClient(new TypeError("fetch failed", { cause: { code: "ECONNREFUSED" } }));
+    await expect(refused.client.createRagCollection({ name: "docs" })).rejects.toBeInstanceOf(XbergError);
+    expect(refused.calls).toHaveLength(3);
+
+    const keyed = failingClient(lost());
+    await expect(keyed.client.extractKeyed({ files: [file], idempotencyKey: "retry-key-0001" })).rejects.toBeInstanceOf(
+      XbergError,
+    );
+    expect(keyed.calls).toHaveLength(3);
+  });
+
   it("retries a 429 with an HTTP-date Retry-After header", async () => {
     const sleeps: number[] = [];
     let attempts = 0;

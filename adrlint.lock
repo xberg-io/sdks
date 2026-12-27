@@ -55,3 +55,8 @@ blake3 = "9c7a7266dd443c1c1b4601788d04a3af3f6a18a444f4ff7d6d650286f4614f4b"
 number = 10
 status = "accepted"
 blake3 = "e5c29351d0fbacb3d8a4795c36e53047f84da5941a2f101b9b7aaf160154698e"
+
+[adrs."adrs/0011-retry-lost-responses-by-the-same-method-rule-as-gateway-statuses.md"]
+number = 11
+status = "accepted"
+blake3 = "bf142ee875b5e10339b40c4bd26fff79e059482da225904792623a78a4c8bcd2"

@@ -273,6 +273,7 @@ const EXTRACTIONS_PATH = "/v1/extractions";
 const DOCUMENTS_PATH = "/v1/documents";
 const JOBS_PATH = "/v1/jobs";
 const JOB_STATUS_PATH = `${JOBS_PATH}/status`;
+const KEYED_EXTRACT_PATH = "/v1/extract/keyed";
 const LEXICAL_COLLECTIONS_PATH = "/v1/rag/lexical-collections/";
 const MAX_JOB_STATUS_IDS = 100;
 const MAX_TERMINAL_READS = 8;
@@ -332,8 +333,8 @@ export interface XbergClientOptions {
    */
   retryOn?: readonly number[];
   /**
-   * Also retry POST, PATCH and `If-Match` writes on the non-429 `retryOn` statuses.
-   * Default `false`: a 502/503/504 can arrive after the server accepted the request,
+   * Also retry POST, PATCH and `If-Match` writes on the non-429 `retryOn` statuses and
+   * after a lost response. Default `false`: the server may have accepted the request,
    * so a retry may submit the same document twice, and a replayed `If-Match` write
    * fails with 412 because the version moved. Enable only when repeating is acceptable.
    */
@@ -1443,7 +1444,7 @@ export class XbergClient {
 
     const headers: Record<string, string> = { "Idempotency-Key": params.idempotencyKey };
     if (params.projectId !== undefined) headers[this.projectHeaderName()] = params.projectId;
-    const body = await this.requestJson<ExtractResponse>("POST", "/v1/extract/keyed", { body: form, headers });
+    const body = await this.requestJson<ExtractResponse>("POST", KEYED_EXTRACT_PATH, { body: form, headers });
     return pendingJobs(parts, body);
   }
 
@@ -3436,10 +3437,12 @@ export class XbergClient {
     if (!this.retryOn.includes(status)) {
       return false;
     }
-    if (status === 429 || this.retryNonIdempotent) {
-      return true;
-    }
-    return !uncertainWrite && IDEMPOTENT_METHODS.has(method.toUpperCase());
+    return status === 429 || this.mayRepeat(method, uncertainWrite);
+  }
+
+  /** Whether a request the server may already have applied can be sent again. */
+  private mayRepeat(method: string, uncertainWrite: boolean): boolean {
+    return this.retryNonIdempotent || (!uncertainWrite && IDEMPOTENT_METHODS.has(method.toUpperCase()));
   }
 
   private async sleepBeforeRetry(interval: number, wait: JobWait | undefined, response?: Response): Promise<void> {
@@ -3515,7 +3518,8 @@ export class XbergClient {
           attempt < this.retries &&
           init.retryUncertainWrite !== false &&
           !init.retryOnlyRateLimit &&
-          !isUncertainSubmission(method, path)
+          !isUncertainSubmission(method, path) &&
+          (neverSent(cause) || replaySafe || path === KEYED_EXTRACT_PATH || this.mayRepeat(method, uncertainWrite))
         ) {
           attempt += 1;
           await this.sleepBeforeRetry(interval, init.wait);
@@ -3737,6 +3741,14 @@ function successfulJob(job: Job): Job {
   if (SUCCESS_JOB_STATUSES.includes(job.status)) return job;
   const reason = job.error ? `: ${job.error}` : "";
   throw new XbergError(`Job ${job.id} ended with status ${job.status}${reason}`, { status: 200, body: job });
+}
+
+// Codes Node reports when the connection was never established, so no request bytes left the client.
+const NEVER_SENT_CODES = new Set(["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "UND_ERR_CONNECT_TIMEOUT"]);
+
+function neverSent(cause: unknown): boolean {
+  const code = (cause as { cause?: { code?: unknown } } | null | undefined)?.cause?.code;
+  return typeof code === "string" && NEVER_SENT_CODES.has(code);
 }
 
 function isUncertainSubmission(method: string, path: string): boolean {

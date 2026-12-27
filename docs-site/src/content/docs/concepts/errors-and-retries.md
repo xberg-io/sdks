@@ -63,7 +63,8 @@ matches them; in Python and Go they derive from the base error.
 ## What gets retried
 
 Retries are **off by default**; set the retry count to enable them. For ordinary requests,
-all three clients retry transport failures and HTTP 429, 502, 503 and 504 by default,
+all three clients retry transport failures and HTTP 429, 502, 503 and 504, subject to the method
+rules below,
 with exponential backoff. Python and TypeScript event streams are not retried.
 Python and TypeScript let you replace the status set with `retry_on` and `retryOn` respectively.
 Go uses the fixed status set. A server-provided `Retry-After` can extend the delay.
@@ -74,8 +75,8 @@ server has already accepted the work — a 504 from the handler timeout races a 
 enqueued — so replaying a `POST` or `PATCH` can submit it twice. The clients therefore retry those
 statuses only for `GET`, `HEAD`, `OPTIONS`, `PUT` and `DELETE`, and retry 429 for every method,
 because a rate-limited request did no work. Batch job status is a read operation and is retried
-like a `GET`. Use the following options to opt in to gateway retries for other `POST` and `PATCH`
-requests.
+like a `GET`, as is lexical submission. Keyed extraction is also replayed after a lost response. Use the following options to opt in to
+retries for other `POST` and `PATCH` requests.
 
 | Client     | Option                         |
 | ---------- | ------------------------------ |
@@ -95,9 +96,13 @@ nothing to delete and answers 404, raised as `NotFoundError` (`*NotFoundError` i
 The status set still decides which statuses are considered at all. 408 is not retried by default:
 a stalled upload body is not fixed by sending it again unchanged.
 
-A transport failure may occur after the server accepts a write. The SDKs preserve that uncertain
-outcome for ordinary extraction submissions, standalone redaction and session rebinding. For
-other writes, enable retries only when repeating the operation is acceptable.
+A transport failure may occur after the server accepts a write, so a lost response follows the same
+method rule as a 502: `POST`, `PATCH` and `If-Match` writes, such as enrichment and auto-tune
+submissions, are not repeated without the option above. A failure to connect sent nothing and is
+retried. The exceptions are ordinary extraction submissions, standalone redaction and session
+rebinding, which the option does not cover, and one-time writes such as membership changes, which
+TypeScript and Go never repeat after a transport failure. (Not yet released: 0.16.0 repeats other
+writes after a lost response.)
 
 ## Job polling deadlines
 

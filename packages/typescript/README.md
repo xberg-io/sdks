@@ -172,10 +172,14 @@ envelope's `code` and `details`; the two timeout errors also expose `limit` and
 `timeoutSeconds`. `RateLimitError.retryAfter` is parsed from the `Retry-After`
 response header.
 
-`retries` enables retries (off by default). 429 and transport failures are
-retried for every method; 502, 503 and 504 only for GET, HEAD, OPTIONS, PUT and
-DELETE without `If-Match`, because a POST, PATCH or versioned write the gateway
-timed out on may still have run, and a replayed `If-Match` write then fails with 412. Set `retryNonIdempotent: true` to retry them too. A replayed DELETE whose
+`retries` enables retries (off by default). 429 is retried for every method, and
+so is a failure to connect, except for unkeyed extraction and redaction
+submissions, session rebinding and one-time writes such as membership changes.
+502, 503, 504 and a lost response are retried only for GET, HEAD, OPTIONS, PUT
+and DELETE without `If-Match` (keyed extraction, batch job status and lexical
+submission are also replayed after a lost response), because a POST, PATCH or versioned
+write the server may already have run is not safe to repeat, and a replayed
+`If-Match` write then fails with 412. Set `retryNonIdempotent: true` to retry them too. A replayed DELETE whose
 first attempt applied throws `NotFoundError`. 408 is not retried by default.
 
 `verifyWebhookSignature(secret, header, rawBody)` checks a delivery's

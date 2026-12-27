@@ -85,15 +85,17 @@ func WithTimeout(d time.Duration) Option {
 // responses within their operation deadlines independently of this setting.
 // Retries honor Retry-After as a minimum. Batch status reads, keyed extraction,
 // and idempotent methods without If-Match may retry 502, 503 and 504. Other
-// writes need [WithRetryNonIdempotent] to retry those statuses. A transport
-// failure can retry except on an unkeyed extraction submission. A 408 is terminal.
+// writes need [WithRetryNonIdempotent] to retry those statuses, or a lost
+// response after the request was sent. A failure to connect is retried for them,
+// except for unkeyed extraction, redaction, session rebinding and one-time writes.
+// A 408 is terminal.
 func WithRetries(n int) Option {
 	return func(c *clientConfig) { c.retries = n }
 }
 
 // WithRetryNonIdempotent extends [WithRetries] to POST, PATCH and If-Match
-// requests that fail with 502, 503 or 504. It is off by default because the
-// server may have accepted the submission before the gateway gave up — a
+// requests that fail with 502, 503 or 504 or lose the response. It is off by
+// default because the server may have accepted the submission already — a
 // retried extraction can create a second job, and a replayed If-Match write
 // fails with [PreconditionFailedError] because the version moved. Enable it
 // only when repeating the operation is acceptable.

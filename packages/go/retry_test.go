@@ -7,6 +7,7 @@ import (
 	"io"
 	"mime"
 	"mime/multipart"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -269,5 +270,106 @@ func TestRetry_ConnectionErrorIsTypedAndExhausts(t *testing.T) {
 	}
 	if !xberg.IsRetryable(err) {
 		t.Error("IsRetryable(ConnectionError) = false, want true")
+	}
+}
+
+// hangUp accepts each request and closes the connection without answering.
+func hangUp(t *testing.T, calls *atomic.Int32) string {
+	t.Helper()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		_, _ = io.Copy(io.Discard, r.Body)
+		hijacker, ok := w.(http.Hijacker)
+		if !ok {
+			t.Error("test server does not support hijacking")
+			return
+		}
+		conn, _, err := hijacker.Hijack()
+		if err != nil {
+			t.Errorf("hijack: %v", err)
+			return
+		}
+		_ = conn.Close()
+	}))
+	t.Cleanup(server.Close)
+	return server.URL
+}
+
+func TestRetry_LostResponseReplaysAPostOnlyWhenOptedIn(t *testing.T) {
+	t.Parallel()
+	createCollection := func(c *xberg.Client) error {
+		_, err := c.CreateRagCollection(context.Background(), map[string]any{"name": "docs"})
+		return err
+	}
+	autoTune := func(c *xberg.Client) error {
+		_, err := c.SubmitAutoTune(context.Background(), xberg.CreateAutoTuneJobRequest{},
+			[]xberg.FileSource{{Name: "a.txt", Reader: strings.NewReader("x")}})
+		return err
+	}
+	keyed := func(c *xberg.Client) error {
+		_, err := c.ExtractKeyed(context.Background(), "retry-key-0001",
+			[]xberg.FileSource{{Name: "a.txt", Reader: strings.NewReader("x")}}, nil)
+		return err
+	}
+	cases := []struct {
+		name      string
+		call      func(*xberg.Client) error
+		opts      []xberg.Option
+		wantCalls int32
+	}{
+		{name: "create collection", call: createCollection, wantCalls: 1},
+		{name: "auto-tune submit", call: autoTune, wantCalls: 1},
+		{name: "opted in", call: createCollection,
+			opts: []xberg.Option{xberg.WithRetryNonIdempotent(true)}, wantCalls: 2},
+		{name: "keyed extraction", call: keyed,
+			opts: []xberg.Option{xberg.WithTarget(xberg.TargetPro)}, wantCalls: 2},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var calls atomic.Int32
+			opts := append([]xberg.Option{xberg.WithBaseURL(hangUp(t, &calls)), xberg.WithRetries(1)}, tc.opts...)
+			var connection *xberg.ConnectionError
+			if err := tc.call(mustClient(t, opts...)); !errors.As(err, &connection) {
+				t.Fatalf("error = %v, want a ConnectionError", err)
+			}
+			if got := calls.Load(); got != tc.wantCalls {
+				t.Errorf("attempts = %d, want %d", got, tc.wantCalls)
+			}
+		})
+	}
+}
+
+// refusedTransport counts attempts that fail while dialing.
+type refusedTransport struct {
+	calls   atomic.Int32
+	proxied bool
+}
+
+func (r *refusedTransport) RoundTrip(*http.Request) (*http.Response, error) {
+	r.calls.Add(1)
+	refused := &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("connection refused")}
+	if r.proxied {
+		return nil, &net.OpError{Op: "proxyconnect", Net: "tcp", Err: refused}
+	}
+	return nil, refused
+}
+
+func TestRetry_ReplaysAPostThatNeverConnected(t *testing.T) {
+	t.Parallel()
+	for name, proxied := range map[string]bool{"direct": false, "through a proxy": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			transport := &refusedTransport{proxied: proxied}
+			client := mustClient(t, xberg.WithBaseURL("https://example.test"), xberg.WithRetries(1),
+				xberg.WithHTTPClient(&http.Client{Transport: transport}))
+
+			if _, err := client.CreateRagCollection(context.Background(), map[string]any{"name": "docs"}); err == nil {
+				t.Fatal("a refused connection succeeded")
+			}
+			if got := transport.calls.Load(); got != 2 {
+				t.Errorf("attempts = %d, want 2", got)
+			}
+		})
 	}
 }

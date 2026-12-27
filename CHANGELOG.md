@@ -33,6 +33,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- With retries enabled, a POST, PATCH or `If-Match` write whose response was lost is no longer sent again, so an
+  enrichment or auto-tune submission cannot be duplicated. Failures to connect, keyed extraction, batch status
+  reads and lexical submissions are retried as before. Set `retry_non_idempotent`, `retryNonIdempotent` or `WithRetryNonIdempotent(true)` to
+  repeat other writes. This also covers read-only POSTs such as search.
 - A failed job's error message includes the server's reason in Go and TypeScript, as in Python.
 - Webhook signature verification refuses an empty secret: Python raises `ValueError`, TypeScript throws
   `TypeError` and Go returns an error that matches `ErrWebhookMissingSecret` with `errors.Is`. Python and Go previously verified against the empty key.
