@@ -10,6 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-27
+
 ### Added
 
 - Submit text to a lexical collection and poll the returned job (`create_rag_lexical_document` and
@@ -721,7 +723,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - All three packages generated from `services/api`'s public extraction OpenAPI spec.
 - Comprehensive test coverage: 53 tests (Python), 57 tests (TypeScript), ~44 tests (Go).
 
-[Unreleased]: https://github.com/xberg-io/sdks/compare/v0.16.0...HEAD
+[Unreleased]: https://github.com/xberg-io/sdks/compare/v0.17.0...HEAD
+[0.17.0]: https://github.com/xberg-io/sdks/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/xberg-io/sdks/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/xberg-io/sdks/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/xberg-io/sdks/compare/v0.13.0...v0.14.0
