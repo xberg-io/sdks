@@ -11,6 +11,11 @@ import (
 	"net/url"
 )
 
+const (
+	oauthCodeParam  = "code"
+	oauthStateParam = "state"
+)
+
 // OAuthCallback exchanges an OAuth code and returns the redirect location without following it.
 // No API key or control-plane bearer is sent to this public endpoint.
 func (c *Client) OAuthCallback(ctx context.Context, code, state string) (string, error) {
@@ -29,7 +34,7 @@ func (c *Client) OAuthCallback(ctx context.Context, code, state string) (string,
 	if err != nil {
 		return "", fmt.Errorf("xberg: constructing OAuth callback: %w", err)
 	}
-	req.URL.RawQuery = url.Values{"code": {code}, "state": {state}}.Encode()
+	req.URL.RawQuery = url.Values{oauthCodeParam: {code}, oauthStateParam: {state}}.Encode()
 	if err = transport.authorize(ctx, req); err != nil {
 		return "", err
 	}
