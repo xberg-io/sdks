@@ -76,14 +76,18 @@ control plane — projects
 `GetIntegrationSync`, `SetIntegrationSync`, `BindIntegrationRagTarget`),
 `ProGetProject`, `ProUpdateProject`, `ProDeleteProject`,
 and with a signed human session project members (`ProListMembers`, `ProRemoveMember`; `ProRemoveMember` is not yet released: added after 0.16.0).
+Also Pro-only, for Pro 0.9.0 and not yet released (added after 0.16.0): `ListDocumentVersions`, ranked document
+search (`RagRankedFullTextDocumentsAvailability`, `RagRetrieveRankedFullTextDocuments`), and with a signed human session
+`GetCaptioningCapabilities`, `ProListProjectRoles`, `ProCreateProjectRole` and `ProCreateRoleBoundAPIKey`.
 Enterprise-only: `EnterpriseHealthz`, `GetDocument`, `Versions`, `Diff`, `GetDiffJob`,
 `ListExtractionEvents`, the webhook-subscription delivery history
 (`ListSubscriptionDeliveries`, `GetSubscriptionDelivery`), project extraction defaults
 (`GetProjectExtractionConfig`, `SetProjectExtractionConfig`, `ClearProjectExtractionConfig`),
 `GetRoomItemContent`, `GetRoomItemPage` and room publication. Both tiers support `ListDocuments`, basic room management,
 `ListRoomItems`, `ReorderRoomItems`, `DownloadRoomItem`, room members, share links and room
-invitations (see the data rooms guide). Pro-only room methods: `GetProRoomItemContent` and
-`GetRoomSignedOriginalPolicy`/`SetRoomSignedOriginalPolicy`. Available on both
+invitations (see the data rooms guide). Pro-only room methods: `GetProRoomItemContent`,
+`GetRoomSignedOriginalPolicy`/`SetRoomSignedOriginalPolicy`, and after 0.16.0 `ListProRooms` (cursor pages and deletion
+tokens), `RestoreObservedRoom`, `RemoveRoomItemAtRevision` and the `IfRoomVersion` option of `DownloadRoomItem`. Available on both
 tiers, though earlier releases wrongly gated them to Enterprise: `GetJobPage`,
 enrichment (`SubmitEnrich`, `GetEnrichStatus`), uploads
 (`PresignUpload`/`ConfirmUpload`), `Usage`, and `StreamCrawlEvents`.
@@ -230,6 +234,7 @@ if errors.As(err, &rateLimited) {
 The full hierarchy is `XbergError` (base) plus `AuthError`, `ValidationError`,
 `NotFoundError` (with `DataRoomsDisabledError` for 404 `data_room.disabled`), `RateLimitError`, `ServerError`, `GatewayTimeoutError` (504, a
 `ServerError`), `RequestTimeoutError` (408), `ResultExpiredError` (410),
+`ConflictError` (409), `PayloadTooLargeError` (413),
 `PreconditionFailedError` (412), `PreconditionRequiredError` (428),
 `ConnectionError` (no response), `TimeoutError` (for `WaitForJob` deadline
 expiry, distinct from context cancellation), and `TierError` (a tier-specific
@@ -246,12 +251,21 @@ originate from an HTTP response — embeds `XbergError`, so a single
 is retried for every method, and so is a failure to connect, except for unkeyed
 extraction and redaction submissions, session rebinding and one-time writes such
 as membership changes. 502, 503, 504 and a lost response are retried only for
-GET, HEAD, OPTIONS, PUT and DELETE without `If-Match` (keyed extraction, batch
+GET, HEAD and OPTIONS, and for PUT and DELETE without `If-Match` (keyed extraction, batch
 job status and lexical submission are also replayed). A POST,
 PATCH or `If-Match` write the server may already have run is retried only with
 `WithRetryNonIdempotent(true)`; a replayed `If-Match` write that already applied
 fails with 412. A replayed DELETE whose first attempt applied returns
-`*NotFoundError`. A 408 is never retried.
+`*NotFoundError`. A 408 is never retried. `PutLocalUpload` spends a one-use
+token, so it is retried only on 429 or a failure to connect, even with
+`WithRetryNonIdempotent(true)`.
+
+## Job status
+
+`WaitForJob`, `WaitForJobs` and `ExtractAndWait` return a job that ends as
+`completed`, `partial_success` or `completed_with_errors`, and an error for
+`failed` or `cancelled`. Pro ends a job as `completed_with_errors`
+(`JobStatusCompletedWithErrors`) when some structured fields failed the schema.
 
 ## Webhook signatures
 
