@@ -125,6 +125,10 @@ Shared surface (both tiers):
 extraction result (`GET /v1/jobs/{id}/result`). They are different schemas — the
 polling helpers return the former, `getJobResult` the latter.
 
+The polling helpers return a job that ended `completed`, `partial_success` or
+`completed_with_errors` (Pro: fields listed in the result's `structured_errors`
+failed the requested schema), and throw `XbergError` for `failed` and `cancelled`.
+
 Saved presets are shared, and both products serve them at `/v1/saved_presets`
 with identical schemas.
 

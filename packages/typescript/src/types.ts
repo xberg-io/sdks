@@ -293,6 +293,7 @@ export type DocumentResponse = proComponents["schemas"]["DocumentResponse"];
 export const TERMINAL_JOB_STATUSES: readonly JobStatus[] = [
   "completed",
   "partial_success",
+  "completed_with_errors",
   "failed",
   "cancelled",
 ] as const;
@@ -301,7 +302,11 @@ export const TERMINAL_JOB_STATUSES: readonly JobStatus[] = [
  * Job statuses that indicate a successful extraction. Used to distinguish a
  * "completed but check warnings" result from a hard failure.
  */
-export const SUCCESS_JOB_STATUSES: readonly JobStatus[] = ["completed", "partial_success"] as const;
+export const SUCCESS_JOB_STATUSES: readonly JobStatus[] = [
+  "completed",
+  "partial_success",
+  "completed_with_errors",
+] as const;
 
 export type BackendAcceptInvitationRequest = backendComponents["schemas"]["AcceptInvitationRequest"];
 export type BackendAnalyticsResponse = backendComponents["schemas"]["AnalyticsResponse"];

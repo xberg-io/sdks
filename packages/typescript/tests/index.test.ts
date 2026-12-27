@@ -126,11 +126,17 @@ describe("index re-exports", () => {
   });
 
   it("re-exports the exact SUCCESS_JOB_STATUSES value from types.ts", () => {
-    expect(SUCCESS_JOB_STATUSES).toEqual(["completed", "partial_success"]);
+    expect(SUCCESS_JOB_STATUSES).toEqual(["completed", "partial_success", "completed_with_errors"]);
   });
 
   it("re-exports the exact TERMINAL_JOB_STATUSES value from types.ts", () => {
-    expect(TERMINAL_JOB_STATUSES).toEqual(["completed", "partial_success", "failed", "cancelled"]);
+    expect(TERMINAL_JOB_STATUSES).toEqual([
+      "completed",
+      "partial_success",
+      "completed_with_errors",
+      "failed",
+      "cancelled",
+    ]);
   });
 
   it("re-exported error classes form the expected instanceof chain", () => {
