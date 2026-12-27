@@ -171,12 +171,16 @@ def test_registry_probe_distinguishes_absence_from_failure(
         assert output.read_text(encoding="utf-8") == f"exists={exists}\n"
 
 
-def test_live_deployment_gate_tests_the_release_tag_without_caller_secrets() -> None:
+def test_live_deployment_gate_tests_the_release_tag_with_only_the_live_keys() -> None:
     workflow = YAML(typ="safe").load(ROOT / ".github/workflows/publish.yaml")
     gate = workflow["jobs"]["live-deployments"]
     assert gate["uses"] == "./.github/workflows/live-deployments.yml"
-    # The called job's live-deployments environment supplies its keys; no repo secret is passed.
-    assert "secrets" not in gate
+    called = YAML(typ="safe").load(ROOT / ".github/workflows/live-deployments.yml")
+    keys = {row["key_secret"] for row in called["jobs"]["sdk"]["strategy"]["matrix"]["include"] if "key_secret" in row}
+    assert keys == {"XBERG_PRO_LIVE_API_KEY", "XBERG_ENTERPRISE_LIVE_API_KEY"}
+    # Without these the called job reads empty keys; inheriting would expose every publishing credential.
+    assert gate["secrets"] == {key: f"${{{{ secrets.{key} }}}}" for key in keys}
+    assert set(called["on"]["workflow_call"]["secrets"]) == keys
     assert gate["with"]["ref"] == "${{ needs.prepare.outputs.tag }}"
     assert gate["permissions"] == {"contents": "read"}
     for publisher in ("publish-pypi", "publish-npm", "github-release", "tag-go"):

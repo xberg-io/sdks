@@ -14,6 +14,13 @@ on:
         type: string
         required: false
         default: ""
+    # The environment supplies the values. A called workflow reads an empty string for a key that its
+    # caller does not pass by name, even when the job's environment defines it. ~keep
+    secrets:
+      XBERG_PRO_LIVE_API_KEY:
+        required: false
+      XBERG_ENTERPRISE_LIVE_API_KEY:
+        required: false
 
 permissions:
   contents: read
