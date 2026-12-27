@@ -184,7 +184,8 @@ and DELETE without `If-Match` (keyed extraction, batch job status and lexical
 submission are also replayed after a lost response), because a POST, PATCH or versioned
 write the server may already have run is not safe to repeat, and a replayed
 `If-Match` write then fails with 412. Set `retryNonIdempotent: true` to retry them too. A replayed DELETE whose
-first attempt applied throws `NotFoundError`. 408 is not retried by default.
+first attempt applied throws `NotFoundError`. 408 is not retried by default. `putLocalUpload` carries a one-use
+token, so it is resent only after a 429 or a failure to connect, whatever `retryNonIdempotent` says.
 
 `verifyWebhookSignature(secret, header, rawBody)` checks a delivery's
 `X-Webhook-Signature` header in constant time and rejects timestamps older or

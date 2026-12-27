@@ -337,6 +337,7 @@ export interface XbergClientOptions {
    * after a lost response. Default `false`: the server may have accepted the request,
    * so a retry may submit the same document twice, and a replayed `If-Match` write
    * fails with 412 because the version moved. Enable only when repeating is acceptable.
+   * `putLocalUpload` is never replayed, whatever this says: its token works once.
    */
   retryNonIdempotent?: boolean;
   retryBackoff?: BackoffStrategy;
@@ -1625,7 +1626,7 @@ export class XbergClient {
       ...(params.webhook !== undefined ? { webhook: params.webhook } : {}),
       ...(params.config !== undefined ? { config: params.config } : {}),
     };
-    const job = await this.extract(extractParams);
+    const { id } = await this.extract(extractParams);
     const waitOptions: WaitOptions = {
       ...(params.projectId !== undefined ? { projectId: params.projectId } : {}),
       ...(params.timeoutMs !== undefined ? { timeoutMs: params.timeoutMs } : {}),
@@ -1633,7 +1634,7 @@ export class XbergClient {
       ...(params.backoff !== undefined ? { backoff: params.backoff } : {}),
       ...(params.signal !== undefined ? { signal: params.signal } : {}),
     };
-    return this.waitForJob(job.id, waitOptions);
+    return this.waitForJob(id, waitOptions);
   }
 
   /** Fetch audit-log entries via `GET /v1/audit`. */
@@ -2152,7 +2153,9 @@ export class XbergClient {
    * `projectId` and `token` come from the `upload_url` {@link presignUpload}
    * returns when the instance stages uploads locally. The capability is one-use,
    * expiring, and bounded by the size limit recorded when it was issued; the
-   * body is sent as raw bytes.
+   * body is sent as raw bytes. A gateway error or a lost response is never
+   * retried, even with `retryNonIdempotent`: the token may already be spent, and
+   * the replay's 404 would hide the first error.
    */
   public async putLocalUpload(projectId: string, token: string, file: FileLike): Promise<void> {
     await this.requireTier("pro", "putLocalUpload");
@@ -2161,6 +2164,7 @@ export class XbergClient {
     await this.requestJson("PUT", path, {
       body: new Uint8Array(await blob.arrayBuffer()),
       headers: { "Content-Type": OCTET_STREAM_MEDIA_TYPE },
+      oneUseToken: true,
     });
   }
 
@@ -3514,13 +3518,13 @@ export class XbergClient {
         response = await beforeJobDeadline(observed, wait);
       } catch (cause) {
         remainingJobWait(init.wait);
-        if (
-          attempt < this.retries &&
-          init.retryUncertainWrite !== false &&
-          !init.retryOnlyRateLimit &&
-          !isUncertainSubmission(method, path) &&
-          (neverSent(cause) || replaySafe || path === KEYED_EXTRACT_PATH || this.mayRepeat(method, uncertainWrite))
-        ) {
+        const mayResend = init.oneUseToken
+          ? neverSent(cause)
+          : init.retryUncertainWrite !== false &&
+            !init.retryOnlyRateLimit &&
+            !isUncertainSubmission(method, path) &&
+            (neverSent(cause) || replaySafe || path === KEYED_EXTRACT_PATH || this.mayRepeat(method, uncertainWrite));
+        if (attempt < this.retries && mayResend) {
           attempt += 1;
           await this.sleepBeforeRetry(interval, init.wait);
           interval = nextBackoffInterval(interval, this.retryBackoff);
@@ -3554,7 +3558,7 @@ export class XbergClient {
 
       if (
         attempt < this.retries &&
-        (!init.retryOnlyRateLimit || response.status === 429) &&
+        (!(init.retryOnlyRateLimit || init.oneUseToken) || response.status === 429) &&
         this.shouldRetryStatus(retryMethod, response.status, uncertainWrite)
       ) {
         attempt += 1;
@@ -3586,6 +3590,8 @@ interface RequestParts {
   registrationAttemptId?: string | null;
   /** Retry only a response that explicitly rejected the request for rate limiting. */
   retryOnlyRateLimit?: boolean;
+  /** The path carries a one-use token: resend only when nothing was sent or the server answered 429. */
+  oneUseToken?: true;
   backendPublic?: boolean;
   sandboxToken?: string;
   acceptRedirect?: boolean;
@@ -3738,9 +3744,10 @@ function extractionJob(job: GetJobResponse): Job {
 }
 
 function successfulJob(job: Job): Job {
-  if (SUCCESS_JOB_STATUSES.includes(job.status)) return job;
-  const reason = job.error ? `: ${job.error}` : "";
-  throw new XbergError(`Job ${job.id} ended with status ${job.status}${reason}`, { status: 200, body: job });
+  const { error, id, status } = job;
+  if (SUCCESS_JOB_STATUSES.includes(status)) return job;
+  const reason = error ? `: ${error}` : "";
+  throw new XbergError(`Job ${id} ended with status ${status}${reason}`, { status: 200, body: job });
 }
 
 // Codes Node reports when the connection was never established, so no request bytes left the client.
