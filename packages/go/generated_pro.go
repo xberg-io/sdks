@@ -5,6 +5,7 @@ package xberg
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
@@ -66,6 +67,264 @@ func (e ClassificationCapabilitiesProviders) Valid() bool {
 	}
 }
 
+// Defines values for CoordinateOrigin.
+const (
+	CoordinateOriginBottomLeft CoordinateOrigin = "bottom_left"
+	CoordinateOriginTopLeft    CoordinateOrigin = "top_left"
+)
+
+// Valid indicates whether the value is a known member of the CoordinateOrigin enum.
+func (e CoordinateOrigin) Valid() bool {
+	switch e {
+	case CoordinateOriginBottomLeft:
+		return true
+	case CoordinateOriginTopLeft:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CoordinateUnit.
+const (
+	CoordinateUnitPixel CoordinateUnit = "pixel"
+	CoordinateUnitPoint CoordinateUnit = "point"
+)
+
+// Valid indicates whether the value is a known member of the CoordinateUnit enum.
+func (e CoordinateUnit) Valid() bool {
+	switch e {
+	case CoordinateUnitPixel:
+		return true
+	case CoordinateUnitPoint:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DxfMetadataFormatType.
+const (
+	DxfMetadataFormatTypeDxf DxfMetadataFormatType = "dxf"
+)
+
+// Valid indicates whether the value is a known member of the DxfMetadataFormatType enum.
+func (e DxfMetadataFormatType) Valid() bool {
+	switch e {
+	case DxfMetadataFormatTypeDxf:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ExtractionEntityCategory.
+const (
+	ExtractionEntityCategoryDate         ExtractionEntityCategory = "date"
+	ExtractionEntityCategoryEmail        ExtractionEntityCategory = "email"
+	ExtractionEntityCategoryLocation     ExtractionEntityCategory = "location"
+	ExtractionEntityCategoryMoney        ExtractionEntityCategory = "money"
+	ExtractionEntityCategoryOrganization ExtractionEntityCategory = "organization"
+	ExtractionEntityCategoryPercent      ExtractionEntityCategory = "percent"
+	ExtractionEntityCategoryPerson       ExtractionEntityCategory = "person"
+	ExtractionEntityCategoryPhone        ExtractionEntityCategory = "phone"
+	ExtractionEntityCategoryTime         ExtractionEntityCategory = "time"
+	ExtractionEntityCategoryUrl          ExtractionEntityCategory = "url"
+)
+
+// Valid indicates whether the value is a known member of the ExtractionEntityCategory enum.
+func (e ExtractionEntityCategory) Valid() bool {
+	switch e {
+	case ExtractionEntityCategoryDate:
+		return true
+	case ExtractionEntityCategoryEmail:
+		return true
+	case ExtractionEntityCategoryLocation:
+		return true
+	case ExtractionEntityCategoryMoney:
+		return true
+	case ExtractionEntityCategoryOrganization:
+		return true
+	case ExtractionEntityCategoryPercent:
+		return true
+	case ExtractionEntityCategoryPerson:
+		return true
+	case ExtractionEntityCategoryPhone:
+		return true
+	case ExtractionEntityCategoryTime:
+		return true
+	case ExtractionEntityCategoryUrl:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ExtractionNer0Mode.
+const (
+	ExtractionNer0ModeOff ExtractionNer0Mode = "off"
+)
+
+// Valid indicates whether the value is a known member of the ExtractionNer0Mode enum.
+func (e ExtractionNer0Mode) Valid() bool {
+	switch e {
+	case ExtractionNer0ModeOff:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ExtractionNer1Mode.
+const (
+	ExtractionNer1ModeLocal ExtractionNer1Mode = "local"
+)
+
+// Valid indicates whether the value is a known member of the ExtractionNer1Mode enum.
+func (e ExtractionNer1Mode) Valid() bool {
+	switch e {
+	case ExtractionNer1ModeLocal:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ExtractionSummarization0Method.
+const (
+	ExtractionSummarization0MethodTextrank ExtractionSummarization0Method = "textrank"
+)
+
+// Valid indicates whether the value is a known member of the ExtractionSummarization0Method enum.
+func (e ExtractionSummarization0Method) Valid() bool {
+	switch e {
+	case ExtractionSummarization0MethodTextrank:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GeoJsonMetadataFormatType.
+const (
+	GeoJsonMetadataFormatTypeGeojson GeoJsonMetadataFormatType = "geojson"
+)
+
+// Valid indicates whether the value is a known member of the GeoJsonMetadataFormatType enum.
+func (e GeoJsonMetadataFormatType) Valid() bool {
+	switch e {
+	case GeoJsonMetadataFormatTypeGeojson:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GmlMetadataFormatType.
+const (
+	GmlMetadataFormatTypeGml GmlMetadataFormatType = "gml"
+)
+
+// Valid indicates whether the value is a known member of the GmlMetadataFormatType enum.
+func (e GmlMetadataFormatType) Valid() bool {
+	switch e {
+	case GmlMetadataFormatTypeGml:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GpxMetadataFormatType.
+const (
+	GpxMetadataFormatTypeGpx GpxMetadataFormatType = "gpx"
+)
+
+// Valid indicates whether the value is a known member of the GpxMetadataFormatType enum.
+func (e GpxMetadataFormatType) Valid() bool {
+	switch e {
+	case GpxMetadataFormatTypeGpx:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for IfcMetadataFormatType.
+const (
+	IfcMetadataFormatTypeIfc  IfcMetadataFormatType = "ifc"
+	IfcMetadataFormatTypeStep IfcMetadataFormatType = "step"
+)
+
+// Valid indicates whether the value is a known member of the IfcMetadataFormatType enum.
+func (e IfcMetadataFormatType) Valid() bool {
+	switch e {
+	case IfcMetadataFormatTypeIfc:
+		return true
+	case IfcMetadataFormatTypeStep:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for IgesMetadataFormatType.
+const (
+	IgesMetadataFormatTypeIges IgesMetadataFormatType = "iges"
+)
+
+// Valid indicates whether the value is a known member of the IgesMetadataFormatType enum.
+func (e IgesMetadataFormatType) Valid() bool {
+	switch e {
+	case IgesMetadataFormatTypeIges:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ProCollectionResponseIndexStatus.
+const (
+	ProCollectionResponseIndexStatusBuilding ProCollectionResponseIndexStatus = "building"
+	ProCollectionResponseIndexStatusFailed   ProCollectionResponseIndexStatus = "failed"
+	ProCollectionResponseIndexStatusPending  ProCollectionResponseIndexStatus = "pending"
+	ProCollectionResponseIndexStatusReady    ProCollectionResponseIndexStatus = "ready"
+)
+
+// Valid indicates whether the value is a known member of the ProCollectionResponseIndexStatus enum.
+func (e ProCollectionResponseIndexStatus) Valid() bool {
+	switch e {
+	case ProCollectionResponseIndexStatusBuilding:
+		return true
+	case ProCollectionResponseIndexStatusFailed:
+		return true
+	case ProCollectionResponseIndexStatusPending:
+		return true
+	case ProCollectionResponseIndexStatusReady:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ProCollectionResponseIndexingMode.
+const (
+	ProCollectionResponseIndexingModeLexicalOnly ProCollectionResponseIndexingMode = "lexical_only"
+	ProCollectionResponseIndexingModeVector      ProCollectionResponseIndexingMode = "vector"
+)
+
+// Valid indicates whether the value is a known member of the ProCollectionResponseIndexingMode enum.
+func (e ProCollectionResponseIndexingMode) Valid() bool {
+	switch e {
+	case ProCollectionResponseIndexingModeLexicalOnly:
+		return true
+	case ProCollectionResponseIndexingModeVector:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ProGetJobResponse0JobType.
 const (
 	ProGetJobResponse0JobTypeExtraction ProGetJobResponse0JobType = "extraction"
@@ -114,14 +373,30 @@ func (e ProHealthResponseSelfHostedStructuredExtractionProviders) Valid() bool {
 	}
 }
 
+// Defines values for ProImageMetadataFormatType.
+const (
+	ProImageMetadataFormatTypeImage ProImageMetadataFormatType = "image"
+)
+
+// Valid indicates whether the value is a known member of the ProImageMetadataFormatType enum.
+func (e ProImageMetadataFormatType) Valid() bool {
+	switch e {
+	case ProImageMetadataFormatTypeImage:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ProJobStatus.
 const (
-	ProJobStatusCancelled      ProJobStatus = "cancelled"
-	ProJobStatusCompleted      ProJobStatus = "completed"
-	ProJobStatusFailed         ProJobStatus = "failed"
-	ProJobStatusPartialSuccess ProJobStatus = "partial_success"
-	ProJobStatusPending        ProJobStatus = "pending"
-	ProJobStatusProcessing     ProJobStatus = "processing"
+	ProJobStatusCancelled           ProJobStatus = "cancelled"
+	ProJobStatusCompleted           ProJobStatus = "completed"
+	ProJobStatusCompletedWithErrors ProJobStatus = "completed_with_errors"
+	ProJobStatusFailed              ProJobStatus = "failed"
+	ProJobStatusPartialSuccess      ProJobStatus = "partial_success"
+	ProJobStatusPending             ProJobStatus = "pending"
+	ProJobStatusProcessing          ProJobStatus = "processing"
 )
 
 // Valid indicates whether the value is a known member of the ProJobStatus enum.
@@ -131,6 +406,8 @@ func (e ProJobStatus) Valid() bool {
 		return true
 	case ProJobStatusCompleted:
 		return true
+	case ProJobStatusCompletedWithErrors:
+		return true
 	case ProJobStatusFailed:
 		return true
 	case ProJobStatusPartialSuccess:
@@ -138,6 +415,204 @@ func (e ProJobStatus) Valid() bool {
 	case ProJobStatusPending:
 		return true
 	case ProJobStatusProcessing:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ProjectPermission.
+const (
+	ProjectPermissionAnalyticsRead           ProjectPermission = "analytics.read"
+	ProjectPermissionApiKeyCreate            ProjectPermission = "api_key.create"
+	ProjectPermissionApiKeyRead              ProjectPermission = "api_key.read"
+	ProjectPermissionApiKeyRegenerate        ProjectPermission = "api_key.regenerate"
+	ProjectPermissionApiKeyRevoke            ProjectPermission = "api_key.revoke"
+	ProjectPermissionAuditRead               ProjectPermission = "audit.read"
+	ProjectPermissionAutoTuneManage          ProjectPermission = "auto_tune.manage"
+	ProjectPermissionAutoTuneRead            ProjectPermission = "auto_tune.read"
+	ProjectPermissionBillingCheckout         ProjectPermission = "billing.checkout"
+	ProjectPermissionBillingPortal           ProjectPermission = "billing.portal"
+	ProjectPermissionBillingRead             ProjectPermission = "billing.read"
+	ProjectPermissionDataRoomAuditRead       ProjectPermission = "data_room.audit.read"
+	ProjectPermissionDataRoomCreate          ProjectPermission = "data_room.create"
+	ProjectPermissionDataRoomDelete          ProjectPermission = "data_room.delete"
+	ProjectPermissionDataRoomItemWrite       ProjectPermission = "data_room.item.write"
+	ProjectPermissionDataRoomManage          ProjectPermission = "data_room.manage"
+	ProjectPermissionDataRoomMemberManage    ProjectPermission = "data_room.member.manage"
+	ProjectPermissionDataRoomPublish         ProjectPermission = "data_room.publish"
+	ProjectPermissionDataRoomRead            ProjectPermission = "data_room.read"
+	ProjectPermissionDataRoomTransfer        ProjectPermission = "data_room.transfer"
+	ProjectPermissionDataRoomUpdate          ProjectPermission = "data_room.update"
+	ProjectPermissionDocumentRead            ProjectPermission = "document.read"
+	ProjectPermissionExtractionExecute       ProjectPermission = "extraction.execute"
+	ProjectPermissionExtractionRead          ProjectPermission = "extraction.read"
+	ProjectPermissionIntegrationConnect      ProjectPermission = "integration.connect"
+	ProjectPermissionIntegrationCreate       ProjectPermission = "integration.create"
+	ProjectPermissionIntegrationDelete       ProjectPermission = "integration.delete"
+	ProjectPermissionIntegrationDisconnect   ProjectPermission = "integration.disconnect"
+	ProjectPermissionIntegrationDocumentRead ProjectPermission = "integration_document.read"
+	ProjectPermissionIntegrationRead         ProjectPermission = "integration.read"
+	ProjectPermissionInvitationCreate        ProjectPermission = "invitation.create"
+	ProjectPermissionInvitationRead          ProjectPermission = "invitation.read"
+	ProjectPermissionInvitationRevoke        ProjectPermission = "invitation.revoke"
+	ProjectPermissionJobCancel               ProjectPermission = "job.cancel"
+	ProjectPermissionJobRead                 ProjectPermission = "job.read"
+	ProjectPermissionMemberLeave             ProjectPermission = "member.leave"
+	ProjectPermissionMemberRead              ProjectPermission = "member.read"
+	ProjectPermissionMemberRemove            ProjectPermission = "member.remove"
+	ProjectPermissionMemberUpdate            ProjectPermission = "member.update"
+	ProjectPermissionPresetManage            ProjectPermission = "preset.manage"
+	ProjectPermissionPresetRead              ProjectPermission = "preset.read"
+	ProjectPermissionProjectDelete           ProjectPermission = "project.delete"
+	ProjectPermissionProjectRead             ProjectPermission = "project.read"
+	ProjectPermissionProjectUpdate           ProjectPermission = "project.update"
+	ProjectPermissionRagRead                 ProjectPermission = "rag.read"
+	ProjectPermissionRagUpdate               ProjectPermission = "rag.update"
+	ProjectPermissionRoleAssign              ProjectPermission = "role.assign"
+	ProjectPermissionRoleCreate              ProjectPermission = "role.create"
+	ProjectPermissionRoleDelete              ProjectPermission = "role.delete"
+	ProjectPermissionRoleRead                ProjectPermission = "role.read"
+	ProjectPermissionRoleUpdate              ProjectPermission = "role.update"
+	ProjectPermissionSandboxExecute          ProjectPermission = "sandbox.execute"
+	ProjectPermissionScimManage              ProjectPermission = "scim.manage"
+	ProjectPermissionScimRead                ProjectPermission = "scim.read"
+	ProjectPermissionUsageRead               ProjectPermission = "usage.read"
+	ProjectPermissionWebhookCreate           ProjectPermission = "webhook.create"
+	ProjectPermissionWebhookDelete           ProjectPermission = "webhook.delete"
+	ProjectPermissionWebhookDeliveryRead     ProjectPermission = "webhook_delivery.read"
+	ProjectPermissionWebhookDeliveryRetry    ProjectPermission = "webhook_delivery.retry"
+	ProjectPermissionWebhookRead             ProjectPermission = "webhook.read"
+	ProjectPermissionWebhookTest             ProjectPermission = "webhook.test"
+	ProjectPermissionWebhookUpdate           ProjectPermission = "webhook.update"
+)
+
+// Valid indicates whether the value is a known member of the ProjectPermission enum.
+func (e ProjectPermission) Valid() bool {
+	switch e {
+	case ProjectPermissionAnalyticsRead:
+		return true
+	case ProjectPermissionApiKeyCreate:
+		return true
+	case ProjectPermissionApiKeyRead:
+		return true
+	case ProjectPermissionApiKeyRegenerate:
+		return true
+	case ProjectPermissionApiKeyRevoke:
+		return true
+	case ProjectPermissionAuditRead:
+		return true
+	case ProjectPermissionAutoTuneManage:
+		return true
+	case ProjectPermissionAutoTuneRead:
+		return true
+	case ProjectPermissionBillingCheckout:
+		return true
+	case ProjectPermissionBillingPortal:
+		return true
+	case ProjectPermissionBillingRead:
+		return true
+	case ProjectPermissionDataRoomAuditRead:
+		return true
+	case ProjectPermissionDataRoomCreate:
+		return true
+	case ProjectPermissionDataRoomDelete:
+		return true
+	case ProjectPermissionDataRoomItemWrite:
+		return true
+	case ProjectPermissionDataRoomManage:
+		return true
+	case ProjectPermissionDataRoomMemberManage:
+		return true
+	case ProjectPermissionDataRoomPublish:
+		return true
+	case ProjectPermissionDataRoomRead:
+		return true
+	case ProjectPermissionDataRoomTransfer:
+		return true
+	case ProjectPermissionDataRoomUpdate:
+		return true
+	case ProjectPermissionDocumentRead:
+		return true
+	case ProjectPermissionExtractionExecute:
+		return true
+	case ProjectPermissionExtractionRead:
+		return true
+	case ProjectPermissionIntegrationConnect:
+		return true
+	case ProjectPermissionIntegrationCreate:
+		return true
+	case ProjectPermissionIntegrationDelete:
+		return true
+	case ProjectPermissionIntegrationDisconnect:
+		return true
+	case ProjectPermissionIntegrationDocumentRead:
+		return true
+	case ProjectPermissionIntegrationRead:
+		return true
+	case ProjectPermissionInvitationCreate:
+		return true
+	case ProjectPermissionInvitationRead:
+		return true
+	case ProjectPermissionInvitationRevoke:
+		return true
+	case ProjectPermissionJobCancel:
+		return true
+	case ProjectPermissionJobRead:
+		return true
+	case ProjectPermissionMemberLeave:
+		return true
+	case ProjectPermissionMemberRead:
+		return true
+	case ProjectPermissionMemberRemove:
+		return true
+	case ProjectPermissionMemberUpdate:
+		return true
+	case ProjectPermissionPresetManage:
+		return true
+	case ProjectPermissionPresetRead:
+		return true
+	case ProjectPermissionProjectDelete:
+		return true
+	case ProjectPermissionProjectRead:
+		return true
+	case ProjectPermissionProjectUpdate:
+		return true
+	case ProjectPermissionRagRead:
+		return true
+	case ProjectPermissionRagUpdate:
+		return true
+	case ProjectPermissionRoleAssign:
+		return true
+	case ProjectPermissionRoleCreate:
+		return true
+	case ProjectPermissionRoleDelete:
+		return true
+	case ProjectPermissionRoleRead:
+		return true
+	case ProjectPermissionRoleUpdate:
+		return true
+	case ProjectPermissionSandboxExecute:
+		return true
+	case ProjectPermissionScimManage:
+		return true
+	case ProjectPermissionScimRead:
+		return true
+	case ProjectPermissionUsageRead:
+		return true
+	case ProjectPermissionWebhookCreate:
+		return true
+	case ProjectPermissionWebhookDelete:
+		return true
+	case ProjectPermissionWebhookDeliveryRead:
+		return true
+	case ProjectPermissionWebhookDeliveryRetry:
+		return true
+	case ProjectPermissionWebhookRead:
+		return true
+	case ProjectPermissionWebhookTest:
+		return true
+	case ProjectPermissionWebhookUpdate:
 		return true
 	default:
 		return false
@@ -162,6 +637,66 @@ func (e ReceiptState) Valid() bool {
 	case ReceiptStateDefinitivelyRejected:
 		return true
 	case ReceiptStatePending:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ShapefileMetadataFormatType.
+const (
+	ShapefileMetadataFormatTypeShapefile ShapefileMetadataFormatType = "shapefile"
+)
+
+// Valid indicates whether the value is a known member of the ShapefileMetadataFormatType enum.
+func (e ShapefileMetadataFormatType) Valid() bool {
+	switch e {
+	case ShapefileMetadataFormatTypeShapefile:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TesseractOutputFormat.
+const (
+	TesseractOutputFormatHocr     TesseractOutputFormat = "hocr"
+	TesseractOutputFormatMarkdown TesseractOutputFormat = "markdown"
+	TesseractOutputFormatText     TesseractOutputFormat = "text"
+	TesseractOutputFormatTsv      TesseractOutputFormat = "tsv"
+)
+
+// Valid indicates whether the value is a known member of the TesseractOutputFormat enum.
+func (e TesseractOutputFormat) Valid() bool {
+	switch e {
+	case TesseractOutputFormatHocr:
+		return true
+	case TesseractOutputFormatMarkdown:
+		return true
+	case TesseractOutputFormatText:
+		return true
+	case TesseractOutputFormatTsv:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TextLayerImagePolicy.
+const (
+	TextLayerImagePolicyDownscale TextLayerImagePolicy = "downscale"
+	TextLayerImagePolicyExtract   TextLayerImagePolicy = "extract"
+	TextLayerImagePolicySkip      TextLayerImagePolicy = "skip"
+)
+
+// Valid indicates whether the value is a known member of the TextLayerImagePolicy enum.
+func (e TextLayerImagePolicy) Valid() bool {
+	switch e {
+	case TextLayerImagePolicyDownscale:
+		return true
+	case TextLayerImagePolicyExtract:
+		return true
+	case TextLayerImagePolicySkip:
 		return true
 	default:
 		return false
@@ -199,14 +734,14 @@ type ApiKeyResponse struct {
 	// RevokedAt Optional revocation timestamp in ISO 8601 format.
 	RevokedAt *string `json:"revoked_at,omitempty"`
 
-	// RoleBinding Present for Enterprise role-bound keys, including inactive bindings.
+	// RoleBinding Present for role-bound keys, including inactive bindings.
 	RoleBinding *ApiKeyRoleBinding `json:"role_binding,omitempty"`
 
 	// Scope What the key may do: `read` or `write`.
 	Scope ApiKeyScope `json:"scope"`
 }
 
-// ApiKeyRoleBinding Role ceiling on an Enterprise API key.
+// ApiKeyRoleBinding Role ceiling on a role-bound API key.
 type ApiKeyRoleBinding struct {
 	// RoleId The current role ID. Null means the role was deleted and the key is inactive.
 	RoleId *openapi_types.UUID `json:"role_id,omitempty"`
@@ -268,6 +803,22 @@ type ClassificationCapabilities struct {
 // ClassificationCapabilitiesProviders Explicit local model providers supported by the structured extraction API.
 type ClassificationCapabilitiesProviders string
 
+// CollectionEnrichmentConfig Automatic document metadata produced during server-side RAG ingestion.
+type CollectionEnrichmentConfig struct {
+	// Entities Detect entities if a named entity recognition model is present and the caller supplied no entities.
+	// Defaults to true.
+	Entities *bool `json:"entities,omitempty"`
+
+	// Keywords Extract keywords when the caller supplied no keyword metadata. Defaults to true.
+	Keywords *bool `json:"keywords,omitempty"`
+}
+
+// CoordinateOrigin Origin corner of a coordinate frame's y axis.
+type CoordinateOrigin string
+
+// CoordinateUnit Unit of a page coordinate frame's coordinates.
+type CoordinateUnit string
+
 // CreateApiKeyRequest Request to create a new API key.
 type CreateApiKeyRequest struct {
 	// ExpiresAt Optional expiration date in ISO 8601 format. Both tiers reject the key
@@ -310,7 +861,7 @@ type CreateApiKeyResponse struct {
 	// Name User-provided name for the key, when set.
 	Name *string `json:"name,omitempty"`
 
-	// RoleBinding Present for Enterprise role-bound keys, including inactive bindings.
+	// RoleBinding Present for role-bound keys, including inactive bindings.
 	RoleBinding *ApiKeyRoleBinding `json:"role_binding,omitempty"`
 
 	// Scope What the key may do: `read` or `write`.
@@ -319,12 +870,18 @@ type CreateApiKeyResponse struct {
 
 // CreateIntegrationRequest Request to create an integration.
 //
-// Pro's own submission shape — see `api_types::CreateIntegrationRequest`'s
-// module doc for the unreconciled drift versus Enterprise's `provider` +
-// `client_id` + `client_secret` shape; adopting the shared request type is
-// deferred pending a product decision, so this stays a Pro-local struct.
+// Accepts the Enterprise submission fields too: `provider`, `client_id` and
+// `client_secret` are optional here, so the dashboard's one request body
+// works against either edition. Pro stays a local struct because it also
+// takes the free-form `credentials` object.
 type CreateIntegrationRequest struct {
 	AuthType string `json:"auth_type"`
+
+	// ClientId OAuth client ID. Used as `credentials.client_id` when `credentials` is absent.
+	ClientId *string `json:"client_id,omitempty"`
+
+	// ClientSecret OAuth client secret. Used as `credentials.client_secret` when `credentials` is absent.
+	ClientSecret *string `json:"client_secret,omitempty"`
 
 	// Config Additional configuration. Dropbox accepts an optional absolute `path`; SharePoint requires `site_id`.
 	// Object stores require `bucket`; S3 also requires `region`; all accept an optional `root`.
@@ -335,6 +892,10 @@ type CreateIntegrationRequest struct {
 	Credentials map[string]interface{} `json:"credentials"`
 	Kind        string                 `json:"kind"`
 	Name        string                 `json:"name"`
+
+	// Provider OAuth provider name from the catalog. Optional: when absent the provider is
+	// derived from `kind` (`gdrive` is `google_drive`).
+	Provider *string `json:"provider,omitempty"`
 }
 
 // CreateInvitationRequest Request to create a project invitation.
@@ -400,6 +961,28 @@ type CreateProjectRequest struct {
 	Slug string `json:"slug"`
 }
 
+// CreateProjectRoleRequest defines model for CreateProjectRoleRequest.
+type CreateProjectRoleRequest struct {
+	Description *string             `json:"description,omitempty"`
+	Name        string              `json:"name"`
+	Permissions []ProjectPermission `json:"permissions"`
+}
+
+// CreateRoleBoundApiKeyRequest Request to issue an API key restricted to a custom project role.
+type CreateRoleBoundApiKeyRequest struct {
+	// ExpiresAt Optional expiration date in ISO 8601 format.
+	ExpiresAt *string `json:"expires_at,omitempty"`
+
+	// Name Descriptive key name.
+	Name string `json:"name"`
+
+	// RoleId Project role that limits this key's permissions.
+	RoleId openapi_types.UUID `json:"role_id"`
+
+	// Scope Enterprise defaults to write within the bound role. Pro requires explicit read scope.
+	Scope *ApiKeyScope `json:"scope,omitempty"`
+}
+
 // DeploymentReadiness defines model for DeploymentReadiness.
 type DeploymentReadiness struct {
 	Admitted       bool                `json:"admitted"`
@@ -430,6 +1013,353 @@ type DocumentResponse struct {
 	// SizeBytes Size in bytes, when reported by the source.
 	SizeBytes *int64 `json:"size_bytes,omitempty"`
 }
+
+// DxfMetadata Summary of a DXF drawing.
+type DxfMetadata struct {
+	// BlockReferences Number of inserts of each block.
+	BlockReferences map[string]int64 `json:"block_references"`
+
+	// Bounds `[min_x, min_y, max_x, max_y]` of the drawing extents.
+	Bounds *[]float64 `json:"bounds,omitempty"`
+
+	// CodePage Drawing code page.
+	CodePage *string `json:"code_page,omitempty"`
+
+	// EntityCount Number of entities.
+	EntityCount int64 `json:"entity_count"`
+
+	// EntityTypes Number of entities of each type.
+	EntityTypes map[string]int64      `json:"entity_types"`
+	FormatType  DxfMetadataFormatType `json:"format_type"`
+
+	// Layers Number of entities on each layer.
+	Layers map[string]int64 `json:"layers"`
+
+	// TextEntityCount Number of text entities.
+	TextEntityCount int64 `json:"text_entity_count"`
+
+	// Units `$INSUNITS` value.
+	Units *int32 `json:"units,omitempty"`
+
+	// Version Drawing database version, such as `AC1027`.
+	Version *string `json:"version,omitempty"`
+}
+
+// DxfMetadataFormatType defines model for DxfMetadata.FormatType.
+type DxfMetadataFormatType string
+
+// ExtractionEntityCategory The fixed categories accepted by integrated extraction.
+type ExtractionEntityCategory string
+
+// ExtractionNer Per-file overrides replace the entire choice. Omission inherits the batch option.
+type ExtractionNer struct {
+	union json.RawMessage
+}
+
+// ExtractionNer0 Explicitly turn off a batch-level choice for this file.
+type ExtractionNer0 struct {
+	Mode ExtractionNer0Mode `json:"mode"`
+}
+
+// ExtractionNer0Mode defines model for ExtractionNer.0.Mode.
+type ExtractionNer0Mode string
+
+// ExtractionNer1 Request the deployment's pinned local model.
+type ExtractionNer1 struct {
+	// Categories Use distinct categories. Omit the list or leave it empty for the pinned model's defaults.
+	Categories *[]ExtractionEntityCategory `json:"categories,omitempty"`
+	Mode       ExtractionNer1Mode          `json:"mode"`
+}
+
+// ExtractionNer1Mode defines model for ExtractionNer.1.Mode.
+type ExtractionNer1Mode string
+
+// ExtractionSummarization Opt-in document summarization for the extraction API.
+type ExtractionSummarization struct {
+	union json.RawMessage
+}
+
+// ExtractionSummarization0 Local extractive summarization without a model provider.
+type ExtractionSummarization0 struct {
+	// MaxWords Maximum whitespace-separated words in the summary.
+	MaxWords int32                          `json:"max_words"`
+	Method   ExtractionSummarization0Method `json:"method"`
+}
+
+// ExtractionSummarization0Method defines model for ExtractionSummarization.0.Method.
+type ExtractionSummarization0Method string
+
+// GeoJsonGeometryTypes Number of GeoJSON geometries of each type.
+type GeoJsonGeometryTypes struct {
+	// GeometryCollection `GeometryCollection` geometries.
+	GeometryCollection int64 `json:"GeometryCollection"`
+
+	// LineString `LineString` geometries.
+	LineString int64 `json:"LineString"`
+
+	// MultiLineString `MultiLineString` geometries.
+	MultiLineString int64 `json:"MultiLineString"`
+
+	// MultiPoint `MultiPoint` geometries.
+	MultiPoint int64 `json:"MultiPoint"`
+
+	// MultiPolygon `MultiPolygon` geometries.
+	MultiPolygon int64 `json:"MultiPolygon"`
+
+	// Point `Point` geometries.
+	Point int64 `json:"Point"`
+
+	// Polygon `Polygon` geometries.
+	Polygon int64 `json:"Polygon"`
+
+	// Unknown `Unknown` geometries.
+	Unknown int64 `json:"Unknown"`
+}
+
+// GeoJsonMetadata Aggregate summary of a GeoJSON document.
+type GeoJsonMetadata struct {
+	// Bounds `[min_x, min_y, max_x, max_y]` of the valid positions.
+	Bounds *[]float64 `json:"bounds,omitempty"`
+
+	// DiscardedCategories Kinds of content the summary omits.
+	DiscardedCategories []string `json:"discarded_categories"`
+
+	// EmptyCoordinateArrayCount Number of empty coordinate arrays.
+	EmptyCoordinateArrayCount int64 `json:"empty_coordinate_array_count"`
+
+	// FeatureCount Number of features.
+	FeatureCount int64                     `json:"feature_count"`
+	FormatType   GeoJsonMetadataFormatType `json:"format_type"`
+
+	// GeometryCount Number of typed geometries.
+	GeometryCount int64 `json:"geometry_count"`
+
+	// GeometryTypes Number of geometries of each type.
+	GeometryTypes GeoJsonGeometryTypes `json:"geometry_types"`
+
+	// InvalidFeatureCount Number of invalid features.
+	InvalidFeatureCount int64 `json:"invalid_feature_count"`
+
+	// InvalidGeometryCount Number of invalid geometries.
+	InvalidGeometryCount int64 `json:"invalid_geometry_count"`
+
+	// MalformedPositionArrayCount Number of malformed position arrays.
+	MalformedPositionArrayCount int64 `json:"malformed_position_array_count"`
+
+	// Name The root `name`, possibly truncated.
+	Name *string `json:"name,omitempty"`
+
+	// NameTruncated Whether `name` was truncated.
+	NameTruncated bool `json:"name_truncated"`
+
+	// NullGeometryCount Number of `null` geometries.
+	NullGeometryCount int64 `json:"null_geometry_count"`
+
+	// PositionCount Number of valid positions.
+	PositionCount int64 `json:"position_count"`
+
+	// PropertyCount Number of feature properties.
+	PropertyCount int64 `json:"property_count"`
+
+	// PropertyKeys Distinct property keys, possibly truncated.
+	PropertyKeys []string `json:"property_keys"`
+
+	// PropertyKeysTruncated Whether `property_keys` was truncated.
+	PropertyKeysTruncated bool `json:"property_keys_truncated"`
+
+	// Type The root `type`, or `Unknown`.
+	Type string `json:"type"`
+}
+
+// GeoJsonMetadataFormatType defines model for GeoJsonMetadata.FormatType.
+type GeoJsonMetadataFormatType string
+
+// GeoTiffBounds Model-space extent of a georeferenced raster.
+type GeoTiffBounds struct {
+	// MaxX The largest x coordinate.
+	MaxX float64 `json:"max_x"`
+
+	// MaxY The largest y coordinate.
+	MaxY float64 `json:"max_y"`
+
+	// MinX The smallest x coordinate.
+	MinX float64 `json:"min_x"`
+
+	// MinY The smallest y coordinate.
+	MinY float64 `json:"min_y"`
+}
+
+// GeoTiffMetadata GeoTIFF georeferencing of an image.
+type GeoTiffMetadata struct {
+	// Bounds Model-space extent of the raster.
+	Bounds *GeoTiffBounds `json:"bounds,omitempty"`
+
+	// Citation CRS citation text.
+	Citation *string `json:"citation,omitempty"`
+
+	// CrsEpsg EPSG code of the projected, else geographic, CRS.
+	CrsEpsg *int32 `json:"crs_epsg,omitempty"`
+
+	// GeographicCrsEpsg EPSG code of the geographic CRS.
+	GeographicCrsEpsg *int32 `json:"geographic_crs_epsg,omitempty"`
+
+	// ModelType `projected`, `geographic` or `geocentric`.
+	ModelType *string `json:"model_type,omitempty"`
+
+	// PixelScale Model units per pixel in x, y and z.
+	PixelScale *[]float64 `json:"pixel_scale,omitempty"`
+
+	// ProjectedCrsEpsg EPSG code of the projected CRS.
+	ProjectedCrsEpsg *int32 `json:"projected_crs_epsg,omitempty"`
+
+	// RasterType `pixel_is_area` or `pixel_is_point`.
+	RasterType *string `json:"raster_type,omitempty"`
+
+	// TiepointCount Number of tiepoints in the file.
+	TiepointCount *int64 `json:"tiepoint_count,omitempty"`
+
+	// Tiepoints The first tiepoints, each `[i, j, k, x, y, z]`.
+	Tiepoints *[][]float64 `json:"tiepoints,omitempty"`
+
+	// Transformation Row-major 4x4 raster-to-model matrix.
+	Transformation *[]float64 `json:"transformation,omitempty"`
+
+	// VerticalCrsEpsg EPSG code of the vertical CRS.
+	VerticalCrsEpsg *int32 `json:"vertical_crs_epsg,omitempty"`
+}
+
+// GmlMetadata Summary of a GML file.
+type GmlMetadata struct {
+	// Bounds Lower then upper corner of the envelope, in the axis order of the file.
+	Bounds *[]float64 `json:"bounds,omitempty"`
+
+	// EnvelopeReferenceSystem `srsName` of the envelope.
+	EnvelopeReferenceSystem *string `json:"envelope_reference_system,omitempty"`
+
+	// FeatureCount Number of features.
+	FeatureCount int64 `json:"feature_count"`
+
+	// FeatureTypes Number of features of each type.
+	FeatureTypes map[string]int64      `json:"feature_types"`
+	FormatType   GmlMetadataFormatType `json:"format_type"`
+
+	// GeometryTypes Number of geometries of each type.
+	GeometryTypes map[string]int64 `json:"geometry_types"`
+
+	// ReferenceSystems Distinct `srsName` values.
+	ReferenceSystems []string `json:"reference_systems"`
+
+	// RootElement Local name of the root element.
+	RootElement string `json:"root_element"`
+}
+
+// GmlMetadataFormatType defines model for GmlMetadata.FormatType.
+type GmlMetadataFormatType string
+
+// GpxMetadata Summary of a GPX file.
+type GpxMetadata struct {
+	// Bounds `[min_longitude, min_latitude, max_longitude, max_latitude]`.
+	Bounds *[]float64 `json:"bounds,omitempty"`
+
+	// Creator Program that wrote the file.
+	Creator    *string               `json:"creator,omitempty"`
+	FormatType GpxMetadataFormatType `json:"format_type"`
+
+	// InvalidPointCount Number of points without valid coordinates.
+	InvalidPointCount int64 `json:"invalid_point_count"`
+
+	// PositionCount Number of valid points.
+	PositionCount int64 `json:"position_count"`
+
+	// RouteCount Number of routes.
+	RouteCount int64 `json:"route_count"`
+
+	// TrackCount Number of tracks.
+	TrackCount int64 `json:"track_count"`
+
+	// TrackSegmentCount Number of track segments.
+	TrackSegmentCount int64 `json:"track_segment_count"`
+
+	// Version GPX schema version.
+	Version *string `json:"version,omitempty"`
+
+	// WaypointCount Number of waypoints.
+	WaypointCount int64 `json:"waypoint_count"`
+}
+
+// GpxMetadataFormatType defines model for GpxMetadata.FormatType.
+type GpxMetadataFormatType string
+
+// IfcMetadata Summary of an IFC or STEP model.
+type IfcMetadata struct {
+	// AssemblyCount Number of assembly relations.
+	AssemblyCount int64 `json:"assembly_count"`
+
+	// ElementCount Number of building elements.
+	ElementCount int64 `json:"element_count"`
+
+	// EntityCount Number of entity instances.
+	EntityCount int64 `json:"entity_count"`
+
+	// EntityTypes Number of instances of each entity type.
+	EntityTypes map[string]int64      `json:"entity_types"`
+	FormatType  IfcMetadataFormatType `json:"format_type"`
+
+	// ProductCount Number of products.
+	ProductCount int64 `json:"product_count"`
+
+	// PropertyCount Number of element properties.
+	PropertyCount int64 `json:"property_count"`
+
+	// Schemas Schemas the header declares.
+	Schemas []string `json:"schemas"`
+
+	// SpatialElementCount Number of spatial structure elements.
+	SpatialElementCount int64 `json:"spatial_element_count"`
+
+	// Units Declared units.
+	Units []string `json:"units"`
+}
+
+// IfcMetadataFormatType defines model for IfcMetadata.FormatType.
+type IfcMetadataFormatType string
+
+// IgesMetadata Summary of an IGES model.
+type IgesMetadata struct {
+	// Author Author of the model.
+	Author *string `json:"author,omitempty"`
+
+	// EntityCount Number of entities.
+	EntityCount int64 `json:"entity_count"`
+
+	// EntityTypes Number of entities of each type.
+	EntityTypes map[string]int64 `json:"entity_types"`
+
+	// FileName File name in the global section.
+	FileName   *string                `json:"file_name,omitempty"`
+	FormatType IgesMetadataFormatType `json:"format_type"`
+
+	// Organization The author's organization.
+	Organization *string `json:"organization,omitempty"`
+
+	// Product Product identification of the sender.
+	Product *string `json:"product,omitempty"`
+
+	// System Native system identifier.
+	System *string `json:"system,omitempty"`
+
+	// TextEntityCount Number of text entities.
+	TextEntityCount int64 `json:"text_entity_count"`
+
+	// Units Units flag.
+	Units *string `json:"units,omitempty"`
+
+	// UnitsName Name of the units.
+	UnitsName *string `json:"units_name,omitempty"`
+}
+
+// IgesMetadataFormatType defines model for IgesMetadata.FormatType.
+type IgesMetadataFormatType string
 
 // IntegrationResponse Integration details for get/list/create responses. Never includes
 // secrets or credentials, only integration metadata.
@@ -496,6 +1426,14 @@ type KeyedExtractMultipartForm struct {
 
 	// Options Optional `options` part with JSON-encoded extraction options.
 	Options *ExtractionOptions `json:"options,omitempty"`
+}
+
+// LexicalIntakeHealth Whether direct lexical intake is mounted on this deployment.
+type LexicalIntakeHealth struct {
+	// Enabled `false` when the operator has not configured lexical intake; its routes then answer 404. `true` means
+	// configured and mounted, not that the publisher or a collection is ready. A collection to
+	// submit to is listed by `GET /v1/rag/collections` with `indexing_mode` `lexical_only`.
+	Enabled bool `json:"enabled"`
 }
 
 // LicenseHealth Coarse license state for the unauthenticated health probe.
@@ -600,6 +1538,14 @@ type ListMembersResponse struct {
 	Total int64 `json:"total"`
 }
 
+// ListProjectRolesResponse defines model for ListProjectRolesResponse.
+type ListProjectRolesResponse struct {
+	Limit  int64                 `json:"limit"`
+	Offset int64                 `json:"offset"`
+	Roles  []ProjectRoleResponse `json:"roles"`
+	Total  int64                 `json:"total"`
+}
+
 // ListProjectsResponse Response for the paginated project list endpoint.
 type ListProjectsResponse struct {
 	// Limit Page size used.
@@ -692,6 +1638,30 @@ type MemberResponse struct {
 	UserId string `json:"user_id"`
 }
 
+// OcrPageCoordinateFrame One OCR page's authoritative processed-raster coordinate frame (GH#1645).
+//
+// `OcrElement` geometry lives in the processed raster's pixel space even when the rest of a
+// PDF page's document is normalized into PDF page points. The document-wide
+// `ocr_processed_image_width/height` metadata pair cannot describe differently sized,
+// preprocessed, or rotated pages. This per-page record is what a multi-page consumer joins
+// to an `OcrElement` through the element's own `page_number`.
+type OcrPageCoordinateFrame struct {
+	// Height Processed raster height in pixels.
+	Height int32 `json:"height"`
+
+	// Origin Always `CoordinateOrigin.TopLeft`.
+	Origin CoordinateOrigin `json:"origin"`
+
+	// PageNumber 1-based page this frame describes.
+	PageNumber int32 `json:"page_number"`
+
+	// Unit Always `CoordinateUnit.Pixel`.
+	Unit CoordinateUnit `json:"unit"`
+
+	// Width Processed raster width in pixels.
+	Width int32 `json:"width"`
+}
+
 // OidcInfo OIDC login configuration, as visible to an unauthenticated caller.
 type OidcInfo struct {
 	// Enabled Whether OIDC login is enabled at all.
@@ -706,6 +1676,64 @@ type OidcInfo struct {
 	Provider *string `json:"provider,omitempty"`
 }
 
+// PdfPageCoordinateFrame One PDF page's raw MediaBox coordinate frame (GH#1653 + GH#1654).
+//
+// GH#1653: `origin_x`/`origin_y` are the MediaBox `llx`/`lly`, which can be non-zero and
+// negative -- a consumer that assumes `(0, 0)` mis-places every geometry field the page
+// reports. GH#1654: `clockwise_rotation` is the page `/Rotate`. Both gaps are one record,
+// not two, because a consumer needs the origin and the rotation together to place a page's
+// geometry in display space.
+//
+// `width`/`height` are the MediaBox *extent* (`urx - llx`, `ury - lly`) and are deliberately
+// NOT swapped for a 90/270 rotation: this describes raw PDF user space, the space
+// `Table.bounding_box`, `HierarchicalBlock.bbox` and other segment
+// geometry actually live in
+// (`pdf::structure::types`), not the displayed/rotated frame. This is the opposite of
+// `OcrPageCoordinateFrame` above, which reports the already-rotated processed raster.
+type PdfPageCoordinateFrame struct {
+	// ClockwiseRotation The page `/Rotate`, normalized to one of `{0, 90, 180, 270}`.
+	ClockwiseRotation int32 `json:"clockwise_rotation"`
+
+	// Height MediaBox extent: `ury - lly`. Not swapped for 90/270 rotation.
+	Height float32 `json:"height"`
+
+	// Origin Always `CoordinateOrigin.BottomLeft`.
+	Origin CoordinateOrigin `json:"origin"`
+
+	// OriginX MediaBox `llx`.
+	OriginX float32 `json:"origin_x"`
+
+	// OriginY MediaBox `lly`.
+	OriginY float32 `json:"origin_y"`
+
+	// PageNumber 1-based page this frame describes.
+	PageNumber int32 `json:"page_number"`
+
+	// Unit Always `CoordinateUnit.Point`.
+	Unit CoordinateUnit `json:"unit"`
+
+	// Width MediaBox extent: `urx - llx`. Not swapped for 90/270 rotation.
+	Width float32 `json:"width"`
+}
+
+// ProArchiveEntry A single file extracted from an archive.
+//
+// When archives (ZIP, TAR, 7Z, GZIP) are extracted with recursive extraction
+// enabled, each processable file produces its own full `ExtractedDocument`.
+type ProArchiveEntry struct {
+	// MimeType Detected MIME type of the file.
+	MimeType string `json:"mime_type"`
+
+	// Path Archive-relative file path (e.g. "folder/document.pdf").
+	Path string `json:"path"`
+
+	// Result Document extracted by the core extraction pipeline.
+	//
+	// `extract` and `extract_batch` return an `ExtractionResult` envelope whose
+	// `results` field contains these per-document payloads.
+	Result ProExtractedDocument `json:"result"`
+}
+
 // ProBatchJobStatusEntry One requested extraction job's current lifecycle state.
 type ProBatchJobStatusEntry struct {
 	// Id Requested extraction job UUID.
@@ -717,6 +1745,256 @@ type ProBatchJobStatusEntry struct {
 type ProBatchJobStatusResponse struct {
 	// Jobs One entry for each distinct requested UUID, including unavailable ones.
 	Jobs []ProBatchJobStatusEntry `json:"jobs"`
+}
+
+// ProCollectionResponse Response for collection retrieval / listing
+type ProCollectionResponse struct {
+	// ChunkingConfig Per-collection text chunking configuration
+	ChunkingConfig *CollectionChunkingConfig `json:"chunking_config,omitempty"`
+
+	// DistanceMetric Distance metric
+	DistanceMetric string `json:"distance_metric"`
+
+	// EmbeddingDim Embedding dimension
+	EmbeddingDim int32 `json:"embedding_dim"`
+
+	// EmbeddingSource Embedding source for this collection
+	EmbeddingSource *string `json:"embedding_source,omitempty"`
+
+	// EmbeddingVersion Generation currently used for retrieval. Reported by collection detail.
+	EmbeddingVersion *int32 `json:"embedding_version,omitempty"`
+
+	// EnrichmentConfig Explicit automatic server-side enrichment policy, if configured.
+	EnrichmentConfig *CollectionEnrichmentConfig `json:"enrichment_config,omitempty"`
+
+	// Id Collection unique identifier
+	Id openapi_types.UUID `json:"id"`
+
+	// IndexError Safe failure summary when `index_status` is `failed`
+	IndexError *string `json:"index_error,omitempty"`
+
+	// IndexMethod Vector index method
+	IndexMethod string `json:"index_method"`
+
+	// IndexStatus Durable state of the collection's currently served vector index.
+	IndexStatus ProCollectionResponseIndexStatus `json:"index_status"`
+
+	// IndexingMode The immutable indexing lane persisted for the collection.
+	IndexingMode *ProCollectionResponseIndexingMode `json:"indexing_mode,omitempty"`
+
+	// Name Collection name
+	Name string `json:"name"`
+
+	// QuotaMaxDocuments Maximum documents quota
+	QuotaMaxDocuments *int64 `json:"quota_max_documents,omitempty"`
+
+	// RerankDefault Default reranker spec for retrieve operations on this collection
+	RerankDefault *RerankerSpec `json:"rerank_default,omitempty"`
+
+	// Stats Collection statistics. Populated on the single-collection detail view
+	// (`GET /v1/rag/collections/{name}`); omitted from the list view, which is
+	// intentionally lightweight and does not run per-collection counts.
+	Stats *CollectionStatsResponse `json:"stats,omitempty"`
+}
+
+// ProCollectionResponseIndexStatus Durable state of the collection's currently served vector index.
+type ProCollectionResponseIndexStatus string
+
+// ProCollectionResponseIndexingMode The immutable indexing lane persisted for the collection.
+type ProCollectionResponseIndexingMode string
+
+// ProCrawlChildJob One extraction job spawned by a crawl job.
+type ProCrawlChildJob struct {
+	// BodyBytes Source response-body size.
+	BodyBytes *int64 `json:"body_bytes,omitempty"`
+
+	// Filename Original filename.
+	Filename string `json:"filename"`
+
+	// Id Child job identifier.
+	Id openapi_types.UUID `json:"id"`
+
+	// ProcessingTimeMs Processing duration in milliseconds.
+	ProcessingTimeMs *int64 `json:"processing_time_ms,omitempty"`
+
+	// Result Embedded extraction result, when available.
+	Result *ProExtractedDocument `json:"result,omitempty"`
+
+	// SourceUrl URL that produced the document.
+	SourceUrl *string `json:"source_url,omitempty"`
+
+	// Status Current child-job status.
+	Status string `json:"status"`
+}
+
+// ProCrawlJobResponse Metadata and progress for one crawl job.
+type ProCrawlJobResponse struct {
+	// CreatedAt ISO 8601 creation timestamp.
+	CreatedAt time.Time `json:"created_at"`
+
+	// Id Crawl job identifier.
+	Id openapi_types.UUID `json:"id"`
+
+	// Jobs Child extraction jobs.
+	Jobs *[]ProCrawlChildJob `json:"jobs,omitempty"`
+
+	// OutputMode Requested output mode.
+	OutputMode string `json:"output_mode"`
+
+	// Pages Retained raw pages.
+	Pages *[]CrawledPage `json:"pages,omitempty"`
+
+	// Progress Current progress counters.
+	Progress CrawlProgress `json:"progress"`
+
+	// SeedUrls Submitted seed URLs.
+	SeedUrls []string `json:"seed_urls"`
+
+	// Status Current crawl status.
+	Status CrawlJobStatus `json:"status"`
+}
+
+// ProCreateCollectionRequest Request to create a new RAG collection.
+type ProCreateCollectionRequest struct {
+	// ChunkingConfig Per-collection text chunking configuration.
+	//
+	// Omit any field to inherit the ingest pipeline's built-in default
+	// (max 1000 characters, 200-character overlap, text chunker).
+	ChunkingConfig *CollectionChunkingConfig `json:"chunking_config,omitempty"`
+
+	// DistanceMetric Distance metric for similarity search ("cosine", "l2", "inner_product")
+	DistanceMetric *string `json:"distance_metric,omitempty"`
+
+	// EmbeddingDim Embedding dimension (e.g., 384 for mxbai-embed-large-v1)
+	EmbeddingDim int32 `json:"embedding_dim"`
+
+	// EmbeddingSource Embedding source for the collection.
+	//
+	// Omit to use the deployment-wide default (usually "managed_local").
+	// When provided, overrides the deployment default.
+	EmbeddingSource *string `json:"embedding_source,omitempty"`
+
+	// EnrichmentConfig Configure automatic server-side enrichment for this new collection.
+	// Caller-provided metadata takes precedence. Omission retains existing defaults.
+	EnrichmentConfig *CollectionEnrichmentConfig `json:"enrichment_config,omitempty"`
+
+	// IndexMethod Vector index method: `"hnsw"`. The removed `"diskann"` is refused with a 400 that names `hnsw`.
+	//
+	// Omit to inherit the deployment-wide default
+	// (`XBERG_VECTORSTORE_DEFAULT_INDEX_METHOD` env var, Helm value
+	// `vectorstore.defaultIndexMethod`). The API layer is responsible for
+	// filling the default before persisting the collection.
+	IndexMethod *string `json:"index_method,omitempty"`
+
+	// LabelClassifierThreshold Not available. Sending this field is refused with
+	// `rag.label_classification.unsupported`, for the same reason as
+	// `label_vocabulary`.
+	LabelClassifierThreshold *float32 `json:"label_classifier_threshold,omitempty"`
+
+	// LabelVocabulary Not available. Sending this field is refused with
+	// `rag.label_classification.unsupported`: no build ships an ingest-time
+	// classifier, so a stored vocabulary would never label a document. Supply
+	// labels per document via `enrichment_overrides.labels` instead.
+	LabelVocabulary *[]string `json:"label_vocabulary,omitempty"`
+
+	// Name Collection name (unique per project)
+	Name string `json:"name"`
+
+	// QuotaMaxDocuments Maximum documents quota for this collection
+	QuotaMaxDocuments *int64 `json:"quota_max_documents,omitempty"`
+
+	// RerankDefault Default reranker spec for retrieve operations on this collection.
+	//
+	// When present, this reranker is used as the default unless the
+	// retrieve request overrides it. Can be a Preset (ONNX cross-encoder)
+	// or Llm (platform-managed LLM).
+	RerankDefault *RerankerSpec `json:"rerank_default,omitempty"`
+
+	// RerankTimeoutMs Milliseconds a rerank may take before the primary order is returned
+	// instead. Omit to take the deployment default.
+	//
+	// The budget is per collection because a reranker's cost is a property of
+	// the model and the hardware, not of one request: several shipped presets
+	// do not finish inside the default on a CPU-only deployment. A retrieve
+	// that exceeds it reports `rerank.status = "fell_back"` with
+	// `reason = "timeout"`, so raising it is a decision the caller can make on
+	// evidence rather than a number they cannot see.
+	RerankTimeoutMs *int32 `json:"rerank_timeout_ms,omitempty"`
+}
+
+// ProCreateCollectionResponse Response for collection creation
+type ProCreateCollectionResponse struct {
+	// ChunkingConfig Per-collection text chunking configuration
+	ChunkingConfig *CollectionChunkingConfig `json:"chunking_config,omitempty"`
+
+	// DistanceMetric Distance metric
+	DistanceMetric string `json:"distance_metric"`
+
+	// EmbeddingDim Embedding dimension
+	EmbeddingDim int32 `json:"embedding_dim"`
+
+	// EmbeddingSource Embedding source for this collection
+	EmbeddingSource *string `json:"embedding_source,omitempty"`
+
+	// EnrichmentConfig Explicit automatic server-side enrichment policy, if configured.
+	EnrichmentConfig *CollectionEnrichmentConfig `json:"enrichment_config,omitempty"`
+
+	// Id Collection unique identifier
+	Id openapi_types.UUID `json:"id"`
+
+	// IndexMethod Vector index method
+	IndexMethod string `json:"index_method"`
+
+	// Name Collection name
+	Name string `json:"name"`
+
+	// QuotaMaxDocuments Maximum documents quota
+	QuotaMaxDocuments *int64 `json:"quota_max_documents,omitempty"`
+
+	// RerankDefault Default reranker spec for retrieve operations on this collection
+	RerankDefault *RerankerSpec `json:"rerank_default,omitempty"`
+}
+
+// ProCreateSavedPresetRequest Request to create a saved preset.
+type ProCreateSavedPresetRequest struct {
+	// ContextTemplate Optional context template.
+	ContextTemplate *string `json:"context_template,omitempty"`
+
+	// Description Optional description of the preset.
+	Description *string `json:"description,omitempty"`
+
+	// EmitCitations Whether to emit citations in results.
+	//
+	// Stored and returned verbatim, but **not applied at extraction time** —
+	// see `preferred_call_mode`. Results produced from a saved preset carry no
+	// citations regardless of this value. Defaults to `true` when omitted.
+	EmitCitations *bool `json:"emit_citations,omitempty"`
+
+	// ExtractionConfig Enterprise extraction settings applied beneath request and per-file options.
+	// Supply LLM credentials, provider URLs, and PDF passwords with each extraction request. Pro rejects this field.
+	ExtractionConfig *map[string]interface{} `json:"extraction_config,omitempty"`
+
+	// Name Preset name (must be unique per project). Trimmed before storage; a
+	// name that is entirely whitespace is rejected once trimmed.
+	Name string `json:"name"`
+
+	// PreferredCallMode Preferred orchestration path (`text_only`, `vision_only`, or
+	// `text_plus_vision`).
+	//
+	// Validated on write, stored, and returned verbatim, but
+	// **not applied at extraction time**. Call-mode selection belongs to the
+	// vision pipeline, which a job reaches only through the curated preset
+	// registry (`options.preset`); a saved preset never routes there. On Xberg
+	// Pro a saved preset contributes its `schema`, `system_prompt` and
+	// `context_template`, and nothing else.
+	PreferredCallMode string `json:"preferred_call_mode"`
+
+	// Schema JSON Schema (Draft 2020-12) for the extraction result.
+	Schema         map[string]interface{}     `json:"schema"`
+	SourceRevision *SavedPresetSourceRevision `json:"source_revision,omitempty"`
+
+	// SystemPrompt Optional custom system prompt override.
+	SystemPrompt *string `json:"system_prompt,omitempty"`
 }
 
 // ProDocumentInput A single document to extract.
@@ -767,6 +2045,41 @@ type ProDocumentInput struct {
 	MimeType string `json:"mime_type"`
 }
 
+// ProElement Semantic element extracted from document.
+//
+// Represents a logical unit of content with semantic classification,
+// unique identifier, and metadata for tracking origin and position.
+type ProElement struct {
+	// ElementId Deterministic element identifier. Empty only when deserializing legacy payloads
+	// that predate this field's wire representation.
+	ElementId *string `json:"element_id,omitempty"`
+
+	// ElementType Semantic type of this element
+	ElementType ElementType `json:"element_type"`
+
+	// Metadata Metadata about the element
+	Metadata ProElementMetadata `json:"metadata"`
+
+	// Text Text content of the element
+	Text string `json:"text"`
+}
+
+// ProElementMetadata Metadata for a semantic element.
+type ProElementMetadata struct {
+	// Additional Additional custom metadata
+	Additional  *map[string]string `json:"additional,omitempty"`
+	Coordinates *BoundingBox       `json:"coordinates,omitempty"`
+
+	// ElementIndex Position index in the element sequence
+	ElementIndex *int `json:"element_index,omitempty"`
+
+	// Filename Source filename. Element transformation leaves this unset; the document title is in `metadata.title`.
+	Filename *string `json:"filename,omitempty"`
+
+	// PageNumber Page number (1-indexed)
+	PageNumber *int32 `json:"page_number,omitempty"`
+}
+
 // ProExtractRequest defines model for ProExtractRequest.
 type ProExtractRequest struct {
 	// CrawlConfig Crawl configuration applied to every entry in `urls`, overridable
@@ -812,6 +2125,358 @@ type ProExtractRequest1 struct {
 	Urls []UrlInput `json:"urls"`
 }
 
+// ProExtractedDocument Document extracted by the core extraction pipeline.
+//
+// `extract` and `extract_batch` return an `ExtractionResult` envelope whose
+// `results` field contains these per-document payloads.
+type ProExtractedDocument struct {
+	// Annotations PDF annotations extracted from the document.
+	//
+	// When annotation extraction is enabled via `PdfConfig::extract_annotations`,
+	// this field contains text notes, highlights, links, stamps, and other
+	// annotations found in PDF documents.
+	Annotations *[]PdfAnnotation `json:"annotations,omitempty"`
+
+	// Children Nested extraction results from archive contents.
+	//
+	// When extracting archives, each processable file inside produces its own
+	// full extraction result. Empty for non-archive formats.
+	// Use `max_archive_depth` in config to control recursion depth.
+	Children *[]ProArchiveEntry `json:"children,omitempty"`
+
+	// Chunks Text chunks when chunking is enabled.
+	//
+	// When chunking configuration is provided, the content is split into
+	// overlapping chunks for efficient processing. Each chunk contains the text,
+	// optional embeddings (if enabled), and metadata about its position.
+	Chunks *[]Chunk `json:"chunks,omitempty"`
+
+	// CodeIntelligence Code intelligence results from tree-sitter analysis.
+	//
+	// Populated when extracting source code files with the `tree-sitter` feature.
+	// Contains metrics, structural analysis, imports/exports, comments,
+	// docstrings, symbols, diagnostics, and optionally chunked code segments.
+	//
+	// Stored as an opaque JSON value so that all language bindings (Go, Java,
+	// C#, …) can deserialize it as a raw JSON object rather than a typed struct.
+	// The underlying type is `tree_sitter_language_pack::ProcessResult`.
+	CodeIntelligence interface{} `json:"code_intelligence,omitempty"`
+
+	// Content Plain-text representation of the extracted document content.
+	Content string `json:"content"`
+
+	// Counts Cheap structural counts (pages, tables, images).
+	//
+	// Always populated by the extraction pipeline, even when the `pages` /
+	// `images` collections are empty. See `DocumentCounts`.
+	Counts *DocumentCounts `json:"counts,omitempty"`
+
+	// DetectedLanguageConfidences Structured per-language detection results: confidence, document share, script,
+	// and reliability, alongside the ISO-code-only `detected_languages` (#261).
+	//
+	// One entry per language in `detected_languages`, in the same order. Empty under
+	// the same conditions that leave `detected_languages` empty: detection disabled, empty input
+	// text, or no language met the configured `min_confidence`.
+	DetectedLanguageConfidences *[]LanguageConfidence `json:"detected_language_confidences,omitempty"`
+
+	// DetectedLanguages ISO 639-3 codes (`eng`, `deu`) of the languages of the document: the detected ones when
+	// language detection is configured, else the ones an OCR backend was asked to read.
+	DetectedLanguages *[]string `json:"detected_languages,omitempty"`
+
+	// Document Structured document tree (when document structure extraction is enabled).
+	//
+	// When `include_document_structure` is true in `ExtractionConfig`, this field
+	// contains the full hierarchical representation of the document including:
+	// - Heading-driven section nesting
+	// - Table grids with cell-level metadata
+	// - Content layer classification (body, header, footer, footnote)
+	// - Inline text annotations (formatting, links)
+	// - Bounding boxes and page numbers
+	//
+	// Independent of `result_format` — can be combined with Unified or ElementBased.
+	Document *DocumentStructure `json:"document,omitempty"`
+
+	// Elements Semantic elements when element-based result format is enabled.
+	//
+	// When result_format is set to ElementBased, this field contains semantic
+	// elements with type classification, unique identifiers, and metadata for
+	// Unstructured-compatible element-based processing.
+	Elements *[]ProElement `json:"elements,omitempty"`
+
+	// Entities Named entities detected in `content` by the NER post-processor.
+	//
+	// Empty when no NER backend is configured. Populated by the `xberg-gliner`
+	// ONNX backend or the LLM-driven backend (see `crates/xberg/src/text/ner/`).
+	Entities *[]Entity `json:"entities,omitempty"`
+
+	// ExtractedKeywords Extracted keywords when keyword extraction is enabled.
+	//
+	// When keyword extraction (RAKE or YAKE) is configured, this field contains
+	// the extracted keywords with scores, algorithm info, and position data.
+	// Previously stored in `metadata.additional["keywords"]`.
+	ExtractedKeywords *[]Keyword `json:"extracted_keywords,omitempty"`
+
+	// ExtractionConfidence Confidence score computed by the heuristics pipeline.
+	//
+	// Populated when the `heuristics` feature is enabled and confidence
+	// scoring has been performed.  Combines text-coverage, OCR aggregate
+	// confidence, and schema-compliance into a single `[0, 1]` value.
+	//
+	// `None` when confidence scoring is not configured or the feature is
+	// absent.
+	ExtractionConfidence *ExtractionConfidence `json:"extraction_confidence,omitempty"`
+
+	// ExtractionMethod Extraction strategy used to produce the returned text.
+	//
+	// Populated when the extractor can reliably distinguish native text extraction,
+	// OCR-only extraction, or mixed native/OCR output.
+	ExtractionMethod *ExtractionMethod `json:"extraction_method,omitempty"`
+
+	// FormFields Form fields extracted from a PDF's AcroForm or XFA structure.
+	//
+	// Populated by the PDF extractor when `PdfConfig::extract_form_fields` is
+	// enabled (default) and the document is a fillable form. Empty otherwise.
+	FormFields *[]PdfFormField `json:"form_fields,omitempty"`
+
+	// Formulas Mathematical formulas recognized in the document.
+	//
+	// Populated from every source that produces formulas: layout-guided OCR
+	// (with geometry), VLM OCR (text only), and markup extraction (DOCX,
+	// PPTX, ODT, EPUB, HTML, JATS, LaTeX, Markdown, and related formats,
+	// without geometry). Empty when the document contains no formulas.
+	Formulas *[]Formula `json:"formulas,omitempty"`
+
+	// Images Extracted images from the document.
+	//
+	// When image extraction is enabled via `ImageExtractionConfig`, this field
+	// contains all images found in the document with their raw data and metadata.
+	// Each image may optionally contain a nested `ocr_result` if OCR was performed.
+	Images *[]ProExtractedImage `json:"images,omitempty"`
+
+	// LlmUsage LLM token usage and cost data for all LLM calls made during this extraction.
+	//
+	// Contains one entry per LLM call. Multiple entries are produced when
+	// VLM OCR, structured extraction, or LLM embeddings run during
+	// the same extraction.
+	//
+	// Empty when no LLM was used.
+	LlmUsage *[]LlmUsage `json:"llm_usage,omitempty"`
+
+	// Metadata Document-level metadata (author, title, dates, format-specific fields).
+	Metadata ProMetadata `json:"metadata"`
+
+	// MimeType MIME type of the source document (e.g. `"application/pdf"`).
+	MimeType string `json:"mime_type"`
+
+	// OcrElements OCR elements with full spatial and confidence metadata.
+	//
+	// When OCR is performed with element extraction enabled, this field contains
+	// the structured representation of detected text including:
+	// - Bounding geometry (rectangles or quadrilaterals)
+	// - Confidence scores (detection and recognition)
+	// - Rotation information
+	// - Hierarchical relationships (Tesseract only)
+	//
+	// This field preserves all metadata that would otherwise be lost when
+	// converting to plain text or markdown output formats.
+	//
+	// PDF OCR elements report backend recognitions, including occurrences that
+	// document text pruning can omit from rendered content.
+	//
+	// Only populated when `OcrElementConfig.include_elements` is true.
+	OcrElements *[]OcrElement `json:"ocr_elements,omitempty"`
+
+	// OcrPageCoordinateFrames Typed per-page OCR processed-raster coordinate frames.
+	//
+	// One record per OCR page with public elements, sorted by page number. Each record names
+	// the pixel dimensions a consumer joins to `ocr_elements` through each element's
+	// `page_number`; the same records are dual-written to
+	// `metadata.additional["ocr_page_coordinate_frames"]` through 2.0. Empty when no OCR
+	// page exposes a frame.
+	OcrPageCoordinateFrames *[]OcrPageCoordinateFrame `json:"ocr_page_coordinate_frames,omitempty"`
+
+	// OcrPageFailures Pages whose OCR failed while extraction continued, in the order the failures were reported.
+	//
+	// A record with `recovered` set means the document still has content for that page
+	// from native text or from embedded images. Empty when no page failed.
+	OcrPageFailures *[]OcrPageFailure `json:"ocr_page_failures,omitempty"`
+
+	// OutputFormatDowngraded `true` when the requested output format could not be returned, so `content` holds plain
+	// text instead and `metadata.output_format` reads `plain`. `processing_warnings` says why.
+	//
+	// A post-processor that edits `content` causes this, because the rendering no longer
+	// matches the edited text.
+	OutputFormatDowngraded *bool `json:"output_format_downgraded,omitempty"`
+
+	// PageClassifications Per-page classifications produced by the page-classification post-processor.
+	//
+	// Empty when classification is not configured.
+	PageClassifications *[]PageClassification `json:"page_classifications,omitempty"`
+
+	// Pages Per-page content when page extraction is enabled.
+	//
+	// When page extraction is configured, the document is split into per-page content
+	// with tables and images mapped to their respective pages.
+	Pages *[]ProPageContent `json:"pages,omitempty"`
+
+	// PdfPageCoordinateFrames Typed per-page PDF coordinate frames in raw MediaBox user space.
+	//
+	// One record per page whose MediaBox yields a valid extent and whose `/Rotate` is absent
+	// or malformed-free. Each record carries the MediaBox lower-left origin, unswapped extent
+	// and clockwise rotation; the same records are dual-written to
+	// `metadata.additional["pdf_page_coordinate_frames"]` through 2.0. Empty when the
+	// document has no PDF pages.
+	PdfPageCoordinateFrames *[]PdfPageCoordinateFrame `json:"pdf_page_coordinate_frames,omitempty"`
+
+	// ProcessingWarnings Non-fatal warnings collected during processing pipeline stages.
+	//
+	// Captures errors from optional pipeline features (embedding, chunking,
+	// language detection, output formatting) that don't prevent extraction
+	// but may indicate degraded or incomplete results. These warnings are
+	// independent of `quality_score`, which assesses only retained text.
+	// Previously stored as individual keys in `metadata.additional`.
+	ProcessingWarnings *[]ProcessingWarning `json:"processing_warnings,omitempty"`
+
+	// QualityScore Text cleanliness/readability score from quality analysis.
+	//
+	// A value between 0.0 and 1.0 describing the quality of the text that was
+	// retained. This is not a completeness or recall score: clean text can score
+	// highly even when an extractor omitted or rejected other content. Inspect
+	// `processing_warnings` separately for known degraded or partial extraction.
+	//
+	// When the text came from OCR and the result carries enough recognized words to
+	// judge, this score is additionally capped by the mean OCR recognition confidence.
+	// Text that looks clean but that OCR itself had little confidence in therefore
+	// cannot score high. A native, non-OCR extraction is not capped.
+	// Previously stored in `metadata.additional["quality_score"]`.
+	QualityScore *float64 `json:"quality_score,omitempty"`
+
+	// RedactionReport Audit report of redactions applied by the redaction post-processor.
+	//
+	// The redaction processor rewrites `content`, `formatted_content`, every
+	// chunk's text, and the textual fields of `entities` / `summary` / `translation` /
+	// `page_classifications` in place. This report describes what was found and how it
+	// was replaced. `None` when redaction is not configured.
+	RedactionReport *ProRedactionReport `json:"redaction_report,omitempty"`
+
+	// Revisions Tracked changes embedded in the source document.
+	//
+	// Populated by per-format extractors that understand change-tracking
+	// metadata (DOCX `w:ins`/`w:del`/`w:rPrChange`, ODT `text:change-*`,
+	// …). Every extractor leaves it empty until its format-specific
+	// implementation is added. Extractors that do populate this field follow
+	// the "accepted-changes" convention: inserted text is present in
+	// `content`, deleted text is absent — the revision list is the separate
+	// audit trail.
+	Revisions *[]DocumentRevision `json:"revisions,omitempty"`
+
+	// StructuredOutput Structured extraction output from LLM-based JSON schema extraction.
+	//
+	// When `structured_extraction` is configured in `ExtractionConfig`, the
+	// extracted document content is sent to a VLM with the provided JSON schema.
+	// The response is parsed and stored here as a JSON value matching the schema.
+	StructuredOutput interface{} `json:"structured_output,omitempty"`
+
+	// Summary Summary of `content` produced by the summarisation post-processor.
+	//
+	// `None` when summarisation is not configured. Populated by the TextRank
+	// extractive backend (deterministic, no external service) or by the
+	// liter-llm-driven abstractive backend.
+	Summary *DocumentSummary `json:"summary,omitempty"`
+
+	// Tables Tables extracted from the document, each with structured cell data.
+	Tables *[]ProTable `json:"tables,omitempty"`
+
+	// Translation Translation of `content` produced by the translation post-processor.
+	//
+	// `None` when translation is not configured.
+	Translation *Translation `json:"translation,omitempty"`
+
+	// Uris URIs/links discovered during document extraction.
+	//
+	// Contains hyperlinks, image references, citations, email addresses, and
+	// other URI-like references found in the document. Always extracted when
+	// present in the source document.
+	Uris *[]ExtractedUri `json:"uris,omitempty"`
+}
+
+// ProExtractedImage Extracted image from a document.
+//
+// Contains raw image data, metadata, and optional nested OCR results.
+// Raw bytes allow cross-language compatibility - users can convert to
+// PIL.Image (Python), Sharp (Node.js), or other formats as needed.
+type ProExtractedImage struct {
+	// BitsPerComponent Bits per color component (e.g., 8, 16)
+	BitsPerComponent *int32 `json:"bits_per_component,omitempty"`
+
+	// BoundingBox Bounding box of the image on the page (PDF coordinates: x0=left, y0=bottom, x1=right, y1=top).
+	// Only populated for PDF-extracted images when position data is available from the PDF extractor.
+	BoundingBox *BoundingBox `json:"bounding_box,omitempty"`
+
+	// Caption VLM-generated caption describing the image, when captioning is configured.
+	//
+	// Populated by the captioning post-processor
+	// (`crates/xberg/src/plugins/processor/builtin/captioning.rs`), which routes
+	// each image through `crate::llm::region_extractor::extract_region_with_vlm` in
+	// caption mode. `None` when captioning is disabled or the VLM declined to caption.
+	Caption *string `json:"caption,omitempty"`
+
+	// ClusterId Identifier shared across images that form a single logical figure
+	// (e.g. all raster tiles of one technical drawing). `None` for singletons.
+	ClusterId *int32 `json:"cluster_id,omitempty"`
+
+	// Colorspace Colorspace information (e.g., "RGB", "CMYK", "Gray")
+	Colorspace *string `json:"colorspace,omitempty"`
+
+	// Data Raw image data (PNG, JPEG, WebP, etc. bytes).
+	Data *[]int `json:"data,omitempty"`
+
+	// Description Optional description of the image
+	Description *string `json:"description,omitempty"`
+
+	// Format Image format (e.g., "jpeg", "png", "webp")
+	// Uses Cow<'static, str> to avoid allocation for static literals.
+	Format string `json:"format"`
+
+	// Height Image height in pixels
+	Height *int32 `json:"height,omitempty"`
+
+	// ImageIndex Zero-indexed position of this image in the document/page
+	ImageIndex int32 `json:"image_index"`
+
+	// ImageKind Heuristic classification of what this image likely depicts.
+	// `None` if classification was disabled or inconclusive.
+	ImageKind *ImageKind `json:"image_kind,omitempty"`
+
+	// IsMask Whether this image is a mask image
+	IsMask *bool `json:"is_mask,omitempty"`
+
+	// KindConfidence Confidence score for `image_kind`, in the range 0.0 to 1.0.
+	KindConfidence *float32 `json:"kind_confidence,omitempty"`
+
+	// OcrResult Document extracted by the core extraction pipeline.
+	//
+	// `extract` and `extract_batch` return an `ExtractionResult` envelope whose
+	// `results` field contains these per-document payloads.
+	OcrResult *ProExtractedDocument `json:"ocr_result,omitempty"`
+
+	// PageNumber Page/slide number where image was found (1-indexed)
+	PageNumber *int32 `json:"page_number,omitempty"`
+
+	// QrCodes QR codes decoded from this image, when QR detection is enabled.
+	//
+	// Populated by the QR post-processor (`crates/xberg/src/extractors/qr.rs`) via
+	// the pure-Rust `rqrr` decoder. Empty when QR detection is disabled or found nothing.
+	QrCodes *[]QrCode `json:"qr_codes,omitempty"`
+
+	// SourcePath Original source path of the image within the document archive (e.g., "media/image1.png" in DOCX).
+	// Used for rendering image references when the binary data is not extracted.
+	SourcePath *string `json:"source_path,omitempty"`
+
+	// Width Image width in pixels
+	Width *int32 `json:"width,omitempty"`
+}
+
 // ProExtractionJobResponse Metadata for one extraction job returned by `GET /v1/jobs/{id}`.
 type ProExtractionJobResponse struct {
 	// Cached Whether the result came from the server-side cache, when known.
@@ -852,7 +2517,15 @@ type ProExtractionJobResponse struct {
 
 	// Result Extraction result embedded by Enterprise for compatibility. Clients may
 	// use `GET /v1/jobs/{id}/result` on either tier instead.
-	Result *ExtractedDocument `json:"result,omitempty"`
+	// Absent while the job is unfinished, and when `result_unreadable` is true.
+	Result *ProExtractedDocument `json:"result,omitempty"`
+
+	// ResultUnreadable Enterprise only; Pro always omits it. True when the job finished but this
+	// deployment has no readable result for it: the stored document cannot be
+	// parsed, or it is gone. `result` is absent and the job's status, error and
+	// child job IDs are still accurate. Retrying may not help until the
+	// deployment is upgraded; `GET /v1/jobs/{id}/result` reports the cause.
+	ResultUnreadable *bool `json:"result_unreadable,omitempty"`
 
 	// SourceUrl The crawled page URL this document came from, when the job is a
 	// crawl child (#1961). Absent for a direct upload.
@@ -913,11 +2586,11 @@ type ProFileExtractionConfig struct {
 	HtmlOptions           *map[string]interface{} `json:"html_options,omitempty"`
 
 	// Images Image extraction and processing configuration.
-	Images                   *ImageExtractionConfig `json:"images,omitempty"`
-	IncludeDocumentStructure *bool                  `json:"include_document_structure,omitempty"`
+	Images                   *ProImageExtractionConfig `json:"images,omitempty"`
+	IncludeDocumentStructure *bool                     `json:"include_document_structure,omitempty"`
 
 	// Keywords Keyword extraction configuration.
-	Keywords *KeywordConfig `json:"keywords,omitempty"`
+	Keywords *ProKeywordConfig `json:"keywords,omitempty"`
 
 	// LanguageDetection Language detection configuration.
 	LanguageDetection *LanguageDetectionConfig `json:"language_detection,omitempty"`
@@ -925,8 +2598,11 @@ type ProFileExtractionConfig struct {
 	// Layout Document layout detection configuration.
 	Layout *LayoutDetectionConfig `json:"layout,omitempty"`
 
+	// Ner An explicit off choice overrides the batch. Local NER requires a qualified deployment.
+	Ner *ExtractionNer `json:"ner,omitempty"`
+
 	// Ocr OCR backend and language configuration.
-	Ocr *OcrConfig `json:"ocr,omitempty"`
+	Ocr *ProOcrConfig `json:"ocr,omitempty"`
 
 	// OcrStrategy Which pages go to OCR when neither `force_ocr` nor `force_ocr_pages`
 	// applies. Omitting it keeps xberg's default, `auto`.
@@ -952,9 +2628,15 @@ type ProFileExtractionConfig struct {
 	// JSON schema to an LLM provider (routed through liter-llm) and returns the
 	// validated JSON on `ExtractionResult::structured_output`.
 	StructuredExtraction *ProStructuredExtractionConfig `json:"structured_extraction,omitempty"`
+	Summarization        *ExtractionSummarization       `json:"summarization,omitempty"`
 
 	// TokenReduction Token reduction configuration for LLM consumption.
 	TokenReduction *TokenReductionConfig `json:"token_reduction,omitempty"`
+}
+
+// ProFormatMetadata Format-specific metadata (discriminated union). Only one format type can exist per extraction result.
+type ProFormatMetadata struct {
+	union json.RawMessage
 }
 
 // ProGetJobResponse Canonical response for `GET /v1/jobs/{id}` on both product tiers.
@@ -1006,7 +2688,15 @@ type ProGetJobResponse0 struct {
 
 	// Result Extraction result embedded by Enterprise for compatibility. Clients may
 	// use `GET /v1/jobs/{id}/result` on either tier instead.
-	Result *ExtractedDocument `json:"result,omitempty"`
+	// Absent while the job is unfinished, and when `result_unreadable` is true.
+	Result *ProExtractedDocument `json:"result,omitempty"`
+
+	// ResultUnreadable Enterprise only; Pro always omits it. True when the job finished but this
+	// deployment has no readable result for it: the stored document cannot be
+	// parsed, or it is gone. `result` is absent and the job's status, error and
+	// child job IDs are still accurate. Retrying may not help until the
+	// deployment is upgraded; `GET /v1/jobs/{id}/result` reports the cause.
+	ResultUnreadable *bool `json:"result_unreadable,omitempty"`
 
 	// SourceUrl The crawled page URL this document came from, when the job is a
 	// crawl child (#1961). Absent for a direct upload.
@@ -1041,7 +2731,7 @@ type ProGetJobResponse1 struct {
 	JobType ProGetJobResponse1JobType `json:"job_type"`
 
 	// Jobs Child extraction jobs.
-	Jobs *[]CrawlChildJob `json:"jobs,omitempty"`
+	Jobs *[]ProCrawlChildJob `json:"jobs,omitempty"`
 
 	// OutputMode Requested output mode.
 	OutputMode string `json:"output_mode"`
@@ -1067,9 +2757,24 @@ type ProHealthResponse struct {
 	// AutoTune Auto-tune readiness summary for the health response.
 	AutoTune AutoTuneHealth `json:"auto_tune"`
 
+	// ConnectorRagSyncEnabled Whether connector synchronization was enabled at startup and can write into RAG.
+	ConnectorRagSyncEnabled bool `json:"connector_rag_sync_enabled"`
+
 	// DashboardClassificationConfigured Whether this profile can support signed dashboard classification.
 	// Use the authenticated classification-capabilities endpoint to check live project admission.
 	DashboardClassificationConfigured bool `json:"dashboard_classification_configured"`
+
+	// DocumentHistoryAvailable Whether this deployment supports registered document history for signed-in dashboard users.
+	DocumentHistoryAvailable bool `json:"document_history_available"`
+
+	// DocumentSummaryAvailable Whether extraction accepts a document summary under this deployment's data policy.
+	DocumentSummaryAvailable bool `json:"document_summary_available"`
+
+	// IntegrationHubEnabled Whether the integration hub can store source credentials and complete OAuth.
+	IntegrationHubEnabled bool `json:"integration_hub_enabled"`
+
+	// LexicalIntake Direct lexical intake availability, not a grant of access to a collection.
+	LexicalIntake LexicalIntakeHealth `json:"lexical_intake"`
 
 	// License Coarse license state for the unauthenticated health probe.
 	//
@@ -1079,6 +2784,9 @@ type ProHealthResponse struct {
 	// an operator would consider an inventory — no expiry timestamp, no
 	// `features[]`. See `GET /v1/license` for the full, admin-only detail.
 	License LicenseHealth `json:"license"`
+
+	// OutboundCallbacksEnabled Whether this runtime admits outbound callbacks for new jobs.
+	OutboundCallbacksEnabled bool `json:"outbound_callbacks_enabled"`
 
 	// Rag RAG readiness summary for the health response.
 	Rag RagHealth `json:"rag"`
@@ -1115,6 +2823,144 @@ type ProHealthResponse struct {
 // ProHealthResponseSelfHostedStructuredExtractionProviders Explicit local model providers supported by the structured extraction API.
 type ProHealthResponseSelfHostedStructuredExtractionProviders string
 
+// ProImageExtractionConfig Image extraction and processing configuration.
+type ProImageExtractionConfig struct {
+	// AutoAdjustDpi Auto-adjust DPI based on content. Defaults to true when omitted.
+	AutoAdjustDpi *bool `json:"auto_adjust_dpi,omitempty"`
+
+	// ExtractImages Extract images from documents. Defaults to true when omitted.
+	ExtractImages *bool `json:"extract_images,omitempty"`
+
+	// InjectPlaceholders Inject image reference placeholders in markdown output. Defaults to true when omitted.
+	InjectPlaceholders *bool `json:"inject_placeholders,omitempty"`
+
+	// MaxDpi Maximum DPI threshold. Defaults to 600 when omitted.
+	MaxDpi *int32 `json:"max_dpi,omitempty"`
+
+	// MaxImageDimension Maximum image dimension (width or height). Defaults to 4096 when omitted.
+	MaxImageDimension *int32 `json:"max_image_dimension,omitempty"`
+
+	// MinDpi Minimum DPI threshold. Defaults to 72 when omitted.
+	MinDpi *int32 `json:"min_dpi,omitempty"`
+
+	// RunOcrOnImages OCR the extracted images and add their text to the content. Defaults to true when
+	// omitted. `false` does not stop OCR of scanned pages.
+	RunOcrOnImages *bool `json:"run_ocr_on_images,omitempty"`
+
+	// TargetDpi Target DPI for image normalization. Defaults to 300 when omitted.
+	TargetDpi *int32 `json:"target_dpi,omitempty"`
+
+	// TextLayerImagePolicy Policy for embedded PDF images on pages with a usable native text layer. Defaults to
+	// `extract` when omitted.
+	TextLayerImagePolicy *TextLayerImagePolicy `json:"text_layer_image_policy,omitempty"`
+
+	// TextLayerMaxImageDimension Maximum width or height of the images kept by the `downscale` policy, at most 8192.
+	// Defaults to `max_image_dimension`.
+	TextLayerMaxImageDimension *int32 `json:"text_layer_max_image_dimension,omitempty"`
+}
+
+// ProImageMetadata Image metadata extracted from image files.
+//
+// Includes dimensions, format, and EXIF data.
+type ProImageMetadata struct {
+	// Exif EXIF metadata tags
+	Exif map[string]string `json:"exif"`
+
+	// Format Image format (e.g., "PNG", "JPEG", "TIFF")
+	Format     string                     `json:"format"`
+	FormatType ProImageMetadataFormatType `json:"format_type"`
+
+	// Georeferencing GeoTIFF georeferencing of a TIFF image
+	Georeferencing *GeoTiffMetadata `json:"georeferencing,omitempty"`
+
+	// Height Image height in pixels
+	Height int32 `json:"height"`
+
+	// Width Image width in pixels
+	Width int32 `json:"width"`
+}
+
+// ProImageMetadataFormatType defines model for ProImageMetadata.FormatType.
+type ProImageMetadataFormatType string
+
+// ProImagePreprocessingConfig Image preprocessing configuration for OCR.
+//
+// These settings control how images are preprocessed before OCR to improve
+// text recognition quality. Different preprocessing strategies work better
+// for different document types.
+type ProImagePreprocessingConfig struct {
+	// AutoRotate Deprecated: set `ocr.auto_rotate`.
+	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
+	AutoRotate *bool `json:"auto_rotate,omitempty"`
+
+	// BinarizationMethod Binarization method: "none" (alias "off"), "otsu", "sauvola", or "adaptive".
+	// `deskew` must be `false` when this is `none` or `off`.
+	BinarizationMethod *string `json:"binarization_method,omitempty"`
+
+	// ContrastEnhance Enhance contrast for better text visibility. With `none` or `off` binarization, this
+	// applies background normalization and sharpening while preserving grayscale pixels.
+	ContrastEnhance *bool `json:"contrast_enhance,omitempty"`
+
+	// Denoise Remove noise from the image.
+	Denoise *bool `json:"denoise,omitempty"`
+
+	// Deskew Correct skew (tilted images). Must be `false` with `none` or `off` binarization.
+	Deskew *bool `json:"deskew,omitempty"`
+
+	// InvertColors Invert colors (white text on black → black on white).
+	InvertColors *bool `json:"invert_colors,omitempty"`
+
+	// NormalizeShadedRows Normalize shaded table rows (e.g. a subtotal row on a light or dark fill) before
+	// binarization, so each shaded band is stretched to its own dark-text-on-white
+	// polarity instead of being lost to a single whole-page threshold (GH#1785).
+	//
+	// This is a per-band step, not a replacement for `binarization_method`: no single
+	// whole-page method recovers every fill color, and the per-band step itself can
+	// regress a row style it does not fully model (e.g. a mid-grey fill with white
+	// text), so it defaults to `false` rather than being enabled unconditionally.
+	//
+	// Has no effect when `binarization_method` is `"none"` or `"off"` **and** `contrast_enhance`
+	// is `true`: that path re-reads the original image to apply background normalization and
+	// sharpening, discarding the per-band result. A `WARN` is emitted when the option is
+	// requested in that combination (GH#1837).
+	NormalizeShadedRows *bool `json:"normalize_shaded_rows,omitempty"`
+
+	// SkipUpscale Leave rasters whose source resolution is below `target_dpi` at their own resolution instead
+	// of upscaling them.
+	//
+	// The built-in Tesseract preprocessing path normally resamples a lower-density raster up to
+	// `target_dpi`; this option keeps its pixels unresampled and reports the real source
+	// resolution to Tesseract. Rasters already above `target_dpi` and the
+	// `max_image_dimension` clamp are still resized as before.
+	//
+	// Skipping the upscale trades accuracy on low-density input for speed and memory. On a
+	// 96 DPI scanned page, skipping the upscale raised character error rate from 1.16% to 2.56%
+	// (issue #3791). Defaults to `false`.
+	SkipUpscale *bool `json:"skip_upscale,omitempty"`
+
+	// TargetDpi Target DPI for the image (300 is standard, 600 for small text).
+	//
+	// Forced whole-document PDF OCR with the registered built-in Tesseract backend renders
+	// native page content at this density before normalization when a preprocessing block
+	// is configured and this value exceeds 150. This includes the synthesized classical
+	// pipeline and a block that only sets another option: omitted `target_dpi` defaults to 300.
+	// Without a preprocessing block, the default PDF render remains 150 DPI.
+	//
+	// Precedence, highest first: an `images` block that sets any of `target_dpi`, `min_dpi`,
+	// `max_dpi`, `max_image_dimension` or `auto_adjust_dpi`, even to its default value; the
+	// detected full-page scan density; this value. An `images` block that sets none of them
+	// leaves the render alone.
+	// Selected-page OCR, prepared rasters, custom backends, explicit OCR pipelines and VLM
+	// fallback retain their source-render policy. Mixed native-and-OCR routes likewise keep
+	// the source render while layout detection is active or a hidden text layer is being
+	// probed. Existing raster memory and dimension limits can cap both rendering and
+	// normalization; increasing this value cannot recover detail from a supplied raster. Set
+	// `images.target_dpi` on
+	// `ExtractionConfig` to configure PDF rendering
+	// independently of preprocessing.
+	TargetDpi *int32 `json:"target_dpi,omitempty"`
+}
+
 // ProIntegrationListResponse Pro integration page and the instance's OAuth connection capability.
 type ProIntegrationListResponse struct {
 	// Integrations Integrations in the current page.
@@ -1131,6 +2977,19 @@ type ProIntegrationListResponse struct {
 
 	// Total Total number of integrations for the project.
 	Total int64 `json:"total"`
+}
+
+// ProItemContentResponse The extraction preview of one pinned room item.
+type ProItemContentResponse struct {
+	DocumentId openapi_types.UUID `json:"document_id"`
+	Filename   string             `json:"filename"`
+	MimeType   string             `json:"mime_type"`
+
+	// PreviewPages Explicit inventory of verified preview rasters when the service reports it.
+	// An empty list means no page image is available for this preview.
+	PreviewPages *[]int32              `json:"preview_pages,omitempty"`
+	Result       *ProExtractedDocument `json:"result,omitempty"`
+	Status       string                `json:"status"`
 }
 
 // ProJobResult Result envelope returned by GET /v1/jobs/{id}/result. The results array contains the extracted documents produced by this Pro job, in discovery order. The endpoint returns 409 until the job reaches completed or partial_success.
@@ -1156,13 +3015,83 @@ type ProJobResult struct {
 	// `structured_output_flat`). Passing the stored document through untouched
 	// is what keeps those keys on the wire; a typed round trip through the
 	// engine's document type dropped every key that type does not declare.
-	Results *[]JobResultDocument `json:"results,omitempty"`
+	Results *[]ProJobResultDocument `json:"results,omitempty"`
 
 	// Status Job status at the time the result was read.
 	Status ProJobStatus `json:"status"`
 
 	// WebhookDelivery Inline webhook delivery state, when this job configured one.
 	WebhookDelivery *WebhookDelivery `json:"webhook_delivery,omitempty"`
+}
+
+// ProJobResultDocument One extracted document inside `JobResult.results`.
+//
+// A **projection** of the engine's `xberg::types::ExtractedDocument`, not a
+// separate wire type: the service serializes the engine type itself, and this
+// schema names the subset of its fields the API surface documents. Additional
+// properties are permitted and do occur — per-page content, OCR elements,
+// document structure, archive children and extracted URIs are all carried by
+// the payload without appearing here, because registering the engine type
+// would pull its entire nested schema graph into the spec.
+type ProJobResultDocument struct {
+	// Chunks Text chunks, present only when chunking was requested. Opaque here; the
+	// engine type is `Chunk`.
+	Chunks *[]interface{} `json:"chunks,omitempty"`
+
+	// Content Plain-text (or Markdown, per the requested output format) rendering of
+	// the document.
+	Content string `json:"content"`
+
+	// Counts Structural counts, always present: `{"pages": n, "tables": n,
+	// "images": n}`. `pages` is `0` for formats that are not page-addressable.
+	Counts JobResultCounts `json:"counts"`
+
+	// DetectedLanguages ISO language codes detected in the content, when detection ran and
+	// something met its confidence floor.
+	DetectedLanguages *[]string `json:"detected_languages,omitempty"`
+
+	// ExtractedKeywords Extracted keywords when keyword extraction is enabled.
+	//
+	// When keyword extraction (RAKE or YAKE) is configured, this field contains
+	// the extracted keywords with scores, algorithm info, and position data.
+	// Previously stored in `metadata.additional["keywords"]`.
+	ExtractedKeywords *[]Keyword `json:"extracted_keywords,omitempty"`
+
+	// ExtractionMethod How the text was produced: `native`, `ocr`, or `mixed`. Absent when the
+	// extractor cannot distinguish them — a client must not read absence as
+	// "no OCR".
+	ExtractionMethod *string `json:"extraction_method,omitempty"`
+
+	// Metadata Document-level metadata (title, authors, dates, page structure,
+	// format-specific fields). Opaque here; the engine type is `Metadata`.
+	Metadata map[string]interface{} `json:"metadata"`
+
+	// MimeType MIME type the engine resolved for the source document.
+	MimeType string `json:"mime_type"`
+
+	// ProcessingWarnings Non-fatal warnings from the extraction pipeline — the signal that an
+	// otherwise successful job produced degraded output. Absent when the
+	// document raised none.
+	ProcessingWarnings *[]ProcessingWarning `json:"processing_warnings,omitempty"`
+
+	// QualityScore Cleanliness/readability score in `[0.0, 1.0]` for the text that was
+	// retained. Not a completeness score: read `processing_warnings` to learn
+	// what was dropped.
+	QualityScore *float64 `json:"quality_score,omitempty"`
+
+	// StructuredErrors Fields that failed the schema, present only on a `completed_with_errors` job.
+	StructuredErrors *[]StructuredFieldError `json:"structured_errors,omitempty"`
+
+	// StructuredOutput LLM-extracted JSON matching the requested schema, present only when the
+	// job supplied one (`options.preset`, an explicit
+	// `structured_extraction.schema`, or `options.saved_preset_id`, which
+	// both tiers apply).
+	StructuredOutput *map[string]interface{} `json:"structured_output,omitempty"`
+
+	// Tables Tables extracted from the document. Opaque here; the engine type is
+	// `Table`.
+	Tables               []interface{}          `json:"tables"`
+	AdditionalProperties map[string]interface{} `json:"-"`
 }
 
 // ProJobStatus Lifecycle status of a Pro extraction job, serialized as snake_case.
@@ -1206,6 +3135,62 @@ type ProJobSummary struct {
 	WebhookDelivery *WebhookDelivery `json:"webhook_delivery,omitempty"`
 }
 
+// ProKeywordConfig Keyword extraction configuration.
+type ProKeywordConfig struct {
+	// Algorithm Algorithm to use for extraction.
+	Algorithm *KeywordAlgorithm `json:"algorithm,omitempty"`
+
+	// Language Language code for stopword filtering (e.g., "en", "de", "fr").
+	//
+	// If None, English stopwords are used, as they are for a code with no stopword list.
+	Language *string `json:"language,omitempty"`
+
+	// MaxInputBytes Maximum bytes of text scored (default: 4 MiB, must be at least 1).
+	//
+	// Longer text is scored on 32 evenly spaced, line-snapped windows of the
+	// document and a processing warning reports the sampled fraction.
+	MaxInputBytes *int `json:"max_input_bytes,omitempty"`
+
+	// MaxKeywords Maximum number of keywords to extract (default: 10, at most 1000).
+	MaxKeywords *int `json:"max_keywords,omitempty"`
+
+	// MinScore Minimum score threshold (0.0-1.0, default: 0.0).
+	//
+	// Keywords with scores below this threshold are filtered out.
+	// Note: Score ranges differ between algorithms.
+	MinScore *float32 `json:"min_score,omitempty"`
+
+	// NgramRange N-gram range for keyword extraction (min, max).
+	//
+	// (1, 1) = unigrams only
+	// (1, 2) = unigrams and bigrams
+	// (1, 3) = unigrams, bigrams, and trigrams (default)
+	//
+	// The maximum is limited to 5.
+	NgramRange *NgramRange `json:"ngram_range,omitempty"`
+
+	// RakeParams RAKE-specific tuning parameters.
+	RakeParams *RakeParams `json:"rake_params,omitempty"`
+
+	// YakeParams YAKE-specific tuning parameters.
+	YakeParams *YakeParams `json:"yake_params,omitempty"`
+}
+
+// ProListCollectionsResponse Response for listing collections (paginated)
+type ProListCollectionsResponse struct {
+	// Collections List of collections
+	Collections []ProCollectionResponse `json:"collections"`
+
+	// Limit Maximum results per page
+	Limit int32 `json:"limit"`
+
+	// Offset Number of results skipped
+	Offset int32 `json:"offset"`
+
+	// Total Total number of collections for this project
+	Total int32 `json:"total"`
+}
+
 // ProListJobsResponse Response for `GET /v1/jobs` (paginated job list).
 type ProListJobsResponse struct {
 	// Jobs Jobs in the current page, most recent first.
@@ -1219,6 +3204,17 @@ type ProListJobsResponse struct {
 
 	// Total Total number of jobs for the project.
 	Total int64 `json:"total"`
+}
+
+// ProListRoomsResponse defines model for ProListRoomsResponse.
+type ProListRoomsResponse struct {
+	Limit int64 `json:"limit"`
+
+	// NextCursor Present in keyset mode. Null marks the last page.
+	NextCursor *string           `json:"next_cursor,omitempty"`
+	Offset     int64             `json:"offset"`
+	Rooms      []ProRoomResponse `json:"rooms"`
+	Total      int64             `json:"total"`
 }
 
 // ProLlmConfig LLM provider configuration routed through liter-llm.
@@ -1251,11 +3247,332 @@ type ProLlmConfig struct {
 	UseManaged *bool `json:"use_managed,omitempty"`
 }
 
+// ProMetadata Extraction result metadata.
+//
+// Contains common fields applicable to all formats, format-specific metadata
+// via a discriminated union, and additional custom fields from postprocessors.
+type ProMetadata struct {
+	// AbstractText Abstract or summary text (from frontmatter).
+	AbstractText *string `json:"abstract_text,omitempty"`
+
+	// Additional Additional custom fields from postprocessors.
+	//
+	// Serialized as a nested `"additional"` object (not flattened at root level).
+	// Uses `Cow<'static, str>` keys so static string keys avoid allocation.
+	Additional *map[string]interface{} `json:"additional,omitempty"`
+
+	// Authors Primary author(s) - always Vec for consistency
+	Authors *[]string `json:"authors,omitempty"`
+
+	// Category Document category (from frontmatter or classification).
+	Category *string `json:"category,omitempty"`
+
+	// CreatedAt Creation timestamp (ISO 8601 format)
+	CreatedAt *string `json:"created_at,omitempty"`
+
+	// CreatedBy User who created the document
+	CreatedBy *string `json:"created_by,omitempty"`
+
+	// DocumentVersion Document version string (from frontmatter).
+	DocumentVersion *string `json:"document_version,omitempty"`
+
+	// ExtractionDurationMs Extraction duration in milliseconds (for benchmarking).
+	//
+	// This field is populated by batch extraction to provide per-file timing
+	// information. It's `None` for single-file extraction (which uses external timing).
+	ExtractionDurationMs *int64 `json:"extraction_duration_ms,omitempty"`
+
+	// Format Format-specific metadata (discriminated union)
+	//
+	// Contains detailed metadata specific to the document format.
+	// Serialized as a nested `"format"` object with a `format_type` discriminator field.
+	Format *ProFormatMetadata `json:"format,omitempty"`
+
+	// ImagePreprocessing Image preprocessing metadata (when OCR preprocessing was applied)
+	ImagePreprocessing *ImagePreprocessingMetadata `json:"image_preprocessing,omitempty"`
+
+	// Keywords Keywords/tags - always Vec for consistency
+	Keywords *[]string `json:"keywords,omitempty"`
+
+	// Language Primary language (ISO 639 code)
+	Language *string `json:"language,omitempty"`
+
+	// ModifiedAt Last modification timestamp (ISO 8601 format)
+	ModifiedAt *string `json:"modified_at,omitempty"`
+
+	// ModifiedBy User who last modified the document
+	ModifiedBy *string `json:"modified_by,omitempty"`
+
+	// OcrUsed Whether OCR was used during extraction.
+	//
+	// Set to `true` whenever the extraction pipeline ran an OCR backend
+	// (Tesseract, PaddleOCR, VLM, etc.) and used that output as the primary
+	// or fallback text. `false` means native text extraction was used exclusively.
+	OcrUsed *bool `json:"ocr_used,omitempty"`
+
+	// OutputFormat Output format identifier (e.g., "markdown", "html", "text").
+	//
+	// Set by the output format pipeline stage when format conversion is applied.
+	// Previously stored in `metadata.additional["output_format"]`.
+	OutputFormat *string `json:"output_format,omitempty"`
+
+	// Pages Page/slide/sheet structure with boundaries
+	Pages *ProPageStructure `json:"pages,omitempty"`
+
+	// Source Which input of an extraction call produced this document.
+	//
+	// `None` for a document that did not come through `extract` or a batch call.
+	Source *SourceInfo `json:"source,omitempty"`
+
+	// Subject Document subject or description
+	Subject *string `json:"subject,omitempty"`
+
+	// Tags Document tags (from frontmatter).
+	Tags *[]string `json:"tags,omitempty"`
+
+	// Title Document title
+	Title *string `json:"title,omitempty"`
+}
+
+// ProOcrConfig OCR backend and language configuration.
+type ProOcrConfig struct {
+	// AutoRotate Automatic page rotation detection
+	AutoRotate *bool `json:"auto_rotate,omitempty"`
+
+	// Backend OCR backend name. Must be one this deployment has compiled in and
+	// registered; the accepted set is deployment-dependent and is rejected
+	// with a 400 when not recognized.
+	Backend *string `json:"backend,omitempty"`
+
+	// BackendOptions Per-call options for the named OCR backend, as a JSON object.
+	//
+	// The accepted keys depend on the backend. The candle backends accept a
+	// `device` (`auto`, `cpu`, `cuda`, `metal`) plus their own keys:
+	// `candle-deepseek-ocr` takes `model_id` (default
+	// `deepseek-ai/DeepSeek-OCR`), an optional `model_path` that takes
+	// precedence when set, `version`, `hf_revision` (required for a
+	// non-default `model_id`), `cache_dir` and `dtype`;
+	// `candle-paddleocr-vl` takes `task`, `model_path`, `model_id`,
+	// `hf_revision` and `cache_dir`; `candle-glm-ocr` takes `task`,
+	// `layout_mode`, `enable_chart_understanding` and `cache_dir`;
+	// `candle-trocr` takes `variant`, `hf_revision` and `cache_dir`. An option
+	// the named backend does not accept is rejected with a 400.
+	BackendOptions *map[string]interface{} `json:"backend_options,omitempty"`
+
+	// ElementConfig Structured OCR element extraction
+	ElementConfig *OcrElementConfig `json:"element_config,omitempty"`
+
+	// Language Language code (e.g., "eng", "deu", "fra")
+	Language *string `json:"language,omitempty"`
+
+	// OutputFormat OCR output format override
+	OutputFormat *string `json:"output_format,omitempty"`
+
+	// PaddleOcrSettings PaddleOCR model and inference configuration.
+	PaddleOcrSettings *map[string]interface{} `json:"paddle_ocr_settings,omitempty"`
+
+	// Pipeline Multi-backend OCR pipeline with quality-based fallback
+	Pipeline *ProOcrPipelineConfig `json:"pipeline,omitempty"`
+
+	// Psm Tesseract page-segmentation mode (1..=13).
+	//
+	// Present because this service's own auto-tune sweeps it (`Knob::Psm`) and
+	// returns it inside a winning profile. Without the field the DTO dropped it
+	// at parse, so a profile this API produced could not be replayed through
+	// this API. When this synthesizes a Tesseract config, the engine carries
+	// the top-level language into that config.
+	Psm *int32 `json:"psm,omitempty"`
+
+	// QualityThresholds Quality thresholds for OCR fallback decisions
+	QualityThresholds *OcrQualityThresholds `json:"quality_thresholds,omitempty"`
+
+	// TesseractConfig Tesseract-specific configuration
+	TesseractConfig *ProTesseractConfig `json:"tesseract_config,omitempty"`
+
+	// VlmConfig VLM (Vision Language Model) configuration
+	VlmConfig *map[string]interface{} `json:"vlm_config,omitempty"`
+
+	// VlmFallback Request VLM fallback using the deployment's model.
+	// An explicit OCR pipeline takes precedence, so it ignores this fallback policy.
+	VlmFallback *VlmFallbackPolicy `json:"vlm_fallback,omitempty"`
+
+	// VlmPrompt Custom Jinja2 prompt template for VLM OCR
+	VlmPrompt *string `json:"vlm_prompt,omitempty"`
+}
+
+// ProOcrPipelineConfig Multi-backend OCR pipeline with quality-based fallback.
+type ProOcrPipelineConfig struct {
+	// QualityThresholds Quality evaluation thresholds for fallback decisions
+	QualityThresholds *OcrQualityThresholds `json:"quality_thresholds,omitempty"`
+
+	// Stages Ordered list of backends to try (sorted by priority descending)
+	Stages *[]ProOcrPipelineStage `json:"stages,omitempty"`
+}
+
+// ProOcrPipelineStage Single backend stage in the OCR pipeline.
+type ProOcrPipelineStage struct {
+	// Backend Backend name for this pipeline stage. Must be one this deployment has
+	// compiled in and registered; the accepted set is deployment-dependent
+	// and is rejected with a 400 when not recognized.
+	Backend string `json:"backend"`
+
+	// BackendOptions Per-call options for this stage's backend, as a JSON object.
+	//
+	// The top-level `ocr.backend_options` has no effect once a pipeline is
+	// set, so a stage carries its own.
+	BackendOptions *map[string]interface{} `json:"backend_options,omitempty"`
+
+	// Language Language override for this stage
+	Language *string `json:"language,omitempty"`
+
+	// Priority Priority (higher = tried first). Omit to take the default of 100.
+	//
+	// Optional so that an omitted priority stays omitted. As a plain `u32` it
+	// deserialized to zero, serialized as `"priority": 0` into the job
+	// message, and the mapping layer could no longer tell a caller who asked
+	// for the lowest priority from one who never mentioned it.
+	Priority *int32 `json:"priority,omitempty"`
+
+	// TesseractConfig Tesseract config override for this stage
+	TesseractConfig *ProTesseractConfig `json:"tesseract_config,omitempty"`
+
+	// VlmConfig VLM config override for this stage
+	VlmConfig *map[string]interface{} `json:"vlm_config,omitempty"`
+}
+
+// ProPageContent Content for a single page/slide.
+//
+// When page extraction is enabled, documents are split into per-page content
+// with associated tables and images mapped to each page.
+//
+// # Performance
+//
+// Uses Arc-wrapped tables and images for memory efficiency:
+// - `Vec<Arc<Table>>` enables zero-copy sharing of table data
+// - `Vec<Arc<ExtractedImage>>` enables zero-copy sharing of image data
+// - Maintains exact JSON compatibility via custom Serialize/Deserialize
+//
+// This reduces memory overhead for documents with shared tables/images
+// by avoiding redundant copies during serialization.
+type ProPageContent struct {
+	// Content Text content for this page
+	Content string `json:"content"`
+
+	// Geometry Vector geometry (lines, curves and filled shapes) of this page.
+	//
+	// Set only for PDF pages when `pdf_options.extract_vector_geometry` is on; `None` on
+	// every other page, for every other format, and on a page that drew no path. Coordinates
+	// are in page points with y increasing upwards — the same frame as text bounds in
+	// `ElementMetadata.coordinates` — and content-stream and Form
+	// XObject transforms are already applied. See `PageGeometry`.
+	Geometry *PageGeometry `json:"geometry,omitempty"`
+
+	// Hierarchy Hierarchy information for the page (when hierarchy extraction is enabled)
+	//
+	// Contains text hierarchy levels (H1-H6) extracted from the page content.
+	Hierarchy *PageHierarchy `json:"hierarchy,omitempty"`
+
+	// ImageIndices Indices into `ExtractedDocument.images` for images found on this page.
+	//
+	// Each value is a zero-based index into the top-level `images` collection.
+	// Only populated when `extract_images = true` in the extraction config.
+	ImageIndices *[]int32 `json:"image_indices,omitempty"`
+
+	// ImagePreprocessing OCR image preprocessing applied to this page's raster.
+	ImagePreprocessing *ImagePreprocessingMetadata `json:"image_preprocessing,omitempty"`
+
+	// IsBlank Whether this page is blank (no meaningful text content)
+	//
+	// Determined during extraction based on text content analysis.
+	// A page is blank if it has fewer than 3 non-whitespace characters
+	// and contains no tables or images.
+	IsBlank *bool `json:"is_blank,omitempty"`
+
+	// LayoutRegions Layout detection regions for this page (when layout detection is enabled).
+	//
+	// Contains detected layout regions with class, confidence, bounding box,
+	// and area fraction. Only populated when layout detection is configured.
+	LayoutRegions *[]LayoutRegion `json:"layout_regions,omitempty"`
+
+	// NativeContent Text layer of this page, kept when OCR output replaced it in `content`.
+	//
+	// Set only when `PageConfig::keep_native_content` is on, an OCR route replaced this page's `content`, and the
+	// text layer is not blank and differs from the OCR text. `None` on every other page. PDF only.
+	NativeContent *string `json:"native_content,omitempty"`
+
+	// OcrConfidence Aggregate OCR confidence for this page. `None` when the page was not OCR'd.
+	OcrConfidence *PageOcrConfidence `json:"ocr_confidence,omitempty"`
+
+	// PageNumber Page number (1-indexed)
+	PageNumber int32 `json:"page_number"`
+
+	// SectionName Section name this slide belongs to (PPTX only).
+	//
+	// PowerPoint sections group slides into logical chapters (`<p:sectionLst>` in
+	// `ppt/presentation.xml`). Only populated when the source is a PPTX file and
+	// the slide belongs to a named section.
+	SectionName *string `json:"section_name,omitempty"`
+
+	// SheetName Sheet name for this page (XLSX/ODS only).
+	//
+	// Each spreadsheet sheet maps to one `PageContent` entry. This field carries the
+	// sheet's display name as it appears in the workbook. `None` for all non-spreadsheet
+	// formats and for sheets with an empty name.
+	SheetName *string `json:"sheet_name,omitempty"`
+
+	// SpeakerNotes Speaker notes for this slide (PPTX only).
+	//
+	// Contains the text from the slide's notes pane (`ppt/notesSlides/notesSlide{N}.xml`).
+	// Only populated when the source is a PPTX file and notes are present.
+	SpeakerNotes *string `json:"speaker_notes,omitempty"`
+
+	// Tables Tables found on this page (uses Arc for memory efficiency)
+	//
+	// Serializes as `Vec<Table>` for JSON compatibility while maintaining
+	// Arc semantics in-memory for zero-copy sharing.
+	Tables *[]ProTable `json:"tables,omitempty"`
+
+	// Viewports Page viewport dictionaries (PDF `/VP`), when the page defines any.
+	//
+	// A construction drawing uses one viewport per plan, detail or elevation;
+	// each carries its bounds, name and measure dictionary (the view's scale).
+	// Read for every PDF page regardless of `extract_vector_geometry`, because
+	// the entries are a page-level annotation aid rather than path output.
+	// `None` on every other format and on a page without `/VP`.
+	Viewports *[]PageViewport `json:"viewports,omitempty"`
+}
+
+// ProPageStructure Unified page structure for documents.
+//
+// Supports different page types (PDF pages, PPTX slides, Excel sheets)
+// with character offset boundaries for chunk-to-page mapping.
+type ProPageStructure struct {
+	// Boundaries Character offset boundaries for each page
+	//
+	// Maps character ranges in the extracted content to page numbers.
+	// Used for chunk page range calculation.
+	Boundaries *[]PageBoundary `json:"boundaries,omitempty"`
+
+	// Pages Detailed per-page metadata (optional, only when needed)
+	Pages *[]PageInfo `json:"pages,omitempty"`
+
+	// TotalCount Total number of pages/slides/sheets
+	TotalCount int32 `json:"total_count"`
+
+	// UnitType Type of paginated unit
+	UnitType PageUnitType `json:"unit_type"`
+}
+
 // ProPresignDocumentInput Document metadata for presigned upload (no bytes).
 type ProPresignDocumentInput struct {
 	// Config Per-file extraction config override.
 	// Merged with batch-level `config` at confirm time. None = use batch default.
 	Config *ProFileExtractionConfig `json:"config,omitempty"`
+
+	// DocumentId Document identifier for versioning. Declared so both editions publish one
+	// `PresignDocumentInput` shape; Xberg Pro does not track document versions and
+	// refuses a request that sets it.
+	DocumentId *openapi_types.UUID `json:"document_id,omitempty"`
 
 	// Filename Original filename
 	Filename string `json:"filename"`
@@ -1337,12 +3654,95 @@ type ProReadinessResponse struct {
 	Status string `json:"status"`
 }
 
+// ProRedactionFinding One redaction event: which span was rewritten, why, and with what.
+type ProRedactionFinding struct {
+	// Category PII category that fired this redaction.
+	Category PiiCategory `json:"category"`
+
+	// Country ISO 3166-1 alpha-2 code of the country whose identifier fired, for the
+	// national identifier categories (e.g. `"DE"`).
+	Country *string `json:"country,omitempty"`
+
+	// End Byte-offset end (exclusive) in the same text as `start`.
+	End int32 `json:"end"`
+
+	// Identifier Identifier that fired, for the national identifier categories (e.g. `"de.tax_id"`).
+	Identifier *string `json:"identifier,omitempty"`
+
+	// ReplacementToken String that replaced the original mention. Always present; for `Drop` the
+	// replacement is the empty string.
+	ReplacementToken string `json:"replacement_token"`
+
+	// Start Byte-offset start in the original (pre-redaction) text of the field that
+	// `surface` names; `ExtractedDocument::content` when it is `None`.
+	Start int32 `json:"start"`
+
+	// Strategy Strategy applied to this finding (mask, hash, token-replace, drop).
+	Strategy RedactionStrategy `json:"strategy"`
+
+	// Surface `None` for a finding in `content`. Otherwise the name of the `ExtractedDocument` field that
+	// held the match, such as `"metadata"`, `"chunks"` or `"tables"`; `start` and `end` then count
+	// within one string of that field, not within `content`. A finding in an embedded document
+	// names `"images"` or `"children"`.
+	Surface *string `json:"surface,omitempty"`
+}
+
+// ProRedactionReport Audit report describing what the redaction processor found and how it replaced it.
+//
+// The redactor returns this alongside the rewritten content so compliance, replay, and
+// audit-log consumers can see exactly what fired. Offsets are relative to the *original*
+// pre-redaction text of the field each finding names (see `RedactionFinding.surface`) and
+// are intended for audit reconstruction only — the original bytes are dropped at the end of
+// the pipeline.
+type ProRedactionReport struct {
+	// Findings Individual redaction findings: those of `content` in source order, then those of the
+	// other fields.
+	Findings []ProRedactionFinding `json:"findings"`
+
+	// TotalRedacted Total number of redactions applied across all fields of the document. A value repeated in
+	// several fields, such as `content` and a chunk of it, counts once for each.
+	TotalRedacted int32 `json:"total_redacted"`
+}
+
+// ProRoomResponse defines model for ProRoomResponse.
+type ProRoomResponse struct {
+	CreatedAt time.Time `json:"created_at"`
+	CreatedBy string    `json:"created_by"`
+
+	// DeletedAt Present on a deleted room only.
+	DeletedAt *time.Time `json:"deleted_at,omitempty"`
+
+	// DeletionToken Opaque identity of this deletion. Present on deleted rooms only.
+	DeletionToken *openapi_types.UUID `json:"deletion_token,omitempty"`
+	Description   *string             `json:"description,omitempty"`
+
+	// GuestCount The guests whose grant is in force. Null for a caller who cannot manage the members of the room.
+	GuestCount       *int64                `json:"guest_count,omitempty"`
+	Id               openapi_types.UUID    `json:"id"`
+	Name             string                `json:"name"`
+	ProjectId        openapi_types.UUID    `json:"project_id"`
+	PublicationState *PublicationStateName `json:"publication_state,omitempty"`
+
+	// RestorableUntil The end of the restore window. Present on a deleted room only.
+	RestorableUntil *time.Time `json:"restorable_until,omitempty"`
+
+	// Rights What the caller may do in the room. `role` is null for a caller with no grant on the room.
+	Rights    RoomRightsResponse `json:"rights"`
+	UpdatedAt time.Time          `json:"updated_at"`
+	Version   int64              `json:"version"`
+}
+
 // ProStructuredExtractionConfig LLM-driven structured extraction.
 //
 // When set, the worker passes the extracted document text and the supplied
 // JSON schema to an LLM provider (routed through liter-llm) and returns the
 // validated JSON on `ExtractionResult::structured_output`.
 type ProStructuredExtractionConfig struct {
+	// AllowPartialStructuredResult Opt in to a partial result. Defaults to false. When set, an answer that fails the schema
+	// is returned with a `structured_errors` list of the failed fields, blank values stay
+	// `null`, and the job ends `completed_with_errors` instead of failing.
+	AllowPartialStructuredResult *bool `json:"allow_partial_structured_result,omitempty"`
+
 	// Llm LLM provider + model configuration.
 	Llm ProLlmConfig `json:"llm"`
 
@@ -1361,6 +3761,225 @@ type ProStructuredExtractionConfig struct {
 
 	// Strict Strict mode — output must match the schema exactly (provider-dependent).
 	Strict *bool `json:"strict,omitempty"`
+}
+
+// ProTable Extracted table structure.
+//
+// Represents a table detected and extracted from a document (PDF, image, etc.).
+// Tables are converted to both structured cell data and Markdown format.
+type ProTable struct {
+	// BoundingBox Bounding box of the table's position in the page's coordinate frame. Only populated
+	// when position data is available from the producing extractor.
+	//
+	// The box always uses the same frame as the rest of the page's geometry:
+	//
+	// - On PDF pages, **PDF points with a bottom-left origin** in raw PDF user space
+	//   (x0=left, y0=bottom, x1=right, y1=top; y increases upward). The page frame record
+	//   (`pdf_page_coordinate_frames` / `metadata.additional.pdf_page_coordinate_frames`)
+	//   names the MediaBox lower-left origin (which may be non-zero or negative), unswapped
+	//   extent and `/Rotate`. Native PDF tables already use this frame; tables from OCR or
+	//   layout-detection routes are converted from their raster pixels into it, including
+	//   the MediaBox origin offset and the top-left to bottom-left flip.
+	// - On standalone image pages (a bare PNG/JPEG/TIFF with no backing PDF page), the
+	//   page frame is the processed OCR raster: **raster pixels with a top-left origin**
+	//   (x0=left, y0=top, x1=right, y1=bottom; y increases downward), matching
+	//   `OcrElement` geometry and the page's OCR coordinate frame.
+	// - Formats without page geometry leave this field `None`.
+	BoundingBox *BoundingBox `json:"bounding_box,omitempty"`
+
+	// CellAnnotations Inline equations and inline markup (emphasis, code, links, scripts, underline and
+	// strikethrough) of individual cells, for the cells that have one.
+	//
+	// Sparse and flat like `Table.cell_styles`: `cells` keeps the plain text, and
+	// `table_to_markdown` applies these on top of it. Entries are ordered by row and
+	// column.
+	CellAnnotations *[]TableCellAnnotation `json:"cell_annotations,omitempty"`
+
+	// CellStyles Paragraph styles carried by individual cells, for the cells that have one.
+	//
+	// Sparse and flat on purpose. A DOCX banner row -- row 0, one cell spanning the grid,
+	// styled `Heading1`..`Heading6` -- is what Word's navigation pane and a `TOC` field treat
+	// as the document outline, but as a table cell it reached consumers as anonymous text
+	// (GH#1587). `cells` keeps the bare text: prefixing it with `#` would put a markdown
+	// heading inside a table cell, which is invalid where it lands and would change text every
+	// existing consumer already reads. This list is the signal instead.
+	//
+	// Entries are only emitted for cells that actually carry a style, so an ordinary table
+	// serialises exactly as it did before. Indices are into `cells`.
+	CellStyles *[]TableCellStyle `json:"cell_styles,omitempty"`
+
+	// Cells Table cells as a 2D vector (rows × columns)
+	Cells [][]string `json:"cells"`
+
+	// Columns Declared column header labels for this fragment.
+	//
+	// These may describe the first row of `cells` or be inherited from a sibling
+	// fragment (see `table_id`) whose header row is absent here, so a single
+	// fragment is interpretable in isolation. `None` when no column headers
+	// could be determined.
+	Columns *[]string `json:"columns,omitempty"`
+
+	// HasHeader Whether the first row of `cells` can be a header row.
+	//
+	// `false` when the extractor proved the table has none (native-PDF, Org and Typst tables
+	// without a header row, CSV without a detected header): Markdown then has an empty header row
+	// and no cell is marked as a header. `true` does not by itself declare a header; `columns`
+	// does. Absent in JSON from earlier releases, which reads as `true`.
+	HasHeader *bool `json:"has_header,omitempty"`
+
+	// Markdown Markdown rendering of `cells`. Deprecated: read `cells`.
+	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
+	Markdown string `json:"markdown"`
+
+	// PageNumber Page number where the table was found (1-indexed)
+	PageNumber int32 `json:"page_number"`
+
+	// TableId Stable identifier shared by every `tables[]` entry that represents a
+	// fragment of the same physical table.
+	//
+	// Assigned deterministically by the extraction pipeline (e.g. a
+	// sequential `"table-N"` in document order); never derived from
+	// randomness or wall-clock time, so the same input document always
+	// produces the same ids. Consumers can use it to reconcile the markdown
+	// blocks in `content` / `pages[].content` / `chunks[].content` with the
+	// structured entries in `tables[]`. `None` when the extractor did not
+	// assign one.
+	//
+	// The id is not unique per entry. Fragments on one page are merged into a
+	// single entry, but a table that runs over a page break stays one entry per
+	// page. On PDF pages read from the text layer those entries share an id when
+	// the extractor builds the page structure (Markdown, Djot or HTML output,
+	// the document structure or element results); a plain-text extraction
+	// without it does not link them. They are linked only when they are the last and first tables of
+	// consecutive pages, have the same columns and left and right edges, have
+	// no body text or heading between them, and the later one repeats the
+	// header or, where there is no header to repeat, continues the cell types.
+	// Entries that are not linked can still belong to one table.
+	TableId *string `json:"table_id,omitempty"`
+}
+
+// ProTesseractConfig Tesseract OCR configuration.
+//
+// Provides fine-grained control over Tesseract OCR engine parameters.
+// Most users can use the defaults, but these settings allow optimization
+// for specific document types (invoices, handwriting, etc.).
+//
+// **This is the public-facing counterpart of `ocr::types::TesseractConfig`
+// (the internal, engine-facing representation with `u8`/`String` fields instead of
+// `i32`/`Vec<String>`).** They are two independent struct definitions bridged only by
+// an explicit `From<&TesseractConfig> for crate::ocr::types::TesseractConfig` impl in
+// `ocr/types.rs` — that conversion carries field *values* across, but each struct keeps
+// its own `Default` impl, and the conversion does nothing to keep those two defaults in
+// sync. Several production call sites (`extractors::image::apply_default_tesseract_psm`,
+// `configured_region_ocr`, `sparse_image_ocr_fallback_config`) construct *this* struct's
+// default and convert it, bypassing the internal struct's `Default` entirely — so if the
+// two defaults disagree, standalone image OCR silently uses this struct's value while
+// PDF-embedded OCR (which can reach the internal `Default` directly when no
+// `tesseract_config` is set) uses the other. When changing a default here, also update
+// `ocr::types::TesseractConfig::default`, and vice versa.
+type ProTesseractConfig struct {
+	// ClassifyUsePreAdaptedTemplates Use pre-adapted templates for character classification
+	ClassifyUsePreAdaptedTemplates *bool `json:"classify_use_pre_adapted_templates,omitempty"`
+
+	// EnableTableDetection Enable automatic table detection and reconstruction
+	EnableTableDetection *bool `json:"enable_table_detection,omitempty"`
+
+	// Language Deprecated: set `ocr.language`.
+	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
+	Language *[]string `json:"language,omitempty"`
+
+	// LanguageModelNgramOn Enable N-gram language model.
+	//
+	// Kept on by default (see default settings and
+	// `ocr::types::TesseractConfig::language_model_ngram_on` for the rationale);
+	// keep this field's default in sync with the internal struct's.
+	LanguageModelNgramOn *bool `json:"language_model_ngram_on,omitempty"`
+
+	// MinConfidence Minimum confidence threshold (0.0-100.0).
+	//
+	// Words with confidence below this threshold may be rejected or flagged.
+	MinConfidence *float64 `json:"min_confidence,omitempty"`
+
+	// Oem OCR Engine Mode (0-3).
+	//
+	// - 0: Legacy engine only
+	// - 1: Neural nets (LSTM) only (usually best)
+	// - 2: Legacy + LSTM
+	// - 3: Default (based on what's available)
+	Oem *int32 `json:"oem,omitempty"`
+
+	// OutputFormat Form of the recognized content. Default: `markdown`.
+	OutputFormat *TesseractOutputFormat `json:"output_format,omitempty"`
+
+	// Preprocessing Image preprocessing before recognition.
+	Preprocessing *ProImagePreprocessingConfig `json:"preprocessing,omitempty"`
+
+	// Psm Page Segmentation Mode (1-13).
+	//
+	// PSM 0 is rejected: Tesseract's `PSM_OSD_ONLY` performs orientation and script
+	// detection with no character recognition, so it cannot satisfy a text-extraction
+	// request and previously yielded an empty document (GH#1586).
+	//
+	// `None` (the default) means the caller made no explicit choice: the extraction
+	// pipeline applies its own context-appropriate PSM (whole-image PSM 11, vertical-
+	// language PSM 5, layout-region PSM 6, or the sparse-text retry's PSM 3) exactly as
+	// it would with no `TesseractConfig` at all — see issue #1573. Setting any other
+	// field on this struct no longer changes that behaviour.
+	//
+	// A rendered PDF page (`force_ocr` / `force_ocr_pages` / scanned-page OCR) that is one
+	// full-page scan gets the same whole-image PSM as standalone image OCR of that raster
+	// (11, or 5 for a vertical language), so the scan needs no explicit `psm` (GH#1786). A
+	// page that is not a scan, such as forced OCR of a vector page, keeps the engine's
+	// automatic-layout PSM (3).
+	//
+	// Common explicit values:
+	// - 3: Fully automatic page segmentation (native engine default)
+	// - 6: Assume a single uniform block of text (WASM engine default — avoids
+	//   layout-analysis hang)
+	// - 11: Sparse text with no particular order
+	Psm *int32 `json:"psm,omitempty"`
+
+	// TableColumnThreshold Column threshold for table detection (pixels)
+	TableColumnThreshold *int32 `json:"table_column_threshold,omitempty"`
+
+	// TableMinConfidence Minimum confidence threshold for table detection (0.0-1.0)
+	TableMinConfidence *float64 `json:"table_min_confidence,omitempty"`
+
+	// TableRowThresholdRatio Row threshold ratio for table detection (0.0-1.0)
+	TableRowThresholdRatio *float64 `json:"table_row_threshold_ratio,omitempty"`
+
+	// TesseditCharBlacklist Blacklist of forbidden characters (empty = none forbidden)
+	TesseditCharBlacklist *string `json:"tessedit_char_blacklist,omitempty"`
+
+	// TesseditCharWhitelist Whitelist of allowed characters (empty = all allowed)
+	TesseditCharWhitelist *string `json:"tessedit_char_whitelist,omitempty"`
+
+	// TesseditDontBlkrejGoodWds Don't reject good words during block-level processing
+	TesseditDontBlkrejGoodWds *bool `json:"tessedit_dont_blkrej_good_wds,omitempty"`
+
+	// TesseditDontRowrejGoodWds Don't reject good words during row-level processing
+	TesseditDontRowrejGoodWds *bool `json:"tessedit_dont_rowrej_good_wds,omitempty"`
+
+	// TesseditEnableDictCorrection Enable dictionary correction
+	TesseditEnableDictCorrection *bool `json:"tessedit_enable_dict_correction,omitempty"`
+
+	// TesseditUsePrimaryParamsModel Use primary language params model
+	TesseditUsePrimaryParamsModel *bool `json:"tessedit_use_primary_params_model,omitempty"`
+
+	// TextordSpaceSizeIsVariable Variable-width space detection
+	TextordSpaceSizeIsVariable *bool `json:"textord_space_size_is_variable,omitempty"`
+
+	// ThresholdingMethod Tesseract image-binarization method (0-2): 0 = Otsu (default), 1 = LeptonicaOtsu,
+	// 2 = Sauvola. Sent to Tesseract's integer `thresholding_method` engine variable.
+	//
+	// GH#1784: used to be a `bool` sent as `"true"`/`"false"`, silently ignored by
+	// Tesseract's integer parser. A config for the old field still deserializes: `false` ->
+	// `0` (Otsu, the prior no-op), `true` -> `1` (LeptonicaOtsu, the old "adaptive" doc).
+	ThresholdingMethod *int32 `json:"thresholding_method,omitempty"`
+
+	// UseCache Deprecated: set `ocr.backend_options.use_cache`.
+	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
+	UseCache *bool `json:"use_cache,omitempty"`
 }
 
 // ProUpdateSavedPresetRequest Request to update a saved preset.
@@ -1403,6 +4022,50 @@ type ProUpdateSavedPresetRequest struct {
 	SystemPrompt *string `json:"system_prompt,omitempty"`
 }
 
+// ProWebhookEvent Webhook event payload delivered to customer endpoints when a job reaches
+// a terminal status.
+//
+// This is the exact JSON body sent via HTTP POST to the webhook URL. When a
+// secret is configured the request carries an `X-Webhook-Signature` header
+// with the value `t=<unix seconds>,v1=<hex HMAC-SHA256>` over
+// `"<t>.<body>"`; reject a delivery whose `t` is older than five minutes.
+//
+// `results` is present only on `job.completed`, and only when the extraction
+// result fits in the body (100 KiB); otherwise fetch it from the job endpoint.
+// `status` is present only on a `job.completed` event of a job that ended
+// `completed_with_errors`. `error` is present only on `job.failed`.
+type ProWebhookEvent struct {
+	// Error Error details, present only on `job.failed`.
+	Error *WebhookEventError `json:"error,omitempty"`
+
+	// Event Which terminal status the job reached.
+	Event WebhookEventType `json:"event"`
+
+	// EventId Stable identity of this event. Every delivery attempt of one event
+	// carries the same id, so a receiver deduplicates on it.
+	EventId openapi_types.UUID `json:"event_id"`
+
+	// JobId The job that reached the terminal status. UUID for an extraction job,
+	// ULID for a RAG ingest/reindex/migrate job.
+	JobId string `json:"job_id"`
+
+	// Metadata Metadata from the webhook configuration, echoed back for correlation.
+	// Absent when the configuration carried none. Sorted, so the signed body
+	// is byte-identical on every delivery attempt.
+	Metadata *map[string]string `json:"metadata,omitempty"`
+
+	// Results The extraction result, present only on `job.completed` and only when it
+	// fits in the body. The shape is the `result` of `GET /v1/jobs/{id}`.
+	Results *map[string]interface{} `json:"results,omitempty"`
+
+	// Status `completed_with_errors` when the job set `allow_partial_structured_result` and returned
+	// fields that failed its schema; absent otherwise.
+	Status *ProJobStatus `json:"status,omitempty"`
+
+	// Timestamp RFC 3339 time at which the job reached the terminal status.
+	Timestamp time.Time `json:"timestamp"`
+}
+
 // ProjectInfo Project information in the login response.
 type ProjectInfo struct {
 	// Id Project UUID.
@@ -1420,6 +4083,9 @@ type ProjectInfo struct {
 type ProjectInvitationCapabilitiesResponse struct {
 	AllowOwnerRole bool `json:"allow_owner_role"`
 }
+
+// ProjectPermission defines model for ProjectPermission.
+type ProjectPermission string
 
 // ProjectResponse Project details, as returned by create/get/list.
 //
@@ -1461,6 +4127,14 @@ type ProjectResponse struct {
 	WebhookCount int32 `json:"webhook_count"`
 }
 
+// ProjectRoleResponse defines model for ProjectRoleResponse.
+type ProjectRoleResponse struct {
+	Description *string             `json:"description,omitempty"`
+	Id          openapi_types.UUID  `json:"id"`
+	Name        string              `json:"name"`
+	Permissions []ProjectPermission `json:"permissions"`
+}
+
 // RagConfigResponse A project's RAG configuration, as returned by `GET .../rag-config` and
 // `PUT .../rag-config`.
 //
@@ -1482,6 +4156,26 @@ type RagHealth struct {
 	// `/v1/rag/*` request 404s with `rag.disabled` regardless of any
 	// individual project's own RAG config.
 	Enabled bool `json:"enabled"`
+}
+
+// RankedDocumentHit defines model for RankedDocumentHit.
+type RankedDocumentHit struct {
+	DocumentId openapi_types.UUID `json:"document_id"`
+	Score      float32            `json:"score"`
+}
+
+// RankedDocumentRequest Search for documents in a certified direct collection using Unicode terms.
+type RankedDocumentRequest struct {
+	Query string `json:"query"`
+	TopK  *int32 `json:"top_k,omitempty"`
+}
+
+// RankedDocumentResponse defines model for RankedDocumentResponse.
+type RankedDocumentResponse struct {
+	Documents []RankedDocumentHit `json:"documents"`
+
+	// Mode Retrieve mode discriminant.
+	Mode RetrieveMode `json:"mode"`
 }
 
 // ReceiptState defines model for ReceiptState.
@@ -1508,11 +4202,23 @@ type RegistrationAttemptResponse struct {
 	Status     ReceiptState        `json:"status"`
 }
 
+// RestoreObservedRoomRequest Exact deleted room revision from an authorized catalog observation.
+type RestoreObservedRoomRequest struct {
+	DeletionToken openapi_types.UUID `json:"deletion_token"`
+}
+
 // SamlInfo SAML login configuration visible before authentication.
 type SamlInfo struct {
 	Enabled  bool   `json:"enabled"`
 	Label    string `json:"label"`
 	LoginUrl string `json:"login_url"`
+}
+
+// SavedPresetSourceRevision Exact saved source revision required when creating a reviewed copy.
+type SavedPresetSourceRevision struct {
+	Fingerprint string             `json:"fingerprint"`
+	PresetId    openapi_types.UUID `json:"preset_id"`
+	UpdatedAt   string             `json:"updated_at"`
 }
 
 // SetIntegrationSyncRequest defines model for SetIntegrationSyncRequest.
@@ -1529,6 +4235,110 @@ type SetRagConfigRequest struct {
 	Enabled bool `json:"enabled"`
 }
 
+// ShapefileAttributes Attribute table of a shapefile layer.
+type ShapefileAttributes struct {
+	// DeletedRecordCount Number of deleted records.
+	DeletedRecordCount int64 `json:"deleted_record_count"`
+
+	// Fields Attribute fields.
+	Fields []ShapefileField `json:"fields"`
+
+	// RecordCount Number of live records.
+	RecordCount int64 `json:"record_count"`
+}
+
+// ShapefileBounds Extent declared in a shapefile header.
+type ShapefileBounds struct {
+	// M `[min, max]` of the measure, when the file holds one.
+	M *[]float64 `json:"m,omitempty"`
+
+	// X `[min, max]` of x.
+	X *[]float64 `json:"x,omitempty"`
+
+	// Y `[min, max]` of y.
+	Y *[]float64 `json:"y,omitempty"`
+
+	// Z `[min, max]` of z, for a shape type with z.
+	Z *[]float64 `json:"z,omitempty"`
+}
+
+// ShapefileCrs Coordinate reference system named by a `.prj` file.
+type ShapefileCrs struct {
+	// Epsg EPSG code, when the file states one.
+	Epsg *int32 `json:"epsg,omitempty"`
+
+	// Name Name of the system.
+	Name string `json:"name"`
+
+	// Type Kind of system, such as `projected`.
+	Type string `json:"type"`
+}
+
+// ShapefileField One attribute field of a shapefile layer.
+type ShapefileField struct {
+	// Decimals Decimal places.
+	Decimals int32 `json:"decimals"`
+
+	// Length Field length in bytes.
+	Length int64 `json:"length"`
+
+	// Name Field name.
+	Name string `json:"name"`
+
+	// Type Field type name.
+	Type string `json:"type"`
+}
+
+// ShapefileGeometry Geometry summary of a `.shp` file.
+type ShapefileGeometry struct {
+	// Bounds Declared extent.
+	Bounds ShapefileBounds `json:"bounds"`
+
+	// FeatureCount Number of records.
+	FeatureCount int64 `json:"feature_count"`
+
+	// GeometryType Shape type name.
+	GeometryType string `json:"geometry_type"`
+
+	// NullFeatureCount Number of null shapes.
+	NullFeatureCount int64 `json:"null_feature_count"`
+
+	// PointCount Number of points.
+	PointCount int64 `json:"point_count"`
+}
+
+// ShapefileLayer One layer of a zipped shapefile bundle.
+type ShapefileLayer struct {
+	// Attributes Attribute table.
+	Attributes *ShapefileAttributes `json:"attributes,omitempty"`
+
+	// Crs Coordinate reference system.
+	Crs *ShapefileCrs `json:"crs,omitempty"`
+
+	// Dbf Name of the `.dbf` member.
+	Dbf *string `json:"dbf,omitempty"`
+
+	// Geometry Geometry summary.
+	Geometry ShapefileGeometry `json:"geometry"`
+
+	// Shp Name of the `.shp` member.
+	Shp string `json:"shp"`
+}
+
+// ShapefileMetadata Summary of a shapefile: `geometry` for a lone `.shp`, `layers` for a bundle.
+type ShapefileMetadata struct {
+	FormatType ShapefileMetadataFormatType `json:"format_type"`
+
+	// Geometry Geometry summary of a lone `.shp`.
+	Geometry *ShapefileGeometry `json:"geometry,omitempty"`
+
+	// Layers Layers of a zipped bundle.
+	Layers *[]ShapefileLayer `json:"layers,omitempty"`
+}
+
+// ShapefileMetadataFormatType defines model for ShapefileMetadata.FormatType.
+type ShapefileMetadataFormatType string
+
 // SignedOriginalPolicyRequest defines model for SignedOriginalPolicyRequest.
 type SignedOriginalPolicyRequest struct {
 	Enabled bool `json:"enabled"`
@@ -1538,6 +4348,22 @@ type SignedOriginalPolicyRequest struct {
 type SignedOriginalPolicyResponse struct {
 	Enabled     bool  `json:"enabled"`
 	RoomVersion int64 `json:"room_version"`
+}
+
+// SourceInfo The input a document was extracted from.
+type SourceInfo struct {
+	// FinalUri The path or URL that was read after resolving the URI and following redirects.
+	FinalUri string `json:"final_uri"`
+
+	// Index Position of the input in the call, starting at 0. Documents found by following links are
+	// numbered after the original inputs.
+	Index int64 `json:"index"`
+
+	// Kind How the input was read: `bytes`, `uri`, `url_document` or `url_page`.
+	Kind string `json:"kind"`
+
+	// Uri The URI or file name of the input, or `<bytes>` for unnamed bytes.
+	Uri string `json:"uri"`
 }
 
 // StructuredExtractionHealth Whether structured extraction can run on this deployment without a model in the request.
@@ -1552,6 +4378,37 @@ type StructuredExtractionHealth struct {
 	// then needs no structured-extraction model of its own.
 	PresetPipelineConfigured bool `json:"preset_pipeline_configured"`
 }
+
+// StructuredFieldError One schema failure of a partial structured result.
+type StructuredFieldError struct {
+	// Field JSON Pointer of the failed field, `null` when the failure names no single field.
+	Field *string `json:"field"`
+
+	// Message What the schema rejected.
+	Message string `json:"message"`
+}
+
+// TableCellAnnotation An inline annotation of a single table cell's text, located by grid position.
+//
+// `annotation` holds byte offsets into `cells[row][col]`. See `Table.cell_annotations`.
+type TableCellAnnotation struct {
+	// Annotation The annotated byte range and its kind.
+	Annotation TextAnnotation `json:"annotation"`
+
+	// Col Zero-indexed column of the annotated cell.
+	Col int32 `json:"col"`
+
+	// Row Zero-indexed row of the annotated cell.
+	Row int32 `json:"row"`
+}
+
+// TesseractOutputFormat The form Tesseract's read of a page is returned in.
+type TesseractOutputFormat string
+
+// TextLayerImagePolicy What happens to embedded PDF images on pages that have a usable native text layer.
+//
+// Scanned, image-only and forced-OCR pages are not affected.
+type TextLayerImagePolicy string
 
 // UpdateProjectRequest Request to rename an existing project.
 type UpdateProjectRequest struct {
@@ -1572,6 +4429,27 @@ type UserInfo struct {
 
 	// UserId User id from the identity provider (OIDC `sub`).
 	UserId string `json:"user_id"`
+}
+
+// ListDocumentVersionsParams defines parameters for ListDocumentVersions.
+type ListDocumentVersionsParams struct {
+	// Limit Maximum versions to return (default 50, max 200)
+	Limit *int32 `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Offset Versions to skip (default 0, max 1,000,000)
+	Offset *int32 `form:"offset,omitempty" json:"offset,omitempty"`
+
+	// XProjectID Optional authorized project UUID. Repeated headers are rejected.
+	XProjectID *openapi_types.UUID `json:"X-Project-ID,omitempty"`
+}
+
+// GetCaptioningCapabilitiesParams defines parameters for GetCaptioningCapabilities.
+type GetCaptioningCapabilitiesParams struct {
+	// ProjectId Selected project; defaults to the project in the signed session
+	ProjectId *openapi_types.UUID `form:"project_id,omitempty" json:"project_id,omitempty"`
+
+	// XProjectID Optional authorized project UUID; must match project_id if both are supplied
+	XProjectID *openapi_types.UUID `json:"X-Project-ID,omitempty"`
 }
 
 // GetClassificationCapabilitiesParams defines parameters for GetClassificationCapabilities.
@@ -1666,6 +4544,11 @@ type ListApiKeysParams struct {
 	Offset *int64 `form:"offset,omitempty" json:"offset,omitempty"`
 }
 
+// CreateRoleBoundApiKeyParams defines parameters for CreateRoleBoundApiKey.
+type CreateRoleBoundApiKeyParams struct {
+	XProjectID *openapi_types.UUID `json:"X-Project-ID,omitempty"`
+}
+
 // ListIntegrationsParams defines parameters for ListIntegrations.
 type ListIntegrationsParams struct {
 	// Limit Page size. A value outside 1..=1000 is rejected with a 400, on both
@@ -1742,6 +4625,51 @@ type RemoveProjectMemberParams struct {
 	XProjectID *openapi_types.UUID `json:"X-Project-ID,omitempty"`
 }
 
+// ListProjectRolesParams defines parameters for ListProjectRoles.
+type ListProjectRolesParams struct {
+	// Limit Page size. A value outside 1..=1000 is rejected with a 400, on both
+	// tiers.
+	Limit *int64 `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Offset Number of items to skip. A negative value is rejected with a 400; a
+	// value above 1,000,000 is accepted but clamped to 1,000,000, which
+	// selects an empty page rather than erroring.
+	Offset     *int64              `form:"offset,omitempty" json:"offset,omitempty"`
+	XProjectID *openapi_types.UUID `json:"X-Project-ID,omitempty"`
+}
+
+// CreateProjectRoleParams defines parameters for CreateProjectRole.
+type CreateProjectRoleParams struct {
+	XProjectID *openapi_types.UUID `json:"X-Project-ID,omitempty"`
+}
+
+// DocumentsAvailabilityParams defines parameters for DocumentsAvailability.
+type DocumentsAvailabilityParams struct {
+	// XProjectID The explicitly selected project
+	XProjectID openapi_types.UUID `json:"X-Project-ID"`
+
+	// XCollectionID When supplied, availability is false unless it matches the current collection at the named path
+	XCollectionID *openapi_types.UUID `json:"X-Collection-ID,omitempty"`
+}
+
+// RetrieveDocumentsParams defines parameters for RetrieveDocuments.
+type RetrieveDocumentsParams struct {
+	// XProjectID Required for a human session. For an API key, must name its project when supplied
+	XProjectID *openapi_types.UUID `json:"X-Project-ID,omitempty"`
+
+	// XCollectionID When supplied, must match the current collection at the named path
+	XCollectionID *openapi_types.UUID `json:"X-Collection-ID,omitempty"`
+}
+
+// RemoveRoomItemAtRevisionParams defines parameters for RemoveRoomItemAtRevision.
+type RemoveRoomItemAtRevisionParams struct {
+	// IfMatch The room revision as one quoted positive decimal
+	IfMatch string `json:"If-Match"`
+
+	// XProjectID Optional authorized project UUID. Defaults to the project in the session.
+	XProjectID *openapi_types.UUID `json:"X-Project-ID,omitempty"`
+}
+
 // ApproveRoomPublicationParams defines parameters for ApproveRoomPublication.
 type ApproveRoomPublicationParams struct {
 	// XProjectID Optional authorized project UUID. Defaults to the project in the session.
@@ -1749,6 +4677,12 @@ type ApproveRoomPublicationParams struct {
 
 	// IfMatch Room version shown by the publication settings
 	IfMatch string `json:"If-Match"`
+}
+
+// RestoreObservedRoomParams defines parameters for RestoreObservedRoom.
+type RestoreObservedRoomParams struct {
+	// XProjectID Optional authorized project UUID. Defaults to the project in the session.
+	XProjectID *openapi_types.UUID `json:"X-Project-ID,omitempty"`
 }
 
 // GetRoomSignedOriginalPolicyParams defines parameters for GetRoomSignedOriginalPolicy.
@@ -1786,6 +4720,9 @@ type UpdateProjectJSONRequestBody = UpdateProjectRequest
 // CreateApiKeyJSONRequestBody defines body for CreateApiKey for application/json ContentType.
 type CreateApiKeyJSONRequestBody = CreateApiKeyRequest
 
+// CreateRoleBoundApiKeyJSONRequestBody defines body for CreateRoleBoundApiKey for application/json ContentType.
+type CreateRoleBoundApiKeyJSONRequestBody = CreateRoleBoundApiKeyRequest
+
 // CreateIntegrationJSONRequestBody defines body for CreateIntegration for application/json ContentType.
 type CreateIntegrationJSONRequestBody = CreateIntegrationRequest
 
@@ -1801,11 +4738,360 @@ type InviteUserJSONRequestBody = CreateInvitationRequest
 // SetRagConfigJSONRequestBody defines body for SetRagConfig for application/json ContentType.
 type SetRagConfigJSONRequestBody = SetRagConfigRequest
 
+// CreateProjectRoleJSONRequestBody defines body for CreateProjectRole for application/json ContentType.
+type CreateProjectRoleJSONRequestBody = CreateProjectRoleRequest
+
+// RetrieveDocumentsJSONRequestBody defines body for RetrieveDocuments for application/json ContentType.
+type RetrieveDocumentsJSONRequestBody = RankedDocumentRequest
+
 // ApproveRoomPublicationJSONRequestBody defines body for ApproveRoomPublication for application/json ContentType.
 type ApproveRoomPublicationJSONRequestBody = ApprovePublicationRequest
 
+// RestoreObservedRoomJSONRequestBody defines body for RestoreObservedRoom for application/json ContentType.
+type RestoreObservedRoomJSONRequestBody = RestoreObservedRoomRequest
+
 // SetRoomSignedOriginalPolicyJSONRequestBody defines body for SetRoomSignedOriginalPolicy for application/json ContentType.
 type SetRoomSignedOriginalPolicyJSONRequestBody = SignedOriginalPolicyRequest
+
+// Getter for additional properties for ProJobResultDocument. Returns the specified
+// element and whether it was found
+func (a ProJobResultDocument) Get(fieldName string) (value interface{}, found bool) {
+	if a.AdditionalProperties != nil {
+		value, found = a.AdditionalProperties[fieldName]
+	}
+	return
+}
+
+// Setter for additional properties for ProJobResultDocument
+func (a *ProJobResultDocument) Set(fieldName string, value interface{}) {
+	if a.AdditionalProperties == nil {
+		a.AdditionalProperties = make(map[string]interface{})
+	}
+	a.AdditionalProperties[fieldName] = value
+}
+
+// Override default JSON handling for ProJobResultDocument to handle AdditionalProperties
+func (a *ProJobResultDocument) UnmarshalJSON(b []byte) error {
+	object := make(map[string]json.RawMessage)
+	err := json.Unmarshal(b, &object)
+	if err != nil {
+		return err
+	}
+
+	if raw, found := object["chunks"]; found {
+		err = json.Unmarshal(raw, &a.Chunks)
+		if err != nil {
+			return fmt.Errorf("error reading 'chunks': %w", err)
+		}
+		delete(object, "chunks")
+	}
+
+	if raw, found := object["content"]; found {
+		err = json.Unmarshal(raw, &a.Content)
+		if err != nil {
+			return fmt.Errorf("error reading 'content': %w", err)
+		}
+		delete(object, "content")
+	}
+
+	if raw, found := object["counts"]; found {
+		err = json.Unmarshal(raw, &a.Counts)
+		if err != nil {
+			return fmt.Errorf("error reading 'counts': %w", err)
+		}
+		delete(object, "counts")
+	}
+
+	if raw, found := object["detected_languages"]; found {
+		err = json.Unmarshal(raw, &a.DetectedLanguages)
+		if err != nil {
+			return fmt.Errorf("error reading 'detected_languages': %w", err)
+		}
+		delete(object, "detected_languages")
+	}
+
+	if raw, found := object["extracted_keywords"]; found {
+		err = json.Unmarshal(raw, &a.ExtractedKeywords)
+		if err != nil {
+			return fmt.Errorf("error reading 'extracted_keywords': %w", err)
+		}
+		delete(object, "extracted_keywords")
+	}
+
+	if raw, found := object["extraction_method"]; found {
+		err = json.Unmarshal(raw, &a.ExtractionMethod)
+		if err != nil {
+			return fmt.Errorf("error reading 'extraction_method': %w", err)
+		}
+		delete(object, "extraction_method")
+	}
+
+	if raw, found := object["metadata"]; found {
+		err = json.Unmarshal(raw, &a.Metadata)
+		if err != nil {
+			return fmt.Errorf("error reading 'metadata': %w", err)
+		}
+		delete(object, "metadata")
+	}
+
+	if raw, found := object["mime_type"]; found {
+		err = json.Unmarshal(raw, &a.MimeType)
+		if err != nil {
+			return fmt.Errorf("error reading 'mime_type': %w", err)
+		}
+		delete(object, "mime_type")
+	}
+
+	if raw, found := object["processing_warnings"]; found {
+		err = json.Unmarshal(raw, &a.ProcessingWarnings)
+		if err != nil {
+			return fmt.Errorf("error reading 'processing_warnings': %w", err)
+		}
+		delete(object, "processing_warnings")
+	}
+
+	if raw, found := object["quality_score"]; found {
+		err = json.Unmarshal(raw, &a.QualityScore)
+		if err != nil {
+			return fmt.Errorf("error reading 'quality_score': %w", err)
+		}
+		delete(object, "quality_score")
+	}
+
+	if raw, found := object["structured_errors"]; found {
+		err = json.Unmarshal(raw, &a.StructuredErrors)
+		if err != nil {
+			return fmt.Errorf("error reading 'structured_errors': %w", err)
+		}
+		delete(object, "structured_errors")
+	}
+
+	if raw, found := object["structured_output"]; found {
+		err = json.Unmarshal(raw, &a.StructuredOutput)
+		if err != nil {
+			return fmt.Errorf("error reading 'structured_output': %w", err)
+		}
+		delete(object, "structured_output")
+	}
+
+	if raw, found := object["tables"]; found {
+		err = json.Unmarshal(raw, &a.Tables)
+		if err != nil {
+			return fmt.Errorf("error reading 'tables': %w", err)
+		}
+		delete(object, "tables")
+	}
+
+	if len(object) != 0 {
+		a.AdditionalProperties = make(map[string]interface{})
+		for fieldName, fieldBuf := range object {
+			var fieldVal interface{}
+			err := json.Unmarshal(fieldBuf, &fieldVal)
+			if err != nil {
+				return fmt.Errorf("error unmarshaling field %s: %w", fieldName, err)
+			}
+			a.AdditionalProperties[fieldName] = fieldVal
+		}
+	}
+	return nil
+}
+
+// Override default JSON handling for ProJobResultDocument to handle AdditionalProperties
+func (a ProJobResultDocument) MarshalJSON() ([]byte, error) {
+	var err error
+	object := make(map[string]json.RawMessage)
+
+	if a.Chunks != nil {
+		object["chunks"], err = json.Marshal(a.Chunks)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'chunks': %w", err)
+		}
+	}
+
+	object["content"], err = json.Marshal(a.Content)
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling 'content': %w", err)
+	}
+
+	object["counts"], err = json.Marshal(a.Counts)
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling 'counts': %w", err)
+	}
+
+	if a.DetectedLanguages != nil {
+		object["detected_languages"], err = json.Marshal(a.DetectedLanguages)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'detected_languages': %w", err)
+		}
+	}
+
+	if a.ExtractedKeywords != nil {
+		object["extracted_keywords"], err = json.Marshal(a.ExtractedKeywords)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'extracted_keywords': %w", err)
+		}
+	}
+
+	if a.ExtractionMethod != nil {
+		object["extraction_method"], err = json.Marshal(a.ExtractionMethod)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'extraction_method': %w", err)
+		}
+	}
+
+	if a.Metadata != nil {
+		object["metadata"], err = json.Marshal(a.Metadata)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'metadata': %w", err)
+		}
+	}
+
+	object["mime_type"], err = json.Marshal(a.MimeType)
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling 'mime_type': %w", err)
+	}
+
+	if a.ProcessingWarnings != nil {
+		object["processing_warnings"], err = json.Marshal(a.ProcessingWarnings)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'processing_warnings': %w", err)
+		}
+	}
+
+	if a.QualityScore != nil {
+		object["quality_score"], err = json.Marshal(a.QualityScore)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'quality_score': %w", err)
+		}
+	}
+
+	if a.StructuredErrors != nil {
+		object["structured_errors"], err = json.Marshal(a.StructuredErrors)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'structured_errors': %w", err)
+		}
+	}
+
+	if a.StructuredOutput != nil {
+		object["structured_output"], err = json.Marshal(a.StructuredOutput)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'structured_output': %w", err)
+		}
+	}
+
+	if a.Tables != nil {
+		object["tables"], err = json.Marshal(a.Tables)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'tables': %w", err)
+		}
+	}
+
+	for fieldName, field := range a.AdditionalProperties {
+		object[fieldName], err = json.Marshal(field)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling '%s': %w", fieldName, err)
+		}
+	}
+	return json.Marshal(object)
+}
+
+// AsExtractionNer0 returns the union data inside the ExtractionNer as a ExtractionNer0
+func (t ExtractionNer) AsExtractionNer0() (ExtractionNer0, error) {
+	var body ExtractionNer0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromExtractionNer0 overwrites any union data inside the ExtractionNer as the provided ExtractionNer0
+func (t *ExtractionNer) FromExtractionNer0(v ExtractionNer0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeExtractionNer0 performs a merge with any union data inside the ExtractionNer, using the provided ExtractionNer0
+func (t *ExtractionNer) MergeExtractionNer0(v ExtractionNer0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsExtractionNer1 returns the union data inside the ExtractionNer as a ExtractionNer1
+func (t ExtractionNer) AsExtractionNer1() (ExtractionNer1, error) {
+	var body ExtractionNer1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromExtractionNer1 overwrites any union data inside the ExtractionNer as the provided ExtractionNer1
+func (t *ExtractionNer) FromExtractionNer1(v ExtractionNer1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeExtractionNer1 performs a merge with any union data inside the ExtractionNer, using the provided ExtractionNer1
+func (t *ExtractionNer) MergeExtractionNer1(v ExtractionNer1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t ExtractionNer) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *ExtractionNer) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsExtractionSummarization0 returns the union data inside the ExtractionSummarization as a ExtractionSummarization0
+func (t ExtractionSummarization) AsExtractionSummarization0() (ExtractionSummarization0, error) {
+	var body ExtractionSummarization0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromExtractionSummarization0 overwrites any union data inside the ExtractionSummarization as the provided ExtractionSummarization0
+func (t *ExtractionSummarization) FromExtractionSummarization0(v ExtractionSummarization0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeExtractionSummarization0 performs a merge with any union data inside the ExtractionSummarization, using the provided ExtractionSummarization0
+func (t *ExtractionSummarization) MergeExtractionSummarization0(v ExtractionSummarization0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t ExtractionSummarization) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *ExtractionSummarization) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
 
 // AsProExtractRequest0 returns the union data inside the ProExtractRequest as a ProExtractRequest0
 func (t ProExtractRequest) AsProExtractRequest0() (ProExtractRequest0, error) {
@@ -1970,6 +5256,821 @@ func (t *ProExtractRequest) UnmarshalJSON(b []byte) error {
 		}
 	}
 
+	return err
+}
+
+// AsPdfMetadata returns the union data inside the ProFormatMetadata as a PdfMetadata
+func (t ProFormatMetadata) AsPdfMetadata() (PdfMetadata, error) {
+	var body PdfMetadata
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromPdfMetadata overwrites any union data inside the ProFormatMetadata as the provided PdfMetadata
+func (t *ProFormatMetadata) FromPdfMetadata(v PdfMetadata) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergePdfMetadata performs a merge with any union data inside the ProFormatMetadata, using the provided PdfMetadata
+func (t *ProFormatMetadata) MergePdfMetadata(v PdfMetadata) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsDocxMetadata returns the union data inside the ProFormatMetadata as a DocxMetadata
+func (t ProFormatMetadata) AsDocxMetadata() (DocxMetadata, error) {
+	var body DocxMetadata
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromDocxMetadata overwrites any union data inside the ProFormatMetadata as the provided DocxMetadata
+func (t *ProFormatMetadata) FromDocxMetadata(v DocxMetadata) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeDocxMetadata performs a merge with any union data inside the ProFormatMetadata, using the provided DocxMetadata
+func (t *ProFormatMetadata) MergeDocxMetadata(v DocxMetadata) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsExcelMetadata returns the union data inside the ProFormatMetadata as a ExcelMetadata
+func (t ProFormatMetadata) AsExcelMetadata() (ExcelMetadata, error) {
+	var body ExcelMetadata
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromExcelMetadata overwrites any union data inside the ProFormatMetadata as the provided ExcelMetadata
+func (t *ProFormatMetadata) FromExcelMetadata(v ExcelMetadata) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeExcelMetadata performs a merge with any union data inside the ProFormatMetadata, using the provided ExcelMetadata
+func (t *ProFormatMetadata) MergeExcelMetadata(v ExcelMetadata) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsEmailMetadata returns the union data inside the ProFormatMetadata as a EmailMetadata
+func (t ProFormatMetadata) AsEmailMetadata() (EmailMetadata, error) {
+	var body EmailMetadata
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromEmailMetadata overwrites any union data inside the ProFormatMetadata as the provided EmailMetadata
+func (t *ProFormatMetadata) FromEmailMetadata(v EmailMetadata) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeEmailMetadata performs a merge with any union data inside the ProFormatMetadata, using the provided EmailMetadata
+func (t *ProFormatMetadata) MergeEmailMetadata(v EmailMetadata) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsPptxMetadata returns the union data inside the ProFormatMetadata as a PptxMetadata
+func (t ProFormatMetadata) AsPptxMetadata() (PptxMetadata, error) {
+	var body PptxMetadata
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromPptxMetadata overwrites any union data inside the ProFormatMetadata as the provided PptxMetadata
+func (t *ProFormatMetadata) FromPptxMetadata(v PptxMetadata) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergePptxMetadata performs a merge with any union data inside the ProFormatMetadata, using the provided PptxMetadata
+func (t *ProFormatMetadata) MergePptxMetadata(v PptxMetadata) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsArchiveMetadata returns the union data inside the ProFormatMetadata as a ArchiveMetadata
+func (t ProFormatMetadata) AsArchiveMetadata() (ArchiveMetadata, error) {
+	var body ArchiveMetadata
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromArchiveMetadata overwrites any union data inside the ProFormatMetadata as the provided ArchiveMetadata
+func (t *ProFormatMetadata) FromArchiveMetadata(v ArchiveMetadata) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeArchiveMetadata performs a merge with any union data inside the ProFormatMetadata, using the provided ArchiveMetadata
+func (t *ProFormatMetadata) MergeArchiveMetadata(v ArchiveMetadata) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsProImageMetadata returns the union data inside the ProFormatMetadata as a ProImageMetadata
+func (t ProFormatMetadata) AsProImageMetadata() (ProImageMetadata, error) {
+	var body ProImageMetadata
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromProImageMetadata overwrites any union data inside the ProFormatMetadata as the provided ProImageMetadata
+func (t *ProFormatMetadata) FromProImageMetadata(v ProImageMetadata) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeProImageMetadata performs a merge with any union data inside the ProFormatMetadata, using the provided ProImageMetadata
+func (t *ProFormatMetadata) MergeProImageMetadata(v ProImageMetadata) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsXmlMetadata returns the union data inside the ProFormatMetadata as a XmlMetadata
+func (t ProFormatMetadata) AsXmlMetadata() (XmlMetadata, error) {
+	var body XmlMetadata
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromXmlMetadata overwrites any union data inside the ProFormatMetadata as the provided XmlMetadata
+func (t *ProFormatMetadata) FromXmlMetadata(v XmlMetadata) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeXmlMetadata performs a merge with any union data inside the ProFormatMetadata, using the provided XmlMetadata
+func (t *ProFormatMetadata) MergeXmlMetadata(v XmlMetadata) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsTextMetadata returns the union data inside the ProFormatMetadata as a TextMetadata
+func (t ProFormatMetadata) AsTextMetadata() (TextMetadata, error) {
+	var body TextMetadata
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromTextMetadata overwrites any union data inside the ProFormatMetadata as the provided TextMetadata
+func (t *ProFormatMetadata) FromTextMetadata(v TextMetadata) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeTextMetadata performs a merge with any union data inside the ProFormatMetadata, using the provided TextMetadata
+func (t *ProFormatMetadata) MergeTextMetadata(v TextMetadata) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsHtmlMetadata returns the union data inside the ProFormatMetadata as a HtmlMetadata
+func (t ProFormatMetadata) AsHtmlMetadata() (HtmlMetadata, error) {
+	var body HtmlMetadata
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromHtmlMetadata overwrites any union data inside the ProFormatMetadata as the provided HtmlMetadata
+func (t *ProFormatMetadata) FromHtmlMetadata(v HtmlMetadata) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeHtmlMetadata performs a merge with any union data inside the ProFormatMetadata, using the provided HtmlMetadata
+func (t *ProFormatMetadata) MergeHtmlMetadata(v HtmlMetadata) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsOcrMetadata returns the union data inside the ProFormatMetadata as a OcrMetadata
+func (t ProFormatMetadata) AsOcrMetadata() (OcrMetadata, error) {
+	var body OcrMetadata
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromOcrMetadata overwrites any union data inside the ProFormatMetadata as the provided OcrMetadata
+func (t *ProFormatMetadata) FromOcrMetadata(v OcrMetadata) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeOcrMetadata performs a merge with any union data inside the ProFormatMetadata, using the provided OcrMetadata
+func (t *ProFormatMetadata) MergeOcrMetadata(v OcrMetadata) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsCsvMetadata returns the union data inside the ProFormatMetadata as a CsvMetadata
+func (t ProFormatMetadata) AsCsvMetadata() (CsvMetadata, error) {
+	var body CsvMetadata
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCsvMetadata overwrites any union data inside the ProFormatMetadata as the provided CsvMetadata
+func (t *ProFormatMetadata) FromCsvMetadata(v CsvMetadata) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCsvMetadata performs a merge with any union data inside the ProFormatMetadata, using the provided CsvMetadata
+func (t *ProFormatMetadata) MergeCsvMetadata(v CsvMetadata) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsBibtexMetadata returns the union data inside the ProFormatMetadata as a BibtexMetadata
+func (t ProFormatMetadata) AsBibtexMetadata() (BibtexMetadata, error) {
+	var body BibtexMetadata
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromBibtexMetadata overwrites any union data inside the ProFormatMetadata as the provided BibtexMetadata
+func (t *ProFormatMetadata) FromBibtexMetadata(v BibtexMetadata) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeBibtexMetadata performs a merge with any union data inside the ProFormatMetadata, using the provided BibtexMetadata
+func (t *ProFormatMetadata) MergeBibtexMetadata(v BibtexMetadata) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsCitationMetadata returns the union data inside the ProFormatMetadata as a CitationMetadata
+func (t ProFormatMetadata) AsCitationMetadata() (CitationMetadata, error) {
+	var body CitationMetadata
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCitationMetadata overwrites any union data inside the ProFormatMetadata as the provided CitationMetadata
+func (t *ProFormatMetadata) FromCitationMetadata(v CitationMetadata) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCitationMetadata performs a merge with any union data inside the ProFormatMetadata, using the provided CitationMetadata
+func (t *ProFormatMetadata) MergeCitationMetadata(v CitationMetadata) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsFictionBookMetadata returns the union data inside the ProFormatMetadata as a FictionBookMetadata
+func (t ProFormatMetadata) AsFictionBookMetadata() (FictionBookMetadata, error) {
+	var body FictionBookMetadata
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromFictionBookMetadata overwrites any union data inside the ProFormatMetadata as the provided FictionBookMetadata
+func (t *ProFormatMetadata) FromFictionBookMetadata(v FictionBookMetadata) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeFictionBookMetadata performs a merge with any union data inside the ProFormatMetadata, using the provided FictionBookMetadata
+func (t *ProFormatMetadata) MergeFictionBookMetadata(v FictionBookMetadata) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsDbfMetadata returns the union data inside the ProFormatMetadata as a DbfMetadata
+func (t ProFormatMetadata) AsDbfMetadata() (DbfMetadata, error) {
+	var body DbfMetadata
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromDbfMetadata overwrites any union data inside the ProFormatMetadata as the provided DbfMetadata
+func (t *ProFormatMetadata) FromDbfMetadata(v DbfMetadata) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeDbfMetadata performs a merge with any union data inside the ProFormatMetadata, using the provided DbfMetadata
+func (t *ProFormatMetadata) MergeDbfMetadata(v DbfMetadata) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsEpubMetadata returns the union data inside the ProFormatMetadata as a EpubMetadata
+func (t ProFormatMetadata) AsEpubMetadata() (EpubMetadata, error) {
+	var body EpubMetadata
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromEpubMetadata overwrites any union data inside the ProFormatMetadata as the provided EpubMetadata
+func (t *ProFormatMetadata) FromEpubMetadata(v EpubMetadata) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeEpubMetadata performs a merge with any union data inside the ProFormatMetadata, using the provided EpubMetadata
+func (t *ProFormatMetadata) MergeEpubMetadata(v EpubMetadata) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsJatsMetadata returns the union data inside the ProFormatMetadata as a JatsMetadata
+func (t ProFormatMetadata) AsJatsMetadata() (JatsMetadata, error) {
+	var body JatsMetadata
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromJatsMetadata overwrites any union data inside the ProFormatMetadata as the provided JatsMetadata
+func (t *ProFormatMetadata) FromJatsMetadata(v JatsMetadata) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeJatsMetadata performs a merge with any union data inside the ProFormatMetadata, using the provided JatsMetadata
+func (t *ProFormatMetadata) MergeJatsMetadata(v JatsMetadata) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsPstMetadata returns the union data inside the ProFormatMetadata as a PstMetadata
+func (t ProFormatMetadata) AsPstMetadata() (PstMetadata, error) {
+	var body PstMetadata
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromPstMetadata overwrites any union data inside the ProFormatMetadata as the provided PstMetadata
+func (t *ProFormatMetadata) FromPstMetadata(v PstMetadata) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergePstMetadata performs a merge with any union data inside the ProFormatMetadata, using the provided PstMetadata
+func (t *ProFormatMetadata) MergePstMetadata(v PstMetadata) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsAudioMetadata returns the union data inside the ProFormatMetadata as a AudioMetadata
+func (t ProFormatMetadata) AsAudioMetadata() (AudioMetadata, error) {
+	var body AudioMetadata
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromAudioMetadata overwrites any union data inside the ProFormatMetadata as the provided AudioMetadata
+func (t *ProFormatMetadata) FromAudioMetadata(v AudioMetadata) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeAudioMetadata performs a merge with any union data inside the ProFormatMetadata, using the provided AudioMetadata
+func (t *ProFormatMetadata) MergeAudioMetadata(v AudioMetadata) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsCodeMetadata returns the union data inside the ProFormatMetadata as a CodeMetadata
+func (t ProFormatMetadata) AsCodeMetadata() (CodeMetadata, error) {
+	var body CodeMetadata
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCodeMetadata overwrites any union data inside the ProFormatMetadata as the provided CodeMetadata
+func (t *ProFormatMetadata) FromCodeMetadata(v CodeMetadata) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCodeMetadata performs a merge with any union data inside the ProFormatMetadata, using the provided CodeMetadata
+func (t *ProFormatMetadata) MergeCodeMetadata(v CodeMetadata) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGeoJsonMetadata returns the union data inside the ProFormatMetadata as a GeoJsonMetadata
+func (t ProFormatMetadata) AsGeoJsonMetadata() (GeoJsonMetadata, error) {
+	var body GeoJsonMetadata
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGeoJsonMetadata overwrites any union data inside the ProFormatMetadata as the provided GeoJsonMetadata
+func (t *ProFormatMetadata) FromGeoJsonMetadata(v GeoJsonMetadata) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGeoJsonMetadata performs a merge with any union data inside the ProFormatMetadata, using the provided GeoJsonMetadata
+func (t *ProFormatMetadata) MergeGeoJsonMetadata(v GeoJsonMetadata) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsDxfMetadata returns the union data inside the ProFormatMetadata as a DxfMetadata
+func (t ProFormatMetadata) AsDxfMetadata() (DxfMetadata, error) {
+	var body DxfMetadata
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromDxfMetadata overwrites any union data inside the ProFormatMetadata as the provided DxfMetadata
+func (t *ProFormatMetadata) FromDxfMetadata(v DxfMetadata) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeDxfMetadata performs a merge with any union data inside the ProFormatMetadata, using the provided DxfMetadata
+func (t *ProFormatMetadata) MergeDxfMetadata(v DxfMetadata) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsIfcMetadata returns the union data inside the ProFormatMetadata as a IfcMetadata
+func (t ProFormatMetadata) AsIfcMetadata() (IfcMetadata, error) {
+	var body IfcMetadata
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromIfcMetadata overwrites any union data inside the ProFormatMetadata as the provided IfcMetadata
+func (t *ProFormatMetadata) FromIfcMetadata(v IfcMetadata) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeIfcMetadata performs a merge with any union data inside the ProFormatMetadata, using the provided IfcMetadata
+func (t *ProFormatMetadata) MergeIfcMetadata(v IfcMetadata) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsIgesMetadata returns the union data inside the ProFormatMetadata as a IgesMetadata
+func (t ProFormatMetadata) AsIgesMetadata() (IgesMetadata, error) {
+	var body IgesMetadata
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromIgesMetadata overwrites any union data inside the ProFormatMetadata as the provided IgesMetadata
+func (t *ProFormatMetadata) FromIgesMetadata(v IgesMetadata) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeIgesMetadata performs a merge with any union data inside the ProFormatMetadata, using the provided IgesMetadata
+func (t *ProFormatMetadata) MergeIgesMetadata(v IgesMetadata) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsShapefileMetadata returns the union data inside the ProFormatMetadata as a ShapefileMetadata
+func (t ProFormatMetadata) AsShapefileMetadata() (ShapefileMetadata, error) {
+	var body ShapefileMetadata
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromShapefileMetadata overwrites any union data inside the ProFormatMetadata as the provided ShapefileMetadata
+func (t *ProFormatMetadata) FromShapefileMetadata(v ShapefileMetadata) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeShapefileMetadata performs a merge with any union data inside the ProFormatMetadata, using the provided ShapefileMetadata
+func (t *ProFormatMetadata) MergeShapefileMetadata(v ShapefileMetadata) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGpxMetadata returns the union data inside the ProFormatMetadata as a GpxMetadata
+func (t ProFormatMetadata) AsGpxMetadata() (GpxMetadata, error) {
+	var body GpxMetadata
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGpxMetadata overwrites any union data inside the ProFormatMetadata as the provided GpxMetadata
+func (t *ProFormatMetadata) FromGpxMetadata(v GpxMetadata) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGpxMetadata performs a merge with any union data inside the ProFormatMetadata, using the provided GpxMetadata
+func (t *ProFormatMetadata) MergeGpxMetadata(v GpxMetadata) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGmlMetadata returns the union data inside the ProFormatMetadata as a GmlMetadata
+func (t ProFormatMetadata) AsGmlMetadata() (GmlMetadata, error) {
+	var body GmlMetadata
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGmlMetadata overwrites any union data inside the ProFormatMetadata as the provided GmlMetadata
+func (t *ProFormatMetadata) FromGmlMetadata(v GmlMetadata) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGmlMetadata performs a merge with any union data inside the ProFormatMetadata, using the provided GmlMetadata
+func (t *ProFormatMetadata) MergeGmlMetadata(v GmlMetadata) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t ProFormatMetadata) Discriminator() (string, error) {
+	var discriminator struct {
+		Discriminator string `json:"format_type"`
+	}
+	err := json.Unmarshal(t.union, &discriminator)
+	return discriminator.Discriminator, err
+}
+
+func (t ProFormatMetadata) ValueByDiscriminator() (interface{}, error) {
+	discriminator, err := t.Discriminator()
+	if err != nil {
+		return nil, err
+	}
+	switch discriminator {
+	case "ProImageMetadata":
+		return t.AsProImageMetadata()
+	case "archive":
+		return t.AsArchiveMetadata()
+	case "audio":
+		return t.AsAudioMetadata()
+	case "bibtex":
+		return t.AsBibtexMetadata()
+	case "citation":
+		return t.AsCitationMetadata()
+	case "code":
+		return t.AsCodeMetadata()
+	case "csv":
+		return t.AsCsvMetadata()
+	case "dbf":
+		return t.AsDbfMetadata()
+	case "docx":
+		return t.AsDocxMetadata()
+	case "dxf":
+		return t.AsDxfMetadata()
+	case "email":
+		return t.AsEmailMetadata()
+	case "epub":
+		return t.AsEpubMetadata()
+	case "excel":
+		return t.AsExcelMetadata()
+	case "fiction_book":
+		return t.AsFictionBookMetadata()
+	case "geojson":
+		return t.AsGeoJsonMetadata()
+	case "gml":
+		return t.AsGmlMetadata()
+	case "gpx":
+		return t.AsGpxMetadata()
+	case "html":
+		return t.AsHtmlMetadata()
+	case "ifc":
+		return t.AsIfcMetadata()
+	case "iges":
+		return t.AsIgesMetadata()
+	case "jats":
+		return t.AsJatsMetadata()
+	case "ocr":
+		return t.AsOcrMetadata()
+	case "pdf":
+		return t.AsPdfMetadata()
+	case "pptx":
+		return t.AsPptxMetadata()
+	case "pst":
+		return t.AsPstMetadata()
+	case "shapefile":
+		return t.AsShapefileMetadata()
+	case "step":
+		return t.AsIfcMetadata()
+	case "text":
+		return t.AsTextMetadata()
+	case "xml":
+		return t.AsXmlMetadata()
+	default:
+		return nil, errors.New("unknown discriminator value: " + discriminator)
+	}
+}
+
+func (t ProFormatMetadata) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *ProFormatMetadata) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
 	return err
 }
 

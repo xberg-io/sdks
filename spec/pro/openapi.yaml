@@ -1741,6 +1741,126 @@ paths:
                 $ref: '#/components/schemas/TimeoutErrorResponse'
       security:
         - bearer_auth: []
+  /v1/documents/{document_id}/versions:
+    get:
+      tags:
+        - documents
+      summary: List version metadata for a registered document
+      description: Lists ordinary versions newest first after a completed or partially successful version makes the document visible in the selected project. An unknown or invisible document returns an empty list. Requires authenticated Standard singleton filesystem storage.
+      operationId: list_document_versions
+      parameters:
+        - name: document_id
+          in: path
+          description: Logical document ID returned by the document picker
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: limit
+          in: query
+          description: Maximum versions to return (default 50, max 200)
+          required: false
+          schema:
+            type: integer
+            format: int32
+        - name: offset
+          in: query
+          description: Versions to skip (default 0, max 1,000,000)
+          required: false
+          schema:
+            type: integer
+            format: int32
+        - name: X-Project-ID
+          in: header
+          description: Optional authorized project UUID. Repeated headers are rejected.
+          required: false
+          schema:
+            type:
+              - string
+              - "null"
+            format: uuid
+      responses:
+        "200":
+          description: Version metadata listed
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/DocumentVersionEntry'
+        "400":
+          description: Invalid project selector or malformed query parameters; X-Project-ID must be a UUID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "403":
+          description: An authenticated non-sandbox credential with document access is required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "404":
+          description: Project is not visible to the caller
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "422":
+          description: Invalid document ID or negative limit
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "429":
+          description: Rate limit exceeded for this caller. The body is the shared error envelope with code `rate_limited`; `Retry-After` and the `x-ratelimit-*` headers carry the wait.
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+              description: Seconds until this request may be retried.
+            x-ratelimit-after:
+              schema:
+                type: integer
+              description: Seconds until the rate-limit bucket admits another request.
+            x-ratelimit-limit:
+              schema:
+                type: integer
+              description: Maximum requests allowed in the current rate-limit burst.
+            x-ratelimit-remaining:
+              schema:
+                type: integer
+              description: Requests remaining in the current rate-limit burst.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "500":
+          description: Failed to read the document history
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "503":
+          description: Document authorization or the required storage profile is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "504":
+          description: The server did not produce a response in time (`details.limit` is `handler`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+      security:
+        - bearer_auth: []
   /v1/enrich:
     post:
       tags:
@@ -1778,6 +1898,14 @@ paths:
             type:
               - string
               - "null"
+        - name: X-Xberg-Captioning-Mode
+          in: header
+          description: Set to signed-session for standalone keyless local image captioning.
+          required: false
+          schema:
+            type:
+              - string
+              - "null"
       requestBody:
         content:
           application/json:
@@ -1792,7 +1920,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/EnrichJobSubmitted'
         "400":
-          description: Text is invalid, the legacy options.labels field is non-empty (`rag.label_classification.unsupported`), a classification/chunk_classification/captioning stage's labels, chunks, definitions, or images are empty or exceed their count/length bounds, or a classification/captioning stage names an endpoint the egress policy refuses or a model this deployment cannot authenticate. TextRank requires Standard singleton Pro, no other stages, and valid input bounds; X-Project-ID must be a UUID when X-Xberg-Classification-Mode is signed-session
+          description: Text or literal labels are invalid, non-empty options.labels are unavailable on this profile (`rag.label_classification.unsupported`), a classification/chunk_classification/captioning stage's labels, chunks, definitions, or images are empty or exceed their count/length bounds, or a classification/captioning stage names an endpoint the egress policy refuses or a model this deployment cannot authenticate. TextRank requires Standard singleton Pro, no other stages, and valid input bounds; X-Project-ID must be a UUID when X-Xberg-Classification-Mode is signed-session
           content:
             application/json:
               schema:
@@ -1864,6 +1992,103 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         "503":
           description: Enrichment queue is full, or authentication, durable admission, classification admission, or project verification is unavailable. A full queue includes Retry-After
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "504":
+          description: The server did not produce a response in time (`details.limit` is `handler`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+      security:
+        - bearer_auth: []
+  /v1/enrich/captioning-capabilities:
+    get:
+      tags:
+        - enrich
+      summary: List dashboard captioning providers for an admitted project
+      description: Lists the keyless local providers the dashboard may use for signed-session captioning in the selected project. Requires a signed human session with access to an active project. API keys and sandbox credentials receive 403.
+      operationId: get_captioning_capabilities
+      parameters:
+        - name: project_id
+          in: query
+          description: Selected project; defaults to the project in the signed session
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: X-Project-ID
+          in: header
+          description: Optional authorized project UUID; must match project_id if both are supplied
+          required: false
+          schema:
+            type:
+              - string
+              - "null"
+            format: uuid
+      responses:
+        "200":
+          description: Available providers
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+              description: private, no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClassificationCapabilities'
+        "400":
+          description: Project selectors are invalid; X-Project-ID must be a UUID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "401":
+          description: Missing, invalid, expired or revoked credentials
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "403":
+          description: A signed human session is required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "404":
+          description: Selected project is inaccessible or inactive
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "429":
+          description: Rate limit exceeded for this caller. The body is the shared error envelope with code `rate_limited`; `Retry-After` and the `x-ratelimit-*` headers carry the wait.
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+              description: Seconds until this request may be retried.
+            x-ratelimit-after:
+              schema:
+                type: integer
+              description: Seconds until the rate-limit bucket admits another request.
+            x-ratelimit-limit:
+              schema:
+                type: integer
+              description: Maximum requests allowed in the current rate-limit burst.
+            x-ratelimit-remaining:
+              schema:
+                type: integer
+              description: Requests remaining in the current rate-limit burst.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "503":
+          description: Captioning admission or project verification is unavailable
           content:
             application/json:
               schema:
@@ -2209,7 +2434,7 @@ paths:
             Cache-Control:
               schema:
                 type: string
-              description: private, no-store for a completed TextRank summary
+              description: private, no-store for completed captioning or TextRank output
           content:
             application/json:
               schema:
@@ -5054,6 +5279,126 @@ paths:
                 $ref: '#/components/schemas/TimeoutErrorResponse'
       security:
         - bearer_auth: []
+  /v1/projects/{project_id}/api-keys/role-bound:
+    post:
+      tags:
+        - projects
+      summary: Issue a project role-bound key for read-only Data Room metadata access.
+      description: Requires explicit read scope and a custom role whose only grant is data_room.read. A signed project owner can issue keys on Standard singleton filesystem storage. The plaintext is returned once.
+      operationId: create_role_bound_api_key
+      parameters:
+        - name: project_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: X-Project-ID
+          in: header
+          required: false
+          schema:
+            type:
+              - string
+              - "null"
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateRoleBoundApiKeyRequest'
+        required: true
+      responses:
+        "201":
+          description: Role-bound key issued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreateApiKeyResponse'
+        "400":
+          description: Invalid project selector, key configuration or role grant; X-Project-ID must be a UUID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "401":
+          description: Authentication is required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "403":
+          description: A signed project-owner session is required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "404":
+          description: Project or role is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "408":
+          description: The request body stopped arriving before the upload completed (`details.limit` is `body_idle`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+        "413":
+          description: The request body is larger than this deployment accepts
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "415":
+          description: 'The request body was not sent with Content-Type: application/json'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "422":
+          description: Invalid key request body
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "429":
+          description: Rate limit exceeded for this caller. The body is the shared error envelope with code `rate_limited`; `Retry-After` and the `x-ratelimit-*` headers carry the wait.
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+              description: Seconds until this request may be retried.
+            x-ratelimit-after:
+              schema:
+                type: integer
+              description: Seconds until the rate-limit bucket admits another request.
+            x-ratelimit-limit:
+              schema:
+                type: integer
+              description: Maximum requests allowed in the current rate-limit burst.
+            x-ratelimit-remaining:
+              schema:
+                type: integer
+              description: Requests remaining in the current rate-limit burst.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "503":
+          description: The required deployment profile is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "504":
+          description: The server did not produce a response in time (`details.limit` is `handler`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+      security:
+        - bearer_auth: []
   /v1/projects/{project_id}/api-keys/{key_id}:
     delete:
       tags:
@@ -7293,6 +7638,248 @@ paths:
                 $ref: '#/components/schemas/TimeoutErrorResponse'
       security:
         - bearer_auth: []
+  /v1/projects/{project_id}/roles:
+    get:
+      tags:
+        - projects
+      summary: List project roles for the signed-in project owner.
+      description: Lists a project's custom role catalog for its signed-in owner. Requires Standard singleton filesystem storage.
+      operationId: list_project_roles
+      parameters:
+        - name: limit
+          in: query
+          description: |-
+            Page size. A value outside 1..=1000 is rejected with a 400, on both
+            tiers.
+          required: false
+          schema:
+            type: integer
+            format: int64
+            default: 100
+            maximum: 1000
+            minimum: 1
+          example: 100
+        - name: offset
+          in: query
+          description: |-
+            Number of items to skip. A negative value is rejected with a 400; a
+            value above 1,000,000 is accepted but clamped to 1,000,000, which
+            selects an empty page rather than erroring.
+          required: false
+          schema:
+            type: integer
+            format: int64
+            default: 0
+            maximum: 1000000
+            minimum: 0
+          example: 0
+        - name: project_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: X-Project-ID
+          in: header
+          required: false
+          schema:
+            type:
+              - string
+              - "null"
+            format: uuid
+      responses:
+        "200":
+          description: Custom role page
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListProjectRolesResponse'
+        "400":
+          description: Invalid project selector or pagination; X-Project-ID must be a UUID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "401":
+          description: Authentication is required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "403":
+          description: A signed project-owner session is required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "404":
+          description: Project is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "429":
+          description: Rate limit exceeded for this caller. The body is the shared error envelope with code `rate_limited`; `Retry-After` and the `x-ratelimit-*` headers carry the wait.
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+              description: Seconds until this request may be retried.
+            x-ratelimit-after:
+              schema:
+                type: integer
+              description: Seconds until the rate-limit bucket admits another request.
+            x-ratelimit-limit:
+              schema:
+                type: integer
+              description: Maximum requests allowed in the current rate-limit burst.
+            x-ratelimit-remaining:
+              schema:
+                type: integer
+              description: Requests remaining in the current rate-limit burst.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "503":
+          description: The required deployment profile is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "504":
+          description: The server did not produce a response in time (`details.limit` is `handler`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+      security:
+        - bearer_auth: []
+    post:
+      tags:
+        - projects
+      summary: Create a custom role for reading Data Room metadata.
+      description: Creates a custom role granting only data_room.read. Requires a signed project-owner session and Standard singleton filesystem storage.
+      operationId: create_project_role
+      parameters:
+        - name: project_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: X-Project-ID
+          in: header
+          required: false
+          schema:
+            type:
+              - string
+              - "null"
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateProjectRoleRequest'
+        required: true
+      responses:
+        "201":
+          description: Custom role created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectRoleResponse'
+        "400":
+          description: Invalid project selector or role configuration; X-Project-ID must be a UUID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "401":
+          description: Authentication is required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "403":
+          description: A signed project-owner session is required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "404":
+          description: Project is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "408":
+          description: The request body stopped arriving before the upload completed (`details.limit` is `body_idle`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+        "409":
+          description: Role name is already in use
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "413":
+          description: The request body is larger than this deployment accepts
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "415":
+          description: 'The request body was not sent with Content-Type: application/json'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "422":
+          description: Invalid role request body
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "429":
+          description: Rate limit exceeded for this caller. The body is the shared error envelope with code `rate_limited`; `Retry-After` and the `x-ratelimit-*` headers carry the wait.
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+              description: Seconds until this request may be retried.
+            x-ratelimit-after:
+              schema:
+                type: integer
+              description: Seconds until the rate-limit bucket admits another request.
+            x-ratelimit-limit:
+              schema:
+                type: integer
+              description: Maximum requests allowed in the current rate-limit burst.
+            x-ratelimit-remaining:
+              schema:
+                type: integer
+              description: Requests remaining in the current rate-limit burst.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "503":
+          description: The required deployment profile is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "504":
+          description: The server did not produce a response in time (`details.limit` is `handler`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+      security:
+        - bearer_auth: []
   /v1/rag/collections:
     get:
       tags:
@@ -7670,6 +8257,12 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         "404":
           description: Collection not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "409":
+          description: A running job is still working on this collection (`rag.execution.in_progress`). Documents removed before the refusal stay removed; retry later to finish
           content:
             application/json:
               schema:
@@ -8056,7 +8649,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/TimeoutErrorResponse'
         "409":
-          description: The ID batch includes a connector-managed document. No documents were deleted
+          description: The ID batch includes a connector-managed document, or a running job is still working on a matched document (`rag.execution.in_progress`; retry later). No documents were deleted
           content:
             application/json:
               schema:
@@ -8594,6 +9187,102 @@ paths:
                 $ref: '#/components/schemas/TimeoutErrorResponse'
       security:
         - bearer_auth: []
+  /v1/rag/collections/{name}/ranked-full-text-documents-availability:
+    get:
+      tags:
+        - rag
+      summary: Check certified whole-document search availability
+      description: Requires an original authorized human session and selected project. Measures the document layout independently of chunk search. Missing or uncertified collections give the same unavailable result.
+      operationId: documents_availability
+      parameters:
+        - name: name
+          in: path
+          description: Collection name
+          required: true
+          schema:
+            type: string
+        - name: X-Project-ID
+          in: header
+          description: The explicitly selected project
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: X-Collection-ID
+          in: header
+          description: When supplied, availability is false unless it matches the current collection at the named path
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Whether certified document search is available
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RankedAvailability'
+        "400":
+          description: Malformed collection name or selector; X-Project-ID must be a UUID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "401":
+          description: Missing or invalid human session
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "403":
+          description: The caller cannot check this capability
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "404":
+          description: Ranked full text is disabled or the project is not available
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "429":
+          description: Rate limit exceeded for this caller. The body is the shared error envelope with code `rate_limited`; `Retry-After` and the `x-ratelimit-*` headers carry the wait.
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+              description: Seconds until this request may be retried.
+            x-ratelimit-after:
+              schema:
+                type: integer
+              description: Seconds until the rate-limit bucket admits another request.
+            x-ratelimit-limit:
+              schema:
+                type: integer
+              description: Maximum requests allowed in the current rate-limit burst.
+            x-ratelimit-remaining:
+              schema:
+                type: integer
+              description: Requests remaining in the current rate-limit burst.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "503":
+          description: Availability could not be established
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "504":
+          description: The server did not produce a response in time (`details.limit` is `handler`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+      security:
+        - bearer_auth: []
   /v1/rag/collections/{name}/retrieve:
     post:
       tags:
@@ -8708,6 +9397,12 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         "501":
           description: Reranker kind not available in this deployment
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "502":
+          description: The external RAG backend sent a reply that could not be read
           content:
             application/json:
               schema:
@@ -8846,6 +9541,138 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         "503":
           description: Ranked retrieval is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "504":
+          description: The server did not produce a response in time (`details.limit` is `handler`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+      security:
+        - bearer_auth: []
+  /v1/rag/collections/{name}/retrieve-ranked-full-text-documents:
+    post:
+      tags:
+        - rag
+      summary: Retrieve ranked documents from a certified direct collection
+      description: Requires an authorized human session or project write API key and an enabled Standard profile. Ranks whole documents using Unicode text without a language setting, embeddings, filters, or reranking. A change in authorization or certification during delivery aborts the response before any result is sent.
+      operationId: retrieve_documents
+      parameters:
+        - name: name
+          in: path
+          description: Collection name
+          required: true
+          schema:
+            type: string
+        - name: X-Project-ID
+          in: header
+          description: Required for a human session. For an API key, must name its project when supplied
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: X-Collection-ID
+          in: header
+          description: When supplied, must match the current collection at the named path
+          required: false
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RankedDocumentRequest'
+        required: true
+      responses:
+        "200":
+          description: Certified ranked documents
+          headers:
+            X-Collection-ID:
+              schema:
+                type: string
+                format: uuid
+              description: Canonical UUID of the checked collection. Present when requested.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RankedDocumentResponse'
+        "400":
+          description: Malformed request or unsupported field; X-Project-ID must be a UUID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "401":
+          description: Missing or invalid bearer token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "403":
+          description: The caller cannot retrieve from this project
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "404":
+          description: Ranked full text disabled or collection not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "408":
+          description: The request body stopped arriving before the upload completed (`details.limit` is `body_idle`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+        "413":
+          description: Request body exceeds 32 KiB
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "415":
+          description: Request body must be JSON
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "422":
+          description: Invalid query (max 16 KiB UTF-8 and 64 tokenizer terms), invalid top_k or result exceeds delivery budget
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "429":
+          description: Rate limit exceeded for this caller. The body is the shared error envelope with code `rate_limited`; `Retry-After` and the `x-ratelimit-*` headers carry the wait.
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+              description: Seconds until this request may be retried.
+            x-ratelimit-after:
+              schema:
+                type: integer
+              description: Seconds until the rate-limit bucket admits another request.
+            x-ratelimit-limit:
+              schema:
+                type: integer
+              description: Maximum requests allowed in the current rate-limit burst.
+            x-ratelimit-remaining:
+              schema:
+                type: integer
+              description: Requests remaining in the current rate-limit burst.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "503":
+          description: A qualified document ranking could not be established
           content:
             application/json:
               schema:
@@ -9060,7 +9887,7 @@ paths:
       tags:
         - rag
       summary: Submit text to a lexical collection
-      description: Registers caller-supplied text for lexical indexing in a provisioned collection and returns a job to poll. Retrying with the same job ID and exact text is safe. Mounted only when lexical intake is configured. Responses are never cached.
+      description: Registers caller-supplied text for lexical indexing in a provisioned collection and returns a job to poll. Retrying with the same job ID and exact text is safe. Mounted only when lexical intake is configured. The JSON wire body is bounded separately by the deployment request limit. Responses are never cached.
       operationId: create_rag_lexical_document
       parameters:
         - name: collection_id
@@ -9127,7 +9954,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         "413":
-          description: The request body is larger than this deployment accepts
+          description: JSON body exceeds the applicable wire size limit
           content:
             application/json:
               schema:
@@ -9192,7 +10019,7 @@ paths:
       tags:
         - rag
       summary: Poll a lexical intake job
-      description: Returns the state of a lexical intake job submitted by the same authenticated actor in the same project. A job submitted by another actor is reported as not found. Mounted only when lexical intake is configured. Responses are never cached.
+      description: 'Returns the state of a lexical intake job submitted by the same authenticated actor in the same project. A job submitted by another actor is reported as not found. Mounted only when lexical intake is configured. A job still pending 24 hours after its receipt reports state `failed` with error_code `lexical_publication_timeout`. That failure is not terminal: the job may later report `completed` if publication settles. Responses are never cached.'
       operationId: get_rag_lexical_job
       parameters:
         - name: job_id
@@ -9616,7 +10443,7 @@ paths:
       tags:
         - rooms
       summary: List data rooms
-      description: Lists rooms in the selected project, with the caller’s rights on each. Project room managers see every room in the project. Other members see rooms where they hold a grant. Set state=deleted to list rooms the member can restore. Send an explicit all-zero X-Project-ID to list only live rooms where the signed-in caller holds a grant across projects. Requires Standard singleton filesystem storage.
+      description: Lists rooms in the selected project, with the caller’s rights on each. Project room managers see every room in the project. Other members see rooms where they hold a grant. Set state=deleted to list rooms the member can restore. Send an explicit all-zero X-Project-ID to list only live rooms where the signed-in caller holds a grant across projects. Requires Standard singleton filesystem storage. A role-bound project read key may read live metadata in its own project while its creator manages rooms.
       operationId: list_rooms
       parameters:
         - name: limit
@@ -9646,6 +10473,20 @@ paths:
             enum:
               - live
               - deleted
+        - name: cursor
+          in: query
+          description: An opaque continuation from the preceding keyset page.
+          required: false
+          schema:
+            type: string
+        - name: X-Rooms-Pagination
+          in: header
+          description: Send cursor to opt into keyset pagination on the first request
+          required: false
+          schema:
+            type:
+              - string
+              - "null"
         - name: X-Project-ID
           in: header
           description: Authorized project UUID or explicit all-zero UUID for room grants. Omit to use the project in the session.
@@ -9854,7 +10695,7 @@ paths:
       tags:
         - rooms
       summary: Get a data room
-      description: Returns a live room from the selected project to a project room manager or a member who holds the room read right. Send an explicit all-zero X-Project-ID to read the room via the signed-in caller’s own room grant. Project members with member-manage rights also receive guest count and publication state when using the project selector. Requires Standard singleton filesystem storage.
+      description: Returns a live room from the selected project to a project room manager or a member who holds the room read right. Send an explicit all-zero X-Project-ID to read the room via the signed-in caller’s own room grant. Project members with member-manage rights also receive guest count and publication state when using the project selector. Requires Standard singleton filesystem storage. A role-bound project read key may read live metadata in its own project while its creator manages rooms.
       operationId: get_room
       parameters:
         - name: room_id
@@ -10608,7 +11449,7 @@ paths:
       tags:
         - rooms
       summary: List the items of a data room
-      description: Lists document metadata in room order. In the selected project, the caller must manage project rooms or hold the room read right. Send an explicit all-zero X-Project-ID to list items via the signed-in caller’s own room grant. The response includes the total and the room version. Requires Standard singleton filesystem storage.
+      description: Lists document metadata in room order. In the selected project, the caller must manage project rooms or hold the room read right. Send an explicit all-zero X-Project-ID to list items via the signed-in caller’s own room grant. The response includes the total and the room version. Requires Standard singleton filesystem storage. A role-bound project read key may read live metadata in its own project while its creator manages rooms.
       operationId: list_room_items
       parameters:
         - name: room_id
@@ -11213,9 +12054,16 @@ paths:
       tags:
         - rooms
       summary: Download the exact registered original of a room item
-      description: Requires a live signed room grant and the enabled signed-original setting on Standard singleton filesystem storage. An all-zero X-Project-ID selects only an explicit room grant. GET returns the verified pinned original. HEAD verifies the same bytes and sends only the attachment headers.
+      description: Requires a live signed room grant and the enabled signed-original setting on Standard singleton filesystem storage. An all-zero X-Project-ID selects only an explicit room grant. GET returns the verified pinned original. HEAD verifies the same bytes and sends only the response headers. GET and HEAD both accept If-Match to require the room revision shown in the reader.
       operationId: download_room_item
       parameters:
+        - name: If-Match
+          in: header
+          description: One quoted positive room revision for a conditional file read
+          required: false
+          schema:
+            type: string
+            pattern: ^"[1-9][0-9]{0,17}"$
         - name: room_id
           in: path
           required: true
@@ -11250,13 +12098,17 @@ paths:
                 format: int64
                 minimum: 0
               description: Exact verified original size in bytes
+            X-Room-Version:
+              schema:
+                type: string
+              description: Exact unquoted decimal revision on a successful conditional file read
           content:
             '*/*':
               schema:
                 type: string
                 format: binary
         "400":
-          description: Invalid project selector; X-Project-ID must be a UUID
+          description: Invalid project selector or malformed If-Match header; X-Project-ID must be a UUID
           content:
             application/json:
               schema:
@@ -11275,6 +12127,12 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         "404":
           description: The room, pin or registered original is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "412":
+          description: The authorized room revision no longer matches If-Match
           content:
             application/json:
               schema:
@@ -11310,6 +12168,126 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         "503":
           description: Room authorization or storage is temporarily unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "504":
+          description: The server did not produce a response in time (`details.limit` is `handler`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+      security:
+        - bearer_auth: []
+  /v1/rooms/{room_id}/items/{document_id}/revision-bound:
+    delete:
+      tags:
+        - rooms
+      summary: Remove a document at a specific data room revision
+      description: Removes the document from this room only if the room still has the revision the caller read. The document stays in the project. The caller must manage project rooms or hold data_room.item.write on this room. Requires Standard singleton filesystem storage.
+      operationId: remove_room_item_at_revision
+      parameters:
+        - name: room_id
+          in: path
+          description: Room ID
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: document_id
+          in: path
+          description: Logical document ID of the room item
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: If-Match
+          in: header
+          description: The room revision as one quoted positive decimal
+          required: true
+          schema:
+            type: string
+            pattern: ^"(?=[1-9])(?:[0-9]{1,18}|[0-8][0-9]{18}|9[0-1][0-9]{17}|92[0-1][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[0-1][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-6]|9223372036854775807)"(?![\s\S])
+        - name: X-Project-ID
+          in: header
+          description: Optional authorized project UUID. Defaults to the project in the session.
+          required: false
+          schema:
+            type:
+              - string
+              - "null"
+            format: uuid
+      responses:
+        "204":
+          description: Item removed
+        "400":
+          description: Invalid selector, document ID, or If-Match header; X-Project-ID must be a UUID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "403":
+          description: The caller lacks the room item write right
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "404":
+          description: The room item does not exist or is not visible to the caller
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "412":
+          description: The room revision no longer matches
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "428":
+          description: If-Match is required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "429":
+          description: Rate limit exceeded for this caller. The body is the shared error envelope with code `rate_limited`; `Retry-After` and the `x-ratelimit-*` headers carry the wait.
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+              description: Seconds until this request may be retried.
+            x-ratelimit-after:
+              schema:
+                type: integer
+              description: Seconds until the rate-limit bucket admits another request.
+            x-ratelimit-limit:
+              schema:
+                type: integer
+              description: Maximum requests allowed in the current rate-limit burst.
+            x-ratelimit-remaining:
+              schema:
+                type: integer
+              description: Requests remaining in the current rate-limit burst.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "500":
+          description: Room item removal failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "503":
+          description: The room store is temporarily unavailable or the required storage profile is unsupported
           content:
             application/json:
               schema:
@@ -12986,6 +13964,128 @@ paths:
                 $ref: '#/components/schemas/TimeoutErrorResponse'
       security:
         - bearer_auth: []
+  /v1/rooms/{room_id}/restore-observed:
+    post:
+      tags:
+        - rooms
+      summary: Restore the observed deletion of a data room
+      description: Restores a deleted room inside its restore window, but only if the deletion token in the request still matches the deletion the caller observed. A newer deletion refuses with a 409 `stale_room_deletion`, and a project at its limit of rooms with a 409 `quota_exceeded`.
+      operationId: restore_observed_room
+      parameters:
+        - name: room_id
+          in: path
+          description: Room ID
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: X-Project-ID
+          in: header
+          description: Optional authorized project UUID. Defaults to the project in the session.
+          required: false
+          schema:
+            type:
+              - string
+              - "null"
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RestoreObservedRoomRequest'
+        required: true
+      responses:
+        "200":
+          description: Room restored
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoomResponse'
+        "400":
+          description: Invalid project selector or deletion token request; X-Project-ID must be a UUID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "403":
+          description: A signed-in project member with the delete right on this room is required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "404":
+          description: No restorable room is visible
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "408":
+          description: The request body stopped arriving before the upload completed (`details.limit` is `body_idle`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+        "409":
+          description: The observed deletion is stale (stale_room_deletion) or the project room quota is full
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "413":
+          description: The request body is larger than this deployment accepts
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "415":
+          description: 'The request body was not sent with Content-Type: application/json'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "429":
+          description: Rate limit exceeded for this caller. The body is the shared error envelope with code `rate_limited`; `Retry-After` and the `x-ratelimit-*` headers carry the wait.
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+              description: Seconds until this request may be retried.
+            x-ratelimit-after:
+              schema:
+                type: integer
+              description: Seconds until the rate-limit bucket admits another request.
+            x-ratelimit-limit:
+              schema:
+                type: integer
+              description: Maximum requests allowed in the current rate-limit burst.
+            x-ratelimit-remaining:
+              schema:
+                type: integer
+              description: Requests remaining in the current rate-limit burst.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "503":
+          description: Room authorization, the room store, or the required storage profile is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "504":
+          description: The server did not produce a response in time (`details.limit` is `handler`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeoutErrorResponse'
+      security:
+        - bearer_auth: []
   /v1/rooms/{room_id}/signed-original-policy:
     get:
       tags:
@@ -13390,7 +14490,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/TimeoutErrorResponse'
         "409":
-          description: A preset with this name already exists
+          description: The name is taken or the saved source revision changed
           content:
             application/json:
               schema:
@@ -14785,13 +15885,13 @@ components:
           description: Optional revocation timestamp in ISO 8601 format.
         role_binding:
           $ref: '#/components/schemas/ApiKeyRoleBinding'
-          description: Present for Enterprise role-bound keys, including inactive bindings.
+          description: Present for role-bound keys, including inactive bindings.
         scope:
           $ref: '#/components/schemas/ApiKeyScope'
           description: 'What the key may do: `read` or `write`.'
     ApiKeyRoleBinding:
       type: object
-      description: Role ceiling on an Enterprise API key.
+      description: Role ceiling on a role-bound API key.
       properties:
         role_id:
           type:
@@ -14890,35 +15990,13 @@ components:
           format: int64
           description: Total uncompressed size in bytes
           minimum: 0
-    Attributes:
-      type: object
-      description: |-
-        Element attributes in Djot.
-
-        Represents the attributes attached to elements using {.class #id key="value"} syntax.
-      properties:
-        classes:
-          type: array
-          items:
-            type: string
-          description: CSS classes (.class1 .class2)
-        id:
-          type:
-            - string
-            - "null"
-          description: Element ID (#identifier)
-        key_values:
-          type: array
-          items:
-            $ref: '#/components/schemas/KeyValueAttribute'
-          description: Key-value pairs (key="value")
     AudioMetadata:
       type: object
       description: |-
         Audio/video file metadata.
 
         Populated from container tags (ID3v2, MP4 atoms, Vorbis comments, etc.) and
-        PCM decode properties. Available when the `transcription-types` feature is enabled.
+        PCM decode properties. Produced by builds with the `transcription-types` feature.
       required:
         - format_type
       properties:
@@ -15526,26 +16604,6 @@ components:
           type: string
           format: uuid
           description: Existing same-project collection that uses a managed local embedding preset.
-    BlockType:
-      type: string
-      description: Types of block-level elements in Djot.
-      enum:
-        - paragraph
-        - heading
-        - blockquote
-        - code_block
-        - list_item
-        - ordered_list
-        - bullet_list
-        - task_list
-        - definition_list
-        - definition_term
-        - definition_description
-        - div
-        - section
-        - thematic_break
-        - raw_block
-        - math_display
     BoundingBox:
       type: object
       description: Bounding box coordinates for element positioning.
@@ -15641,9 +16699,6 @@ components:
             Only populated when late-interaction embedding generation is configured for
             chunking. `None` otherwise, including on builds without the `late-interaction`
             feature.
-
-            Uses the crate-root `MultiVectorEmbedding` alias for the same reason
-            `sparse_embedding` uses `SparseEmbedding` — see that field's docs.
         metadata:
           $ref: '#/components/schemas/ChunkMetadata'
           description: Metadata about this chunk's position and properties.
@@ -15654,13 +16709,6 @@ components:
 
             Only populated when sparse-embedding generation is configured for chunking.
             `None` otherwise, including on builds without the `sparse-embeddings` feature.
-
-            Uses the crate-root `SparseEmbedding` alias rather than
-            `crate::sparse_embeddings::SparseEmbedding` directly: the `sparse_embeddings`
-            module itself only compiles under `sparse-embeddings`/`sparse-embedding-presets`,
-            while the crate-root alias is always defined (a field-compatible stub on builds
-            without either feature), so this field — and `Chunk` itself — compiles on every
-            feature combination, including the crate's default features.
     ChunkMetadata:
       type: object
       description: Metadata about a chunk's position in the original document.
@@ -16120,6 +17168,21 @@ components:
             - "null"
           description: Trim whitespace from chunk boundaries. Default true.
       additionalProperties: false
+    CollectionEnrichmentConfig:
+      type: object
+      description: Automatic document metadata produced during server-side RAG ingestion.
+      properties:
+        entities:
+          type: boolean
+          description: |-
+            Detect entities if a named entity recognition model is present and the caller supplied no entities.
+            Defaults to true.
+          default: true
+        keywords:
+          type: boolean
+          description: Extract keywords when the caller supplied no keyword metadata. Defaults to true.
+          default: true
+      additionalProperties: false
     CollectionResponse:
       type: object
       description: Response for collection retrieval / listing
@@ -16147,6 +17210,14 @@ components:
             - string
             - "null"
           description: Embedding source for this collection
+        embedding_version:
+          type: integer
+          format: int32
+          description: Generation currently used for retrieval. Reported by collection detail.
+          minimum: 1
+        enrichment_config:
+          $ref: '#/components/schemas/CollectionEnrichmentConfig'
+          description: Explicit automatic server-side enrichment policy, if configured.
         id:
           type: string
           format: uuid
@@ -16165,6 +17236,12 @@ components:
             - building
             - ready
             - failed
+        indexing_mode:
+          type: string
+          description: The immutable indexing lane persisted for the collection.
+          enum:
+            - vector
+            - lexical_only
         name:
           type: string
           description: Collection name
@@ -16281,6 +17358,18 @@ components:
             - string
             - "null"
           description: Contributor role (e.g. `"author"`, `"editor"`).
+    CoordinateOrigin:
+      type: string
+      description: Origin corner of a coordinate frame's y axis.
+      enum:
+        - bottom_left
+        - top_left
+    CoordinateUnit:
+      type: string
+      description: Unit of a page coordinate frame's coordinates.
+      enum:
+        - point
+        - pixel
     CrawlChildJob:
       type: object
       description: One extraction job spawned by a crawl job.
@@ -16697,7 +17786,7 @@ components:
           description: User-provided name for the key, when set.
         role_binding:
           $ref: '#/components/schemas/ApiKeyRoleBinding'
-          description: Present for Enterprise role-bound keys, including inactive bindings.
+          description: Present for role-bound keys, including inactive bindings.
         scope:
           $ref: '#/components/schemas/ApiKeyScope'
           description: 'What the key may do: `read` or `write`.'
@@ -16775,18 +17864,23 @@ components:
 
             Omit to use the deployment-wide default (usually "managed_local").
             When provided, overrides the deployment default.
+        enrichment_config:
+          $ref: '#/components/schemas/CollectionEnrichmentConfig'
+          description: |-
+            Configure automatic server-side enrichment for this new collection.
+            Caller-provided metadata takes precedence. Omission retains existing defaults.
         index_method:
           type:
             - string
             - "null"
           description: |-
-            Vector index method ("diskann" or "hnsw").
+            Vector index method: `"hnsw"`. The removed `"diskann"` is refused with a 400 that names `hnsw`.
 
             Omit to inherit the deployment-wide default
             (`XBERG_VECTORSTORE_DEFAULT_INDEX_METHOD` env var, Helm value
             `vectorstore.defaultIndexMethod`). The API layer is responsible for
             filling the default before persisting the collection.
-          pattern: ^(diskann|hnsw)$
+          pattern: ^hnsw$
         label_classifier_threshold:
           type:
             - number
@@ -16872,6 +17966,9 @@ components:
             - string
             - "null"
           description: Embedding source for this collection
+        enrichment_config:
+          $ref: '#/components/schemas/CollectionEnrichmentConfig'
+          description: Explicit automatic server-side enrichment policy, if configured.
         id:
           type: string
           format: uuid
@@ -17097,10 +18194,10 @@ components:
       description: |-
         Request to create an integration.
 
-        Pro's own submission shape — see `api_types::CreateIntegrationRequest`'s
-        module doc for the unreconciled drift versus Enterprise's `provider` +
-        `client_id` + `client_secret` shape; adopting the shared request type is
-        deferred pending a product decision, so this stays a Pro-local struct.
+        Accepts the Enterprise submission fields too: `provider`, `client_id` and
+        `client_secret` are optional here, so the dashboard's one request body
+        works against either edition. Pro stays a local struct because it also
+        takes the free-form `credentials` object.
       required:
         - name
         - kind
@@ -17109,6 +18206,16 @@ components:
       properties:
         auth_type:
           type: string
+        client_id:
+          type:
+            - string
+            - "null"
+          description: OAuth client ID. Used as `credentials.client_id` when `credentials` is absent.
+        client_secret:
+          type:
+            - string
+            - "null"
+          description: OAuth client secret. Used as `credentials.client_secret` when `credentials` is absent.
         config:
           type: object
           description: |-
@@ -17125,6 +18232,13 @@ components:
           type: string
           maxLength: 100
           minLength: 1
+        provider:
+          type:
+            - string
+            - "null"
+          description: |-
+            OAuth provider name from the catalog. Optional: when absent the provider is
+            derived from `kind` (`gdrive` is `google_drive`).
     CreateInvitationRequest:
       type: object
       description: Request to create a project invitation.
@@ -17231,6 +18345,44 @@ components:
         slug:
           type: string
           description: Required URL-safe project slug.
+    CreateProjectRoleRequest:
+      type: object
+      required:
+        - name
+        - permissions
+      properties:
+        description:
+          type:
+            - string
+            - "null"
+        name:
+          type: string
+        permissions:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProjectPermission'
+    CreateRoleBoundApiKeyRequest:
+      type: object
+      description: Request to issue an API key restricted to a custom project role.
+      required:
+        - role_id
+        - name
+      properties:
+        expires_at:
+          type:
+            - string
+            - "null"
+          description: Optional expiration date in ISO 8601 format.
+        name:
+          type: string
+          description: Descriptive key name.
+        role_id:
+          type: string
+          format: uuid
+          description: Project role that limits this key's permissions.
+        scope:
+          $ref: '#/components/schemas/ApiKeyScope'
+          description: Enterprise defaults to write within the bound role. Pro requires explicit read scope.
     CreateRoomLinkRequest:
       type: object
       required:
@@ -17316,6 +18468,11 @@ components:
         schema:
           type: object
           description: JSON Schema (Draft 2020-12) for the extraction result.
+        source_revision:
+          oneOf:
+            - $ref: '#/components/schemas/SavedPresetSourceRevision'
+              description: Require the saved source to match this revision at copy creation.
+            - type: "null"
         system_prompt:
           type:
             - string
@@ -17524,137 +18681,6 @@ components:
         Defined here (rather than only in `crate::diff`) so `RevisionDelta` can
         reference it unconditionally, without requiring the `diff` Cargo feature.
         `crate::diff` re-exports this type verbatim.
-    DjotAttributeGroup:
-      type: object
-      required:
-        - identifier
-        - attributes
-      properties:
-        attributes:
-          type: object
-          description: |-
-            Element attributes in Djot.
-
-            Represents the attributes attached to elements using {.class #id key="value"} syntax.
-          properties:
-            classes:
-              type: array
-              items:
-                type: string
-              description: CSS classes (.class1 .class2)
-            id:
-              type:
-                - string
-                - "null"
-              description: Element ID (#identifier)
-            key_values:
-              type: array
-              items:
-                $ref: '#/components/schemas/KeyValueAttribute'
-              description: Key-value pairs (key="value")
-        identifier:
-          type: string
-    DjotContent:
-      type: object
-      description: |-
-        Comprehensive Djot document structure with semantic preservation.
-
-        This type captures the full richness of Djot markup, including:
-        - Block-level structures (headings, lists, blockquotes, code blocks, etc.)
-        - Inline formatting (emphasis, strong, highlight, subscript, superscript, etc.)
-        - Attributes (classes, IDs, key-value pairs)
-        - Links, images, footnotes
-        - Math expressions (inline and display)
-        - Tables with full structure
-
-        Available when the `djot` feature is enabled.
-      required:
-        - plain_text
-        - blocks
-        - metadata
-        - tables
-        - images
-        - links
-        - footnotes
-      properties:
-        attributes:
-          type: array
-          items:
-            $ref: '#/components/schemas/DjotAttributeGroup'
-          description: Attributes mapped by element identifier (if present)
-        blocks:
-          type: array
-          items:
-            $ref: '#/components/schemas/FormattedBlock'
-          description: Structured block-level content
-        footnotes:
-          type: array
-          items:
-            $ref: '#/components/schemas/Footnote'
-          description: Footnote definitions
-        images:
-          type: array
-          items:
-            $ref: '#/components/schemas/DjotImage'
-          description: Extracted images with metadata
-        links:
-          type: array
-          items:
-            $ref: '#/components/schemas/DjotLink'
-          description: Extracted links with URLs
-        metadata:
-          $ref: '#/components/schemas/Metadata'
-          description: Metadata from YAML frontmatter
-        plain_text:
-          type: string
-          description: Plain text representation for backwards compatibility
-        tables:
-          type: array
-          items:
-            $ref: '#/components/schemas/Table'
-          description: Extracted tables as structured data
-    DjotImage:
-      type: object
-      description: Image element in Djot.
-      required:
-        - src
-        - alt
-      properties:
-        alt:
-          type: string
-          description: Alternative text
-        attributes:
-          $ref: '#/components/schemas/Attributes'
-          description: Element attributes
-        src:
-          type: string
-          description: Image source URL or path
-        title:
-          type:
-            - string
-            - "null"
-          description: Optional title
-    DjotLink:
-      type: object
-      description: Link element in Djot.
-      required:
-        - url
-        - text
-      properties:
-        attributes:
-          $ref: '#/components/schemas/Attributes'
-          description: Element attributes
-        text:
-          type: string
-          description: Link text content
-        title:
-          type:
-            - string
-            - "null"
-          description: Optional title
-        url:
-          type: string
-          description: Link URL
     DocumentCounts:
       type: object
       description: |-
@@ -17887,7 +18913,7 @@ components:
 
         Populated by per-format extractors that understand change-tracking metadata
         (DOCX `w:ins`/`w:del`/`w:rPrChange`, ODT `text:change-*`, …). Every
-        extractor defaults to `ExtractedDocument.revisions = None` until a
+        extractor leaves `ExtractedDocument.revisions` empty until a
         format-specific implementation is added.
       required:
         - revision_id
@@ -18031,6 +19057,71 @@ components:
           format: int32
           description: Approximate token count of the summary, when known.
           minimum: 0
+    DocumentVersionEntry:
+      type: object
+      description: Entry in the document versions list.
+      required:
+        - job_id
+        - version_sequence
+        - content_hash
+        - status
+        - filename
+        - mime_type
+        - file_size_bytes
+        - pages_extracted
+        - billable_pages
+        - created_at
+      properties:
+        billable_pages:
+          type: integer
+          format: int32
+          description: Number of billable pages.
+        content_hash:
+          type:
+            - string
+            - "null"
+          description: |-
+            SHA-256 hash of the original uploaded content, encoded as 64 lowercase hexadecimal characters.
+            Versions without a stored hash return `null`: legacy versions and presigned uploads, whose
+            bytes the API never reads.
+          maxLength: 64
+          minLength: 64
+          pattern: ^[0-9a-f]{64}$
+        created_at:
+          type: string
+          format: date-time
+          description: When the job was created.
+        file_size_bytes:
+          type: integer
+          format: int64
+          description: File size in bytes.
+        filename:
+          type: string
+          description: Original filename.
+        job_id:
+          type: string
+          format: uuid
+          description: Job ID for this version.
+          example: 550e8400-e29b-41d4-a716-446655440000
+        mime_type:
+          type: string
+          description: MIME type of the uploaded file.
+        pages_extracted:
+          type: integer
+          format: int32
+          description: Number of pages extracted.
+        processing_completed_at:
+          type:
+            - string
+            - "null"
+          description: When processing completed (only set for completed/failed jobs).
+        status:
+          type: string
+          description: Job status.
+        version_sequence:
+          type: integer
+          format: int32
+          description: Version sequence number (incrementing per document).
     DocxMetadata:
       type: object
       description: |-
@@ -18075,6 +19166,82 @@ components:
           type: string
           enum:
             - docx
+    DxfMetadata:
+      type: object
+      description: Summary of a DXF drawing.
+      required:
+        - entity_count
+        - entity_types
+        - layers
+        - block_references
+        - text_entity_count
+        - format_type
+      properties:
+        block_references:
+          type: object
+          description: Number of inserts of each block.
+          additionalProperties:
+            type: integer
+            format: int64
+            minimum: 0
+          propertyNames:
+            type: string
+        bounds:
+          type:
+            - array
+            - "null"
+          items:
+            type: number
+            format: double
+          description: '`[min_x, min_y, max_x, max_y]` of the drawing extents.'
+        code_page:
+          type:
+            - string
+            - "null"
+          description: Drawing code page.
+        entity_count:
+          type: integer
+          format: int64
+          description: Number of entities.
+          minimum: 0
+        entity_types:
+          type: object
+          description: Number of entities of each type.
+          additionalProperties:
+            type: integer
+            format: int64
+            minimum: 0
+          propertyNames:
+            type: string
+        format_type:
+          type: string
+          enum:
+            - dxf
+        layers:
+          type: object
+          description: Number of entities on each layer.
+          additionalProperties:
+            type: integer
+            format: int64
+            minimum: 0
+          propertyNames:
+            type: string
+        text_entity_count:
+          type: integer
+          format: int64
+          description: Number of text entities.
+          minimum: 0
+        units:
+          type:
+            - integer
+            - "null"
+          format: int32
+          description: '`$INSUNITS` value.'
+        version:
+          type:
+            - string
+            - "null"
+          description: Drawing database version, such as `AC1027`.
     Element:
       type: object
       description: |-
@@ -18104,8 +19271,6 @@ components:
     ElementMetadata:
       type: object
       description: Metadata for a semantic element.
-      required:
-        - additional
       properties:
         additional:
           type: object
@@ -18129,7 +19294,7 @@ components:
           type:
             - string
             - "null"
-          description: Source filename or document name
+          description: Source filename. Element transformation leaves this unset; the document title is in `metadata.title`.
         page_number:
           type:
             - integer
@@ -18480,12 +19645,8 @@ components:
           items:
             type: string
           description: |-
-            Legacy caller-supplied labels. Enterprise echoes the submitted values.
-
-            Xberg Pro refuses non-empty values with
-            `rag.label_classification.unsupported`. In Pro, set `classification.labels`
-            for document classification or provide label and description pairs in
-            `chunk_classification.definitions` for chunk classification.
+            Literal caller-supplied labels echoed by Enterprise and supported Standard Pro profiles.
+            Use the classification options to request inferred labels.
         summarization:
           $ref: '#/components/schemas/EnrichSummarizationOptions'
           description: |-
@@ -18537,7 +19698,7 @@ components:
           description: Extracted keywords.
         labels:
           description: |-
-            Legacy caller-supplied labels echoed by Enterprise, or null if absent.
+            Literal caller-supplied labels, or null if absent.
             Inferred labels are returned in `classification` and `chunk_classifications`.
         summary:
           type: string
@@ -18762,19 +19923,6 @@ components:
           type: string
           description: Human-readable error message
           example: Caller-supplied embedding does not match collection dimension
-    ErrorMetadata:
-      type: object
-      description: Error metadata (for batch operations).
-      required:
-        - error_type
-        - message
-      properties:
-        error_type:
-          type: string
-          description: Machine-readable error type identifier (e.g. "UnsupportedFormat").
-        message:
-          type: string
-          description: Human-readable error description.
     ErrorResponse:
       type: object
       description: |-
@@ -18964,12 +20112,9 @@ components:
         - content
         - mime_type
         - metadata
-        - tables
       properties:
         annotations:
-          type:
-            - array
-            - "null"
+          type: array
           items:
             $ref: '#/components/schemas/PdfAnnotation'
           description: |-
@@ -18979,21 +20124,17 @@ components:
             this field contains text notes, highlights, links, stamps, and other
             annotations found in PDF documents.
         children:
-          type:
-            - array
-            - "null"
+          type: array
           items:
             $ref: '#/components/schemas/ArchiveEntry'
           description: |-
             Nested extraction results from archive contents.
 
             When extracting archives, each processable file inside produces its own
-            full extraction result. Set to `None` for non-archive formats.
+            full extraction result. Empty for non-archive formats.
             Use `max_archive_depth` in config to control recursion depth.
         chunks:
-          type:
-            - array
-            - "null"
+          type: array
           items:
             $ref: '#/components/schemas/Chunk'
           description: |-
@@ -19022,43 +20163,25 @@ components:
             Cheap structural counts (pages, tables, images).
 
             Always populated by the extraction pipeline, even when the `pages` /
-            `images` collections are `None`. See `DocumentCounts`.
+            `images` collections are empty. See `DocumentCounts`.
         detected_language_confidences:
-          type:
-            - array
-            - "null"
+          type: array
           items:
             $ref: '#/components/schemas/LanguageConfidence'
           description: |-
             Structured per-language detection results: confidence, document share, script,
             and reliability, alongside the ISO-code-only `detected_languages` (#261).
 
-            One entry per language in `detected_languages`, in the same order. `None` under
-            the same conditions as `detected_languages`: detection disabled, empty input
+            One entry per language in `detected_languages`, in the same order. Empty under
+            the same conditions that leave `detected_languages` empty: detection disabled, empty input
             text, or no language met the configured `min_confidence`.
         detected_languages:
-          type:
-            - array
-            - "null"
+          type: array
           items:
             type: string
-          description: ISO 639-1 language codes detected in the document content.
-        djot_content:
-          $ref: '#/components/schemas/DjotContent'
           description: |-
-            Rich Djot content structure (when extracting Djot documents).
-
-            When extracting Djot documents with structured extraction enabled,
-            this field contains the full semantic structure including:
-            - Block-level elements with nesting
-            - Inline formatting with attributes
-            - Links, images, footnotes
-            - Math expressions
-            - Complete attribute information
-
-            The `content` field still contains plain text for backward compatibility.
-
-            Always `None` for non-Djot documents.
+            ISO 639-3 codes (`eng`, `deu`) of the languages of the document: the detected ones when
+            language detection is configured, else the ones an OCR backend was asked to read.
         document:
           $ref: '#/components/schemas/DocumentStructure'
           description: |-
@@ -19074,9 +20197,7 @@ components:
 
             Independent of `result_format` — can be combined with Unified or ElementBased.
         elements:
-          type:
-            - array
-            - "null"
+          type: array
           items:
             $ref: '#/components/schemas/Element'
           description: |-
@@ -19086,20 +20207,16 @@ components:
             elements with type classification, unique identifiers, and metadata for
             Unstructured-compatible element-based processing.
         entities:
-          type:
-            - array
-            - "null"
+          type: array
           items:
             $ref: '#/components/schemas/Entity'
           description: |-
             Named entities detected in `content` by the NER post-processor.
 
-            `None` when no NER backend is configured. Populated by the `xberg-gliner`
+            Empty when no NER backend is configured. Populated by the `xberg-gliner`
             ONNX backend or the LLM-driven backend (see `crates/xberg/src/text/ner/`).
         extracted_keywords:
-          type:
-            - array
-            - "null"
+          type: array
           items:
             $ref: '#/components/schemas/Keyword'
           description: |-
@@ -19147,9 +20264,7 @@ components:
             PPTX, ODT, EPUB, HTML, JATS, LaTeX, Markdown, and related formats,
             without geometry). Empty when the document contains no formulas.
         images:
-          type:
-            - array
-            - "null"
+          type: array
           items:
             $ref: '#/components/schemas/ExtractedImage'
           description: |-
@@ -19159,9 +20274,7 @@ components:
             contains all images found in the document with their raw data and metadata.
             Each image may optionally contain a nested `ocr_result` if OCR was performed.
         llm_usage:
-          type:
-            - array
-            - "null"
+          type: array
           items:
             $ref: '#/components/schemas/LlmUsage'
           description: |-
@@ -19171,7 +20284,7 @@ components:
             VLM OCR, structured extraction, or LLM embeddings run during
             the same extraction.
 
-            `None` when no LLM was used.
+            Empty when no LLM was used.
         metadata:
           $ref: '#/components/schemas/Metadata'
           description: Document-level metadata (author, title, dates, format-specific fields).
@@ -19179,9 +20292,7 @@ components:
           type: string
           description: MIME type of the source document (e.g. `"application/pdf"`).
         ocr_elements:
-          type:
-            - array
-            - "null"
+          type: array
           items:
             $ref: '#/components/schemas/OcrElement'
           description: |-
@@ -19201,32 +20312,45 @@ components:
             document text pruning can omit from rendered content.
 
             Only populated when `OcrElementConfig.include_elements` is true.
+        ocr_page_coordinate_frames:
+          type: array
+          items:
+            $ref: '#/components/schemas/OcrPageCoordinateFrame'
+          description: |-
+            Typed per-page OCR processed-raster coordinate frames.
+
+            One record per OCR page with public elements, sorted by page number. Each record names
+            the pixel dimensions a consumer joins to `ocr_elements` through each element's
+            `page_number`; the same records are dual-written to
+            `metadata.additional["ocr_page_coordinate_frames"]` through 2.0. Empty when no OCR
+            page exposes a frame.
         ocr_page_failures:
-          type:
-            - array
-            - "null"
+          type: array
           items:
             $ref: '#/components/schemas/OcrPageFailure'
           description: |-
             Pages whose OCR failed while extraction continued, in the order the failures were reported.
 
             A record with `recovered` set means the document still has content for that page
-            from native text or from embedded images. Xberg-produced results use `None` when
-            no page failed.
+            from native text or from embedded images. Empty when no page failed.
+        output_format_downgraded:
+          type: boolean
+          description: |-
+            `true` when the requested output format could not be returned, so `content` holds plain
+            text instead and `metadata.output_format` reads `plain`. `processing_warnings` says why.
+
+            A post-processor that edits `content` causes this, because the rendering no longer
+            matches the edited text.
         page_classifications:
-          type:
-            - array
-            - "null"
+          type: array
           items:
             $ref: '#/components/schemas/PageClassification'
           description: |-
             Per-page classifications produced by the page-classification post-processor.
 
-            `None` when classification is not configured.
+            Empty when classification is not configured.
         pages:
-          type:
-            - array
-            - "null"
+          type: array
           items:
             $ref: '#/components/schemas/PageContent'
           description: |-
@@ -19234,6 +20358,18 @@ components:
 
             When page extraction is configured, the document is split into per-page content
             with tables and images mapped to their respective pages.
+        pdf_page_coordinate_frames:
+          type: array
+          items:
+            $ref: '#/components/schemas/PdfPageCoordinateFrame'
+          description: |-
+            Typed per-page PDF coordinate frames in raw MediaBox user space.
+
+            One record per page whose MediaBox yields a valid extent and whose `/Rotate` is absent
+            or malformed-free. Each record carries the MediaBox lower-left origin, unswapped extent
+            and clockwise rotation; the same records are dual-written to
+            `metadata.additional["pdf_page_coordinate_frames"]` through 2.0. Empty when the
+            document has no PDF pages.
         processing_warnings:
           type: array
           items:
@@ -19274,9 +20410,7 @@ components:
             `page_classifications` in place. This report describes what was found and how it
             was replaced. `None` when redaction is not configured.
         revisions:
-          type:
-            - array
-            - "null"
+          type: array
           items:
             $ref: '#/components/schemas/DocumentRevision'
           description: |-
@@ -19284,7 +20418,7 @@ components:
 
             Populated by per-format extractors that understand change-tracking
             metadata (DOCX `w:ins`/`w:del`/`w:rPrChange`, ODT `text:change-*`,
-            …). Every extractor defaults to `None` until its format-specific
+            …). Every extractor leaves it empty until its format-specific
             implementation is added. Extractors that do populate this field follow
             the "accepted-changes" convention: inserted text is present in
             `content`, deleted text is absent — the revision list is the separate
@@ -19316,9 +20450,7 @@ components:
 
             `None` when translation is not configured.
         uris:
-          type:
-            - array
-            - "null"
+          type: array
           items:
             $ref: '#/components/schemas/ExtractedUri'
           description: |-
@@ -19382,16 +20514,7 @@ components:
             type: integer
             format: binary
             minimum: 0
-          description: |-
-            Raw image data (PNG, JPEG, WebP, etc. bytes).
-            Uses `bytes::Bytes` for cheap cloning of large buffers.
-        data_base64:
-          type:
-            - string
-            - "null"
-          description: |-
-            Base64-encoded copy of `data`; populated when `ImageExtractionConfig::include_data_base64`
-            is `true`. Omitted from JSON by default; use instead of `data` in JSON-only clients.
+          description: Raw image data (PNG, JPEG, WebP, etc. bytes).
         description:
           type:
             - string
@@ -19443,17 +20566,14 @@ components:
           description: Page/slide number where image was found (1-indexed)
           minimum: 0
         qr_codes:
-          type:
-            - array
-            - "null"
+          type: array
           items:
             $ref: '#/components/schemas/QrCode'
           description: |-
             QR codes decoded from this image, when QR detection is enabled.
 
             Populated by the QR post-processor (`crates/xberg/src/extractors/qr.rs`) via
-            the pure-Rust `rqrr` decoder. `None` when QR detection is disabled; an empty
-            `Some(vec![])` when detection ran but found nothing.
+            the pure-Rust `rqrr` decoder. Empty when QR detection is disabled or found nothing.
         source_path:
           type:
             - string
@@ -19524,11 +20644,25 @@ components:
             ran; `None` when it did not.
         schema_compliance:
           $ref: '#/components/schemas/SchemaCompliance'
-          description: Whether the merged output validates against the preset schema.
+          description: Whether the merged output validates against the caller's schema.
         text_coverage:
           type: number
           format: float
           description: Fraction of pages with a usable text layer.
+    ExtractionEntityCategory:
+      type: string
+      description: The fixed categories accepted by integrated extraction.
+      enum:
+        - person
+        - organization
+        - location
+        - date
+        - time
+        - money
+        - percent
+        - email
+        - phone
+        - url
     ExtractionJobResponse:
       type: object
       description: Metadata for one extraction job returned by `GET /v1/jobs/{id}`.
@@ -19602,6 +20736,15 @@ components:
           description: |-
             Extraction result embedded by Enterprise for compatibility. Clients may
             use `GET /v1/jobs/{id}/result` on either tier instead.
+            Absent while the job is unfinished, and when `result_unreadable` is true.
+        result_unreadable:
+          type: boolean
+          description: |-
+            Enterprise only; Pro always omits it. True when the job finished but this
+            deployment has no readable result for it: the stored document cannot be
+            parsed, or it is gone. `result` is absent and the job's status, error and
+            child job IDs are still accurate. Retrying may not help until the
+            deployment is upgraded; `GET /v1/jobs/{id}/result` reports the cause.
         source_url:
           type:
             - string
@@ -19638,12 +20781,40 @@ components:
         - native
         - ocr
         - mixed
+    ExtractionNer:
+      oneOf:
+        - type: object
+          description: Explicitly turn off a batch-level choice for this file.
+          required:
+            - mode
+          properties:
+            mode:
+              type: string
+              enum:
+                - off
+        - type: object
+          description: Request the deployment's pinned local model.
+          required:
+            - mode
+          properties:
+            categories:
+              type: array
+              items:
+                $ref: '#/components/schemas/ExtractionEntityCategory'
+              description: Use distinct categories. Omit the list or leave it empty for the pinned model's defaults.
+              maxItems: 10
+            mode:
+              type: string
+              enum:
+                - local
+      description: Per-file overrides replace the entire choice. Omission inherits the batch option.
     ExtractionOptions:
       type: object
       description: |-
         Extraction options shared across every document in a request.
 
-        The public extraction configuration does not expose redaction, summarization,
+        Standard file extraction supports opt-in local TextRank summarization.
+        The public extraction configuration does not expose redaction,
         model-driven text or chunk classification, or image captioning. Result
         schemas include optional fields from the underlying engine that do not
         imply support for configuring those stages. Operators can enable VLM image
@@ -19717,6 +20888,25 @@ components:
             `extraction_config`: each of those is another answer to the same
             question, and silently picking one would make the winner invisible.
       additionalProperties: false
+    ExtractionSummarization:
+      oneOf:
+        - type: object
+          description: Local extractive summarization without a model provider.
+          required:
+            - max_words
+            - method
+          properties:
+            max_words:
+              type: integer
+              format: int32
+              description: Maximum whitespace-separated words in the summary.
+              maximum: 512
+              minimum: 1
+            method:
+              type: string
+              enum:
+                - textrank
+      description: Opt-in document summarization for the extraction API.
     FictionBookMetadata:
       type: object
       description: FictionBook (FB2) metadata.
@@ -19816,6 +21006,9 @@ components:
           $ref: '#/components/schemas/LanguageDetectionConfig'
         layout:
           $ref: '#/components/schemas/LayoutDetectionConfig'
+        ner:
+          $ref: '#/components/schemas/ExtractionNer'
+          description: An explicit off choice overrides the batch. Local NER requires a qualified deployment.
         ocr:
           $ref: '#/components/schemas/OcrConfig'
         ocr_strategy:
@@ -19842,24 +21035,14 @@ components:
             - "null"
         structured_extraction:
           $ref: '#/components/schemas/StructuredExtractionConfig'
+        summarization:
+          oneOf:
+            - $ref: '#/components/schemas/ExtractionSummarization'
+              description: Opt in to a local, extractive summary of the document text.
+            - type: "null"
         token_reduction:
           $ref: '#/components/schemas/TokenReductionConfig'
       additionalProperties: false
-    Footnote:
-      type: object
-      description: Footnote in Djot.
-      required:
-        - label
-        - content
-      properties:
-        content:
-          type: array
-          items:
-            $ref: '#/components/schemas/FormattedBlock'
-          description: Footnote content blocks
-        label:
-          type: string
-          description: Footnote label
     FormFieldType:
       type: string
       description: |-
@@ -19898,6 +21081,13 @@ components:
         - $ref: '#/components/schemas/PstMetadata'
         - $ref: '#/components/schemas/AudioMetadata'
         - $ref: '#/components/schemas/CodeMetadata'
+        - $ref: '#/components/schemas/GeoJsonMetadata'
+        - $ref: '#/components/schemas/DxfMetadata'
+        - $ref: '#/components/schemas/IfcMetadata'
+        - $ref: '#/components/schemas/IgesMetadata'
+        - $ref: '#/components/schemas/ShapefileMetadata'
+        - $ref: '#/components/schemas/GpxMetadata'
+        - $ref: '#/components/schemas/GmlMetadata'
       description: Format-specific metadata (discriminated union). Only one format type can exist per extraction result.
       discriminator:
         propertyName: format_type
@@ -19910,61 +21100,27 @@ components:
           csv: '#/components/schemas/CsvMetadata'
           dbf: '#/components/schemas/DbfMetadata'
           docx: '#/components/schemas/DocxMetadata'
+          dxf: '#/components/schemas/DxfMetadata'
           email: '#/components/schemas/EmailMetadata'
           epub: '#/components/schemas/EpubMetadata'
           excel: '#/components/schemas/ExcelMetadata'
           fiction_book: '#/components/schemas/FictionBookMetadata'
+          geojson: '#/components/schemas/GeoJsonMetadata'
+          gml: '#/components/schemas/GmlMetadata'
+          gpx: '#/components/schemas/GpxMetadata'
           html: '#/components/schemas/HtmlMetadata'
+          ifc: '#/components/schemas/IfcMetadata'
+          iges: '#/components/schemas/IgesMetadata'
           image: '#/components/schemas/ImageMetadata'
           jats: '#/components/schemas/JatsMetadata'
           ocr: '#/components/schemas/OcrMetadata'
           pdf: '#/components/schemas/PdfMetadata'
           pptx: '#/components/schemas/PptxMetadata'
           pst: '#/components/schemas/PstMetadata'
+          shapefile: '#/components/schemas/ShapefileMetadata'
+          step: '#/components/schemas/IfcMetadata'
           text: '#/components/schemas/TextMetadata'
           xml: '#/components/schemas/XmlMetadata'
-    FormattedBlock:
-      type: object
-      description: |-
-        Block-level element in a Djot document.
-
-        Represents structural elements like headings, paragraphs, lists, code blocks, etc.
-      required:
-        - block_type
-        - inline_content
-      properties:
-        attributes:
-          $ref: '#/components/schemas/Attributes'
-          description: Element attributes (classes, IDs, key-value pairs)
-        block_type:
-          $ref: '#/components/schemas/BlockType'
-          description: Type of block element
-        children:
-          type: array
-          items:
-            $ref: '#/components/schemas/FormattedBlock'
-          description: Nested blocks for containers (blockquotes, list items, divs)
-        code:
-          type:
-            - string
-            - "null"
-          description: Raw code content for code blocks
-        inline_content:
-          type: array
-          items:
-            $ref: '#/components/schemas/InlineElement'
-          description: Inline content within the block
-        language:
-          type:
-            - string
-            - "null"
-          description: Language identifier for code blocks
-        level:
-          type:
-            - integer
-            - "null"
-          description: Heading level (1-6) for headings, or nesting level for lists
-          minimum: 0
     Formula:
       type: object
       description: |-
@@ -20007,6 +21163,272 @@ components:
             1-indexed page number the formula appears on. `None` when the source
             format has no page concept. The C FFI reports an absent page as `0`.
           minimum: 0
+    GeoJsonGeometryTypes:
+      type: object
+      description: Number of GeoJSON geometries of each type.
+      required:
+        - Point
+        - MultiPoint
+        - LineString
+        - MultiLineString
+        - Polygon
+        - MultiPolygon
+        - GeometryCollection
+        - Unknown
+      properties:
+        GeometryCollection:
+          type: integer
+          format: int64
+          description: '`GeometryCollection` geometries.'
+          minimum: 0
+        LineString:
+          type: integer
+          format: int64
+          description: '`LineString` geometries.'
+          minimum: 0
+        MultiLineString:
+          type: integer
+          format: int64
+          description: '`MultiLineString` geometries.'
+          minimum: 0
+        MultiPoint:
+          type: integer
+          format: int64
+          description: '`MultiPoint` geometries.'
+          minimum: 0
+        MultiPolygon:
+          type: integer
+          format: int64
+          description: '`MultiPolygon` geometries.'
+          minimum: 0
+        Point:
+          type: integer
+          format: int64
+          description: '`Point` geometries.'
+          minimum: 0
+        Polygon:
+          type: integer
+          format: int64
+          description: '`Polygon` geometries.'
+          minimum: 0
+        Unknown:
+          type: integer
+          format: int64
+          description: '`Unknown` geometries.'
+          minimum: 0
+    GeoJsonMetadata:
+      type: object
+      description: Aggregate summary of a GeoJSON document.
+      required:
+        - type
+        - name_truncated
+        - feature_count
+        - geometry_count
+        - null_geometry_count
+        - invalid_geometry_count
+        - invalid_feature_count
+        - geometry_types
+        - property_count
+        - property_keys
+        - property_keys_truncated
+        - position_count
+        - malformed_position_array_count
+        - empty_coordinate_array_count
+        - discarded_categories
+        - format_type
+      properties:
+        bounds:
+          type:
+            - array
+            - "null"
+          items:
+            type: number
+            format: double
+          description: '`[min_x, min_y, max_x, max_y]` of the valid positions.'
+        discarded_categories:
+          type: array
+          items:
+            type: string
+          description: Kinds of content the summary omits.
+        empty_coordinate_array_count:
+          type: integer
+          format: int64
+          description: Number of empty coordinate arrays.
+          minimum: 0
+        feature_count:
+          type: integer
+          format: int64
+          description: Number of features.
+          minimum: 0
+        format_type:
+          type: string
+          enum:
+            - geojson
+        geometry_count:
+          type: integer
+          format: int64
+          description: Number of typed geometries.
+          minimum: 0
+        geometry_types:
+          $ref: '#/components/schemas/GeoJsonGeometryTypes'
+          description: Number of geometries of each type.
+        invalid_feature_count:
+          type: integer
+          format: int64
+          description: Number of invalid features.
+          minimum: 0
+        invalid_geometry_count:
+          type: integer
+          format: int64
+          description: Number of invalid geometries.
+          minimum: 0
+        malformed_position_array_count:
+          type: integer
+          format: int64
+          description: Number of malformed position arrays.
+          minimum: 0
+        name:
+          type:
+            - string
+            - "null"
+          description: The root `name`, possibly truncated.
+        name_truncated:
+          type: boolean
+          description: Whether `name` was truncated.
+        null_geometry_count:
+          type: integer
+          format: int64
+          description: Number of `null` geometries.
+          minimum: 0
+        position_count:
+          type: integer
+          format: int64
+          description: Number of valid positions.
+          minimum: 0
+        property_count:
+          type: integer
+          format: int64
+          description: Number of feature properties.
+          minimum: 0
+        property_keys:
+          type: array
+          items:
+            type: string
+          description: Distinct property keys, possibly truncated.
+        property_keys_truncated:
+          type: boolean
+          description: Whether `property_keys` was truncated.
+        type:
+          type: string
+          description: The root `type`, or `Unknown`.
+    GeoTiffBounds:
+      type: object
+      description: Model-space extent of a georeferenced raster.
+      required:
+        - min_x
+        - min_y
+        - max_x
+        - max_y
+      properties:
+        max_x:
+          type: number
+          format: double
+          description: The largest x coordinate.
+        max_y:
+          type: number
+          format: double
+          description: The largest y coordinate.
+        min_x:
+          type: number
+          format: double
+          description: The smallest x coordinate.
+        min_y:
+          type: number
+          format: double
+          description: The smallest y coordinate.
+    GeoTiffMetadata:
+      type: object
+      description: GeoTIFF georeferencing of an image.
+      properties:
+        bounds:
+          $ref: '#/components/schemas/GeoTiffBounds'
+          description: Model-space extent of the raster.
+        citation:
+          type:
+            - string
+            - "null"
+          description: CRS citation text.
+        crs_epsg:
+          type:
+            - integer
+            - "null"
+          format: int32
+          description: EPSG code of the projected, else geographic, CRS.
+          minimum: 0
+        geographic_crs_epsg:
+          type:
+            - integer
+            - "null"
+          format: int32
+          description: EPSG code of the geographic CRS.
+          minimum: 0
+        model_type:
+          type:
+            - string
+            - "null"
+          description: '`projected`, `geographic` or `geocentric`.'
+        pixel_scale:
+          type:
+            - array
+            - "null"
+          items:
+            type: number
+            format: double
+          description: Model units per pixel in x, y and z.
+        projected_crs_epsg:
+          type:
+            - integer
+            - "null"
+          format: int32
+          description: EPSG code of the projected CRS.
+          minimum: 0
+        raster_type:
+          type:
+            - string
+            - "null"
+          description: '`pixel_is_area` or `pixel_is_point`.'
+        tiepoint_count:
+          type:
+            - integer
+            - "null"
+          format: int64
+          description: Number of tiepoints in the file.
+          minimum: 0
+        tiepoints:
+          type:
+            - array
+            - "null"
+          items:
+            type: array
+            items:
+              type: number
+              format: double
+          description: The first tiepoints, each `[i, j, k, x, y, z]`.
+        transformation:
+          type:
+            - array
+            - "null"
+          items:
+            type: number
+            format: double
+          description: Row-major 4x4 raster-to-model matrix.
+        vertical_crs_epsg:
+          type:
+            - integer
+            - "null"
+          format: int32
+          description: EPSG code of the vertical CRS.
+          minimum: 0
     GetJobResponse:
       oneOf:
         - allOf:
@@ -20038,6 +21460,129 @@ components:
 
         `job_type` is the stable wire discriminator. Keeping selection explicit
         lets clients accept future fields without making the variants ambiguous.
+    GmlMetadata:
+      type: object
+      description: Summary of a GML file.
+      required:
+        - root_element
+        - reference_systems
+        - feature_count
+        - feature_types
+        - geometry_types
+        - format_type
+      properties:
+        bounds:
+          type:
+            - array
+            - "null"
+          items:
+            type: number
+            format: double
+          description: Lower then upper corner of the envelope, in the axis order of the file.
+        envelope_reference_system:
+          type:
+            - string
+            - "null"
+          description: '`srsName` of the envelope.'
+        feature_count:
+          type: integer
+          format: int64
+          description: Number of features.
+          minimum: 0
+        feature_types:
+          type: object
+          description: Number of features of each type.
+          additionalProperties:
+            type: integer
+            format: int64
+            minimum: 0
+          propertyNames:
+            type: string
+        format_type:
+          type: string
+          enum:
+            - gml
+        geometry_types:
+          type: object
+          description: Number of geometries of each type.
+          additionalProperties:
+            type: integer
+            format: int64
+            minimum: 0
+          propertyNames:
+            type: string
+        reference_systems:
+          type: array
+          items:
+            type: string
+          description: Distinct `srsName` values.
+        root_element:
+          type: string
+          description: Local name of the root element.
+    GpxMetadata:
+      type: object
+      description: Summary of a GPX file.
+      required:
+        - waypoint_count
+        - route_count
+        - track_count
+        - track_segment_count
+        - position_count
+        - invalid_point_count
+        - format_type
+      properties:
+        bounds:
+          type:
+            - array
+            - "null"
+          items:
+            type: number
+            format: double
+          description: '`[min_longitude, min_latitude, max_longitude, max_latitude]`.'
+        creator:
+          type:
+            - string
+            - "null"
+          description: Program that wrote the file.
+        format_type:
+          type: string
+          enum:
+            - gpx
+        invalid_point_count:
+          type: integer
+          format: int64
+          description: Number of points without valid coordinates.
+          minimum: 0
+        position_count:
+          type: integer
+          format: int64
+          description: Number of valid points.
+          minimum: 0
+        route_count:
+          type: integer
+          format: int64
+          description: Number of routes.
+          minimum: 0
+        track_count:
+          type: integer
+          format: int64
+          description: Number of tracks.
+          minimum: 0
+        track_segment_count:
+          type: integer
+          format: int64
+          description: Number of track segments.
+          minimum: 0
+        version:
+          type:
+            - string
+            - "null"
+          description: GPX schema version.
+        waypoint_count:
+          type: integer
+          format: int64
+          description: Number of waypoints.
+          minimum: 0
     GrantableRole:
       type: string
       description: The presets a room owner may give. Ownership moves by transfer, never by invitation or role change.
@@ -20184,9 +21729,14 @@ components:
         - tier
         - license
         - rag
+        - lexical_intake
         - auto_tune
         - structured_extraction
+        - outbound_callbacks_enabled
+        - integration_hub_enabled
+        - connector_rag_sync_enabled
         - room_catalog_enabled
+        - document_history_available
         - room_signed_text_preview_available
         - room_membership_lifecycle_available
         - room_public_metadata_available
@@ -20194,16 +21744,35 @@ components:
         - self_hosted_structured_extraction_providers
         - dashboard_classification_configured
         - standalone_textrank_available
+        - document_summary_available
       properties:
         auto_tune:
           $ref: '#/components/schemas/AutoTuneHealth'
+        connector_rag_sync_enabled:
+          type: boolean
+          description: Whether connector synchronization was enabled at startup and can write into RAG.
         dashboard_classification_configured:
           type: boolean
           description: |-
             Whether this profile can support signed dashboard classification.
             Use the authenticated classification-capabilities endpoint to check live project admission.
+        document_history_available:
+          type: boolean
+          description: Whether this deployment supports registered document history for signed-in dashboard users.
+        document_summary_available:
+          type: boolean
+          description: Whether extraction accepts a document summary under this deployment's data policy.
+        integration_hub_enabled:
+          type: boolean
+          description: Whether the integration hub can store source credentials and complete OAuth.
+        lexical_intake:
+          $ref: '#/components/schemas/LexicalIntakeHealth'
+          description: Direct lexical intake availability, not a grant of access to a collection.
         license:
           $ref: '#/components/schemas/LicenseHealth'
+        outbound_callbacks_enabled:
+          type: boolean
+          description: Whether this runtime admits outbound callbacks for new jobs.
         rag:
           $ref: '#/components/schemas/RagHealth'
         room_catalog_enabled:
@@ -20419,6 +21988,142 @@ components:
             type: string
           propertyNames:
             type: string
+    IfcMetadata:
+      type: object
+      description: Summary of an IFC or STEP model.
+      required:
+        - schemas
+        - entity_count
+        - entity_types
+        - units
+        - spatial_element_count
+        - element_count
+        - property_count
+        - product_count
+        - assembly_count
+        - format_type
+      properties:
+        assembly_count:
+          type: integer
+          format: int64
+          description: Number of assembly relations.
+          minimum: 0
+        element_count:
+          type: integer
+          format: int64
+          description: Number of building elements.
+          minimum: 0
+        entity_count:
+          type: integer
+          format: int64
+          description: Number of entity instances.
+          minimum: 0
+        entity_types:
+          type: object
+          description: Number of instances of each entity type.
+          additionalProperties:
+            type: integer
+            format: int64
+            minimum: 0
+          propertyNames:
+            type: string
+        format_type:
+          type: string
+          enum:
+            - ifc
+            - step
+        product_count:
+          type: integer
+          format: int64
+          description: Number of products.
+          minimum: 0
+        property_count:
+          type: integer
+          format: int64
+          description: Number of element properties.
+          minimum: 0
+        schemas:
+          type: array
+          items:
+            type: string
+          description: Schemas the header declares.
+        spatial_element_count:
+          type: integer
+          format: int64
+          description: Number of spatial structure elements.
+          minimum: 0
+        units:
+          type: array
+          items:
+            type: string
+          description: Declared units.
+    IgesMetadata:
+      type: object
+      description: Summary of an IGES model.
+      required:
+        - entity_count
+        - entity_types
+        - text_entity_count
+        - format_type
+      properties:
+        author:
+          type:
+            - string
+            - "null"
+          description: Author of the model.
+        entity_count:
+          type: integer
+          format: int64
+          description: Number of entities.
+          minimum: 0
+        entity_types:
+          type: object
+          description: Number of entities of each type.
+          additionalProperties:
+            type: integer
+            format: int64
+            minimum: 0
+          propertyNames:
+            type: string
+        file_name:
+          type:
+            - string
+            - "null"
+          description: File name in the global section.
+        format_type:
+          type: string
+          enum:
+            - iges
+        organization:
+          type:
+            - string
+            - "null"
+          description: The author's organization.
+        product:
+          type:
+            - string
+            - "null"
+          description: Product identification of the sender.
+        system:
+          type:
+            - string
+            - "null"
+          description: Native system identifier.
+        text_entity_count:
+          type: integer
+          format: int64
+          description: Number of text entities.
+          minimum: 0
+        units:
+          type:
+            - string
+            - "null"
+          description: Units flag.
+        units_name:
+          type:
+            - string
+            - "null"
+          description: Name of the units.
     ImageDimensions:
       type: object
       required:
@@ -20476,12 +22181,33 @@ components:
             - "null"
           format: int32
           description: Minimum DPI threshold. Defaults to 72 when omitted.
+        run_ocr_on_images:
+          type:
+            - boolean
+            - "null"
+          description: |-
+            OCR the extracted images and add their text to the content. Defaults to true when
+            omitted. `false` does not stop OCR of scanned pages.
         target_dpi:
           type:
             - integer
             - "null"
           format: int32
           description: Target DPI for image normalization. Defaults to 300 when omitted.
+        text_layer_image_policy:
+          $ref: '#/components/schemas/TextLayerImagePolicy'
+          description: |-
+            Policy for embedded PDF images on pages with a usable native text layer. Defaults to
+            `extract` when omitted.
+        text_layer_max_image_dimension:
+          type:
+            - integer
+            - "null"
+          format: int32
+          description: |-
+            Maximum width or height of the images kept by the `downscale` policy, at most 8192.
+            Defaults to `max_image_dimension`.
+          minimum: 0
       additionalProperties: false
     ImageKind:
       type: string
@@ -20526,6 +22252,9 @@ components:
           type: string
           enum:
             - image
+        georeferencing:
+          $ref: '#/components/schemas/GeoTiffMetadata'
+          description: GeoTIFF georeferencing of a TIFF image
         height:
           type: integer
           format: int32
@@ -20581,8 +22310,8 @@ components:
       properties:
         auto_rotate:
           type: boolean
-          description: Auto-detect and correct image rotation.
-          default: false
+          description: 'Deprecated: set `ocr.auto_rotate`.'
+          deprecated: true
         binarization_method:
           type: string
           description: |-
@@ -20624,6 +22353,21 @@ components:
             sharpening, discarding the per-band result. A `WARN` is emitted when the option is
             requested in that combination (GH#1837).
           default: false
+        skip_upscale:
+          type: boolean
+          description: |-
+            Leave rasters whose source resolution is below `target_dpi` at their own resolution instead
+            of upscaling them.
+
+            The built-in Tesseract preprocessing path normally resamples a lower-density raster up to
+            `target_dpi`; this option keeps its pixels unresampled and reports the real source
+            resolution to Tesseract. Rasters already above `target_dpi` and the
+            `max_image_dimension` clamp are still resized as before.
+
+            Skipping the upscale trades accuracy on low-density input for speed and memory. On a
+            96 DPI scanned page, skipping the upscale raised character error rate from 1.16% to 2.56%
+            (issue #3791). Defaults to `false`.
+          default: false
         target_dpi:
           type: integer
           format: int32
@@ -20636,7 +22380,10 @@ components:
             pipeline and a block that only sets another option: omitted `target_dpi` defaults to 300.
             Without a preprocessing block, the default PDF render remains 150 DPI.
 
-            Explicit `images` settings and detected full-page scan density take precedence.
+            Precedence, highest first: an `images` block that sets any of `target_dpi`, `min_dpi`,
+            `max_dpi`, `max_image_dimension` or `auto_adjust_dpi`, even to its default value; the
+            detected full-page scan density; this value. An `images` block that sets none of them
+            leaves the render alone.
             Selected-page OCR, prepared rasters, custom backends, explicit OCR pipelines and VLM
             fallback retain their source-render policy. Mixed native-and-OCR routes likewise keep
             the source render while layout detection is active or a hidden text layer is being
@@ -20728,54 +22475,6 @@ components:
           type: boolean
           description: Include primary-stage + rerank score breakdown. Default false.
       additionalProperties: false
-    InlineElement:
-      type: object
-      description: |-
-        Inline element within a block.
-
-        Represents text with formatting, links, images, etc.
-      required:
-        - element_type
-        - content
-      properties:
-        attributes:
-          $ref: '#/components/schemas/Attributes'
-          description: Element attributes
-        content:
-          type: string
-          description: Text content
-        element_type:
-          $ref: '#/components/schemas/InlineType'
-          description: Type of inline element
-        metadata:
-          type:
-            - object
-            - "null"
-          description: Additional metadata (e.g., href for links, src/alt for images)
-          additionalProperties:
-            type: string
-          propertyNames:
-            type: string
-    InlineType:
-      type: string
-      description: Types of inline elements in Djot.
-      enum:
-        - text
-        - strong
-        - emphasis
-        - highlight
-        - subscript
-        - superscript
-        - insert
-        - delete
-        - code
-        - link
-        - image
-        - span
-        - math
-        - raw_inline
-        - footnote_ref
-        - symbol
     IntegrationInput:
       type: object
       description: |-
@@ -21092,6 +22791,16 @@ components:
           description: |-
             ISO language codes detected in the content, when detection ran and
             something met its confidence floor.
+        extracted_keywords:
+          type: array
+          items:
+            $ref: '#/components/schemas/Keyword'
+          description: |-
+            Extracted keywords when keyword extraction is enabled.
+
+            When keyword extraction (RAKE or YAKE) is configured, this field contains
+            the extracted keywords with scores, algorithm info, and position data.
+            Previously stored in `metadata.additional["keywords"]`.
         extraction_method:
           type:
             - string
@@ -21130,6 +22839,11 @@ components:
             Cleanliness/readability score in `[0.0, 1.0]` for the text that was
             retained. Not a completeness score: read `processing_warnings` to learn
             what was dropped.
+        structured_errors:
+          type: array
+          items:
+            $ref: '#/components/schemas/StructuredFieldError'
+          description: Fields that failed the schema, present only on a `completed_with_errors` job.
         structured_output:
           type: object
           description: |-
@@ -21191,6 +22905,7 @@ components:
         - processing
         - completed
         - partial_success
+        - completed_with_errors
         - failed
         - cancelled
     JobSummary:
@@ -21330,10 +23045,18 @@ components:
           description: |-
             Language code for stopword filtering (e.g., "en", "de", "fr").
 
-            If None, no stopword filtering is applied.
+            If None, English stopwords are used, as they are for a code with no stopword list.
+        max_input_bytes:
+          type: integer
+          description: |-
+            Maximum bytes of text scored (default: 4 MiB, must be at least 1).
+
+            Longer text is scored on 32 evenly spaced, line-snapped windows of the
+            document and a processing warning reports the sampled fraction.
+          minimum: 0
         max_keywords:
           type: integer
-          description: 'Maximum number of keywords to extract (default: 10).'
+          description: 'Maximum number of keywords to extract (default: 10, at most 1000).'
           minimum: 0
         min_score:
           type: number
@@ -21351,6 +23074,8 @@ components:
             (1, 1) = unigrams only
             (1, 2) = unigrams and bigrams
             (1, 3) = unigrams, bigrams, and trigrams (default)
+
+            The maximum is limited to 5.
         rake_params:
           $ref: '#/components/schemas/RakeParams'
           description: RAKE-specific tuning parameters.
@@ -21364,7 +23089,7 @@ components:
         Structured per-language detection result: confidence, document share, and script —
         the information the ISO-code-only `detected_languages` list cannot convey (#261).
 
-        Populated by the language-detection processor alongside `detected_languages`, with one
+        Populated by the pipeline's language detection alongside `detected_languages`, with one
         entry per language, in the same order as `detected_languages`.
       required:
         - language
@@ -21596,6 +23321,18 @@ components:
           example: café 東京地下鉄案内
           minLength: 1
       additionalProperties: false
+    LexicalIntakeHealth:
+      type: object
+      description: Whether direct lexical intake is mounted on this deployment.
+      required:
+        - enabled
+      properties:
+        enabled:
+          type: boolean
+          description: |-
+            `false` when the operator has not configured lexical intake; its routes then answer 404. `true` means
+            configured and mounted, not that the publisher or a collection is ready. A collection to
+            submit to is listed by `GET /v1/rag/collections` with `indexing_mode` `lexical_only`.
     LicenseHealth:
       type: object
       description: |-
@@ -21974,6 +23711,27 @@ components:
           type: integer
           format: int64
           description: Number of visible documents matching the filters.
+    ListProjectRolesResponse:
+      type: object
+      required:
+        - roles
+        - total
+        - limit
+        - offset
+      properties:
+        limit:
+          type: integer
+          format: int64
+        offset:
+          type: integer
+          format: int64
+        roles:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProjectRoleResponse'
+        total:
+          type: integer
+          format: int64
     ListProjectsResponse:
       type: object
       description: Response for the paginated project list endpoint.
@@ -22122,6 +23880,11 @@ components:
         limit:
           type: integer
           format: int64
+        next_cursor:
+          type:
+            - string
+            - "null"
+          description: Present in keyset mode. Null marks the last page.
         offset:
           type: integer
           format: int64
@@ -22572,9 +24335,6 @@ components:
             - string
             - "null"
           description: Document version string (from frontmatter).
-        error:
-          $ref: '#/components/schemas/ErrorMetadata'
-          description: Error metadata (for batch operations)
         extraction_duration_ms:
           type:
             - integer
@@ -22596,8 +24356,6 @@ components:
         image_preprocessing:
           $ref: '#/components/schemas/ImagePreprocessingMetadata'
           description: Image preprocessing metadata (when OCR preprocessing was applied)
-        json_schema:
-          description: JSON schema (for structured data extraction)
         keywords:
           type:
             - array
@@ -22640,6 +24398,12 @@ components:
         pages:
           $ref: '#/components/schemas/PageStructure'
           description: Page/slide/sheet structure with boundaries
+        source:
+          $ref: '#/components/schemas/SourceInfo'
+          description: |-
+            Which input of an extraction call produced this document.
+
+            `None` for a document that did not come through `extract` or a batch call.
         subject:
           type:
             - string
@@ -22797,7 +24561,7 @@ components:
         `data` is a flat, row-major buffer of length `num_tokens * dim` — row `i`
         (the embedding for token `i`) occupies `data[i*dim .. (i+1)*dim]`. Flat
         storage keeps the type FFI-friendly across binding boundaries; use
-        `MultiVectorEmbedding.rows` internally to iterate per-token slices.
+        `rows` internally to iterate per-token slices.
       required:
         - num_tokens
         - dim
@@ -22819,7 +24583,7 @@ components:
           format: int32
           description: |-
             Number of attention-live token rows (padding rows are dropped, not
-            zeroed — see token normalization).
+            zeroed — see `normalize_tokens`).
           minimum: 0
     NgramRange:
       type: object
@@ -23527,6 +25291,44 @@ components:
           format: int32
           description: Number of rows in the detected table (if a single table was found).
           minimum: 0
+    OcrPageCoordinateFrame:
+      type: object
+      description: |-
+        One OCR page's authoritative processed-raster coordinate frame (GH#1645).
+
+        `OcrElement` geometry lives in the processed raster's pixel space even when the rest of a
+        PDF page's document is normalized into PDF page points. The document-wide
+        `ocr_processed_image_width/height` metadata pair cannot describe differently sized,
+        preprocessed, or rotated pages. This per-page record is what a multi-page consumer joins
+        to an `OcrElement` through the element's own `page_number`.
+      required:
+        - page_number
+        - width
+        - height
+        - unit
+        - origin
+      properties:
+        height:
+          type: integer
+          format: int32
+          description: Processed raster height in pixels.
+          minimum: 0
+        origin:
+          $ref: '#/components/schemas/CoordinateOrigin'
+          description: Always `CoordinateOrigin.TopLeft`.
+        page_number:
+          type: integer
+          format: int32
+          description: 1-based page this frame describes.
+          minimum: 0
+        unit:
+          $ref: '#/components/schemas/CoordinateUnit'
+          description: Always `CoordinateUnit.Pixel`.
+        width:
+          type: integer
+          format: int32
+          description: Processed raster width in pixels.
+          minimum: 0
     OcrPageFailure:
       type: object
       description: |-
@@ -23948,9 +25750,7 @@ components:
             A page is blank if it has fewer than 3 non-whitespace characters
             and contains no tables or images.
         layout_regions:
-          type:
-            - array
-            - "null"
+          type: array
           items:
             $ref: '#/components/schemas/LayoutRegion'
           description: |-
@@ -24211,9 +26011,7 @@ components:
         - unit_type
       properties:
         boundaries:
-          type:
-            - array
-            - "null"
+          type: array
           items:
             $ref: '#/components/schemas/PageBoundary'
           description: |-
@@ -24222,9 +26020,7 @@ components:
             Maps character ranges in the extracted content to page numbers.
             Used for chunk page range calculation.
         pages:
-          type:
-            - array
-            - "null"
+          type: array
           items:
             $ref: '#/components/schemas/PageInfo'
           description: Detailed per-page metadata (optional, only when needed)
@@ -24486,9 +26282,9 @@ components:
             - "null"
           format: int32
           description: |-
-            1-indexed page the field's widget appears on. Currently always `None` for
-            AcroForm fields; page assignment is a deferred enhancement requiring spatial
-            analysis of widget annotations per page.
+            1-indexed page of the field's widget, from the page whose `/Annots` holds it or else
+            from its `/P` entry. `None` for a widget on no page, for a field whose widgets are on
+            different pages, and for XFA-only fields.
           minimum: 0
         tooltip:
           type:
@@ -24573,9 +26369,9 @@ components:
           description: |-
             Why the `auto` layout gate selected or skipped each page.
 
-            Index `i` is page `i + 1`. Snake_case values such as `multi_column`,
-            `table_grid`, or `plain_text` (the skip reason). `None` unless layout
-            detection ran with `LayoutStrategy::Auto`.
+            Index `i` is page `i + 1`. Snake_case values such as `math_text`,
+            `table_text`, or `plain_text` and `blank_page` (the skip reasons).
+            `None` unless layout detection ran with `LayoutStrategy::Auto`.
         layout_gated_pages:
           type:
             - array
@@ -24635,6 +26431,64 @@ components:
             - "null"
           format: int64
           description: First page width in points (1/72 inch)
+    PdfPageCoordinateFrame:
+      type: object
+      description: |-
+        One PDF page's raw MediaBox coordinate frame (GH#1653 + GH#1654).
+
+        GH#1653: `origin_x`/`origin_y` are the MediaBox `llx`/`lly`, which can be non-zero and
+        negative -- a consumer that assumes `(0, 0)` mis-places every geometry field the page
+        reports. GH#1654: `clockwise_rotation` is the page `/Rotate`. Both gaps are one record,
+        not two, because a consumer needs the origin and the rotation together to place a page's
+        geometry in display space.
+
+        `width`/`height` are the MediaBox *extent* (`urx - llx`, `ury - lly`) and are deliberately
+        NOT swapped for a 90/270 rotation: this describes raw PDF user space, the space
+        `Table.bounding_box`, `HierarchicalBlock.bbox` and other segment
+        geometry actually live in
+        (`pdf::structure::types`), not the displayed/rotated frame. This is the opposite of
+        `OcrPageCoordinateFrame` above, which reports the already-rotated processed raster.
+      required:
+        - page_number
+        - origin_x
+        - origin_y
+        - width
+        - height
+        - unit
+        - origin
+        - clockwise_rotation
+      properties:
+        clockwise_rotation:
+          type: integer
+          format: int32
+          description: The page `/Rotate`, normalized to one of `{0, 90, 180, 270}`.
+        height:
+          type: number
+          format: float
+          description: 'MediaBox extent: `ury - lly`. Not swapped for 90/270 rotation.'
+        origin:
+          $ref: '#/components/schemas/CoordinateOrigin'
+          description: Always `CoordinateOrigin.BottomLeft`.
+        origin_x:
+          type: number
+          format: float
+          description: MediaBox `llx`.
+        origin_y:
+          type: number
+          format: float
+          description: MediaBox `lly`.
+        page_number:
+          type: integer
+          format: int32
+          description: 1-based page this frame describes.
+          minimum: 0
+        unit:
+          $ref: '#/components/schemas/CoordinateUnit'
+          description: Always `CoordinateUnit.Point`.
+        width:
+          type: number
+          format: float
+          description: 'MediaBox extent: `urx - llx`. Not swapped for 90/270 rotation.'
     PiiCategory:
       oneOf:
         - type: string
@@ -24712,9 +26566,7 @@ components:
                 `categories` filter — the pattern engine cannot detect arbitrary text
                 from a category name alone.
         - type: string
-          description: |-
-            National identity or citizen number. Opt-in; narrowed by `RedactionConfig::countries`.
-            No country has a detector for it yet, so selecting it matches nothing.
+          description: National identity or citizen number. Opt-in; narrowed by `RedactionConfig::countries`.
           enum:
             - national_id
         - type: string
@@ -24738,15 +26590,13 @@ components:
           enum:
             - passport_number
         - type: string
-          description: |-
-            Driving licence number. Opt-in. No country has a detector for it yet,
-            so selecting it matches nothing.
+          description: Driving licence number. Opt-in. Detected for GB, ES, FR, IE and BR.
           enum:
             - driver_license
         - type: string
           description: |-
-            VAT identification number. Opt-in. No country has a detector for it yet,
-            so selecting it matches nothing.
+            VAT identification number. Opt-in. Detected for the 27 EU member states and GB, with
+            the country prefix.
           enum:
             - vat_id
       description: |-
@@ -25013,6 +26863,13 @@ components:
           description: |-
             Per-file extraction config override.
             Merged with batch-level `config` at confirm time. None = use batch default.
+        document_id:
+          type: string
+          format: uuid
+          description: |-
+            Document identifier for versioning. Declared so both editions publish one
+            `PresignDocumentInput` shape; Xberg Pro does not track document versions and
+            refuses a request that sets it.
         filename:
           type: string
           description: Original filename
@@ -25315,6 +27172,71 @@ components:
       properties:
         allow_owner_role:
           type: boolean
+    ProjectPermission:
+      type: string
+      enum:
+        - project.read
+        - project.update
+        - project.delete
+        - rag.read
+        - rag.update
+        - extraction.execute
+        - extraction.read
+        - job.read
+        - job.cancel
+        - document.read
+        - preset.read
+        - preset.manage
+        - auto_tune.read
+        - auto_tune.manage
+        - member.read
+        - member.update
+        - member.remove
+        - member.leave
+        - role.read
+        - role.create
+        - role.update
+        - role.delete
+        - role.assign
+        - invitation.read
+        - invitation.create
+        - invitation.revoke
+        - api_key.read
+        - api_key.create
+        - api_key.regenerate
+        - api_key.revoke
+        - audit.read
+        - scim.read
+        - scim.manage
+        - integration.read
+        - integration.create
+        - integration.delete
+        - integration.connect
+        - integration.disconnect
+        - integration_document.read
+        - webhook.read
+        - webhook.create
+        - webhook.update
+        - webhook.delete
+        - webhook.test
+        - webhook_delivery.read
+        - webhook_delivery.retry
+        - usage.read
+        - analytics.read
+        - sandbox.execute
+        - billing.read
+        - billing.checkout
+        - billing.portal
+        - data_room.read
+        - data_room.create
+        - data_room.manage
+        - data_room.update
+        - data_room.delete
+        - data_room.item.write
+        - data_room.member.manage
+        - data_room.transfer
+        - data_room.publish
+        - data_room.audit.read
     ProjectResponse:
       type: object
       description: |-
@@ -25374,6 +27296,26 @@ components:
           type: integer
           format: int32
           description: Number of active (non-deleted) webhooks.
+    ProjectRoleResponse:
+      type: object
+      required:
+        - id
+        - name
+        - permissions
+      properties:
+        description:
+          type:
+            - string
+            - "null"
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        permissions:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProjectPermission'
     PromoteProfileRequest:
       type: object
       description: |-
@@ -25782,6 +27724,47 @@ components:
       properties:
         available:
           type: boolean
+    RankedDocumentHit:
+      type: object
+      required:
+        - document_id
+        - score
+      properties:
+        document_id:
+          type: string
+          format: uuid
+        score:
+          type: number
+          format: float
+    RankedDocumentRequest:
+      type: object
+      description: Search for documents in a certified direct collection using Unicode terms.
+      required:
+        - query
+      properties:
+        query:
+          type: string
+          maxLength: 8192
+          minLength: 1
+        top_k:
+          type: integer
+          format: int32
+          default: 10
+          maximum: 200
+          minimum: 1
+      additionalProperties: false
+    RankedDocumentResponse:
+      type: object
+      required:
+        - mode
+        - documents
+      properties:
+        documents:
+          type: array
+          items:
+            $ref: '#/components/schemas/RankedDocumentHit'
+        mode:
+          $ref: '#/components/schemas/RetrieveMode'
     RankedInclude:
       type: object
       properties:
@@ -25926,7 +27909,7 @@ components:
         end:
           type: integer
           format: int32
-          description: Byte-offset end (exclusive) in the original `ExtractedDocument::content`.
+          description: Byte-offset end (exclusive) in the same text as `start`.
           minimum: 0
         identifier:
           type:
@@ -25941,11 +27924,22 @@ components:
         start:
           type: integer
           format: int32
-          description: Byte-offset start in the original (pre-redaction) `ExtractedDocument::content`.
+          description: |-
+            Byte-offset start in the original (pre-redaction) text of the field that
+            `surface` names; `ExtractedDocument::content` when it is `None`.
           minimum: 0
         strategy:
           $ref: '#/components/schemas/RedactionStrategy'
           description: Strategy applied to this finding (mask, hash, token-replace, drop).
+        surface:
+          type:
+            - string
+            - "null"
+          description: |-
+            `None` for a finding in `content`. Otherwise the name of the `ExtractedDocument` field that
+            held the match, such as `"metadata"`, `"chunks"` or `"tables"`; `start` and `end` then count
+            within one string of that field, not within `content`. A finding in an embedded document
+            names `"images"` or `"children"`.
     RedactionLiteral:
       type: object
       required:
@@ -25963,8 +27957,9 @@ components:
 
         The redactor returns this alongside the rewritten content so compliance, replay, and
         audit-log consumers can see exactly what fired. Offsets are relative to the *original*
-        pre-redaction `content` and are intended for audit reconstruction only — the original
-        bytes are dropped at the end of the pipeline.
+        pre-redaction text of the field each finding names (see `RedactionFinding.surface`) and
+        are intended for audit reconstruction only — the original bytes are dropped at the end of
+        the pipeline.
       required:
         - findings
         - total_redacted
@@ -25973,11 +27968,15 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/RedactionFinding'
-          description: Individual redaction findings in original-source byte order.
+          description: |-
+            Individual redaction findings: those of `content` in source order, then those of the
+            other fields.
         total_redacted:
           type: integer
           format: int32
-          description: Total number of redactions applied across the document.
+          description: |-
+            Total number of redactions applied across all fields of the document. A value repeated in
+            several fields, such as `content` and a chunk of it, counts once for each.
           minimum: 0
     RedactionStrategy:
       type: string
@@ -26183,6 +28182,16 @@ components:
       description: |-
         Caller-specified reranker. The Llm variant carries an optional
         model override that picks from the platform-supported set.
+    RestoreObservedRoomRequest:
+      type: object
+      description: Exact deleted room revision from an authorized catalog observation.
+      required:
+        - deletion_token
+      properties:
+        deletion_token:
+          type: string
+          format: uuid
+      additionalProperties: false
     RetrieveMode:
       type: string
       description: Retrieve mode discriminant.
@@ -26727,6 +28736,12 @@ components:
             - "null"
           format: date-time
           description: Present on a deleted room only.
+        deletion_token:
+          type:
+            - string
+            - "null"
+          format: uuid
+          description: Opaque identity of this deletion. Present on deleted rooms only.
         description:
           type:
             - string
@@ -26911,6 +28926,22 @@ components:
           type: string
           format: date-time
           description: ISO 8601 last update timestamp.
+    SavedPresetSourceRevision:
+      type: object
+      description: Exact saved source revision required when creating a reviewed copy.
+      required:
+        - preset_id
+        - updated_at
+        - fingerprint
+      properties:
+        fingerprint:
+          type: string
+        preset_id:
+          type: string
+          format: uuid
+        updated_at:
+          type: string
+      additionalProperties: false
     SavedPresetSummary:
       type: object
       description: Lightweight projection of a saved preset (for listings).
@@ -27063,6 +29094,183 @@ components:
         enabled:
           type: boolean
       additionalProperties: false
+    ShapefileAttributes:
+      type: object
+      description: Attribute table of a shapefile layer.
+      required:
+        - record_count
+        - deleted_record_count
+        - fields
+      properties:
+        deleted_record_count:
+          type: integer
+          format: int64
+          description: Number of deleted records.
+          minimum: 0
+        fields:
+          type: array
+          items:
+            $ref: '#/components/schemas/ShapefileField'
+          description: Attribute fields.
+        record_count:
+          type: integer
+          format: int64
+          description: Number of live records.
+          minimum: 0
+    ShapefileBounds:
+      type: object
+      description: Extent declared in a shapefile header.
+      properties:
+        m:
+          type:
+            - array
+            - "null"
+          items:
+            type: number
+            format: double
+          description: '`[min, max]` of the measure, when the file holds one.'
+        x:
+          type:
+            - array
+            - "null"
+          items:
+            type: number
+            format: double
+          description: '`[min, max]` of x.'
+        y:
+          type:
+            - array
+            - "null"
+          items:
+            type: number
+            format: double
+          description: '`[min, max]` of y.'
+        z:
+          type:
+            - array
+            - "null"
+          items:
+            type: number
+            format: double
+          description: '`[min, max]` of z, for a shape type with z.'
+    ShapefileCrs:
+      type: object
+      description: Coordinate reference system named by a `.prj` file.
+      required:
+        - type
+        - name
+      properties:
+        epsg:
+          type:
+            - integer
+            - "null"
+          format: int32
+          description: EPSG code, when the file states one.
+          minimum: 0
+        name:
+          type: string
+          description: Name of the system.
+        type:
+          type: string
+          description: Kind of system, such as `projected`.
+    ShapefileField:
+      type: object
+      description: One attribute field of a shapefile layer.
+      required:
+        - name
+        - type
+        - length
+        - decimals
+      properties:
+        decimals:
+          type: integer
+          format: int32
+          description: Decimal places.
+          minimum: 0
+        length:
+          type: integer
+          format: int64
+          description: Field length in bytes.
+          minimum: 0
+        name:
+          type: string
+          description: Field name.
+        type:
+          type: string
+          description: Field type name.
+    ShapefileGeometry:
+      type: object
+      description: Geometry summary of a `.shp` file.
+      required:
+        - geometry_type
+        - feature_count
+        - null_feature_count
+        - point_count
+        - bounds
+      properties:
+        bounds:
+          $ref: '#/components/schemas/ShapefileBounds'
+          description: Declared extent.
+        feature_count:
+          type: integer
+          format: int64
+          description: Number of records.
+          minimum: 0
+        geometry_type:
+          type: string
+          description: Shape type name.
+        null_feature_count:
+          type: integer
+          format: int64
+          description: Number of null shapes.
+          minimum: 0
+        point_count:
+          type: integer
+          format: int64
+          description: Number of points.
+          minimum: 0
+    ShapefileLayer:
+      type: object
+      description: One layer of a zipped shapefile bundle.
+      required:
+        - shp
+        - geometry
+      properties:
+        attributes:
+          $ref: '#/components/schemas/ShapefileAttributes'
+          description: Attribute table.
+        crs:
+          $ref: '#/components/schemas/ShapefileCrs'
+          description: Coordinate reference system.
+        dbf:
+          type:
+            - string
+            - "null"
+          description: Name of the `.dbf` member.
+        geometry:
+          $ref: '#/components/schemas/ShapefileGeometry'
+          description: Geometry summary.
+        shp:
+          type: string
+          description: Name of the `.shp` member.
+    ShapefileMetadata:
+      type: object
+      description: 'Summary of a shapefile: `geometry` for a lone `.shp`, `layers` for a bundle.'
+      required:
+        - format_type
+      properties:
+        format_type:
+          type: string
+          enum:
+            - shapefile
+        geometry:
+          $ref: '#/components/schemas/ShapefileGeometry'
+          description: Geometry summary of a lone `.shp`.
+        layers:
+          type: array
+          items:
+            $ref: '#/components/schemas/ShapefileLayer'
+          description: Layers of a zipped bundle.
     SignedOriginalPolicyRequest:
       type: object
       required:
@@ -27082,6 +29290,31 @@ components:
         room_version:
           type: integer
           format: int64
+    SourceInfo:
+      type: object
+      description: The input a document was extracted from.
+      required:
+        - index
+        - uri
+        - kind
+        - final_uri
+      properties:
+        final_uri:
+          type: string
+          description: The path or URL that was read after resolving the URI and following redirects.
+        index:
+          type: integer
+          format: int64
+          description: |-
+            Position of the input in the call, starting at 0. Documents found by following links are
+            numbered after the original inputs.
+          minimum: 0
+        kind:
+          type: string
+          description: 'How the input was read: `bytes`, `uri`, `url_document` or `url_page`.'
+        uri:
+          type: string
+          description: The URI or file name of the input, or `<bytes>` for unnamed bytes.
     SparseEmbedding:
       type: object
       description: |
@@ -27143,6 +29376,12 @@ components:
       required:
         - llm
       properties:
+        allow_partial_structured_result:
+          type: boolean
+          description: |-
+            Opt in to a partial result. Defaults to false. When set, an answer that fails the schema
+            is returned with a `structured_errors` list of the failed fields, blank values stay
+            `null`, and the job ends `completed_with_errors` instead of failing.
         llm:
           $ref: '#/components/schemas/LlmConfig'
           description: LLM provider + model configuration.
@@ -27187,6 +29426,21 @@ components:
           description: |-
             Whether a curated preset runs on this deployment's vision pipeline. A curated preset
             then needs no structured-extraction model of its own.
+    StructuredFieldError:
+      type: object
+      description: One schema failure of a partial structured result.
+      required:
+        - field
+        - message
+      properties:
+        field:
+          type:
+            - string
+            - "null"
+          description: JSON Pointer of the failed field, `null` when the failure names no single field.
+        message:
+          type: string
+          description: What the schema rejected.
     SuggestionBaseline:
       oneOf:
         - type: object
@@ -27272,32 +29526,40 @@ components:
         Tables are converted to both structured cell data and Markdown format.
       required:
         - cells
-        - markdown
         - page_number
+        - markdown
       properties:
         bounding_box:
           $ref: '#/components/schemas/BoundingBox'
           description: |-
-            Bounding box of the table's position. Only populated when position data is
-            available from the producing extractor.
+            Bounding box of the table's position in the page's coordinate frame. Only populated
+            when position data is available from the producing extractor.
 
-            The coordinate space depends on how the table was produced, and callers must
-            know which route produced a given `Table` before interpreting this field:
+            The box always uses the same frame as the rest of the page's geometry:
 
-            - Tables extracted from a PDF's native content, and tables recognized on a
-              scanned PDF page that went through xberg's OCR pipeline (`--force-ocr` /
-              `--ocr-scanned-pages`), are in **PDF points with a bottom-left origin**
-              (x0=left, y0=bottom, x1=right, y1=top; y increases upward). For the OCR
-              case, the pipeline rescales the backend's raw pixel output into this space
-              before it reaches `Table::bounding_box` — see
-              `rescale_ocr_bboxes_to_page_points` in `extractors::pdf::ocr`.
-            - Tables detected by OCR on a standalone image with no backing PDF page (for
-              example extracting a bare PNG/JPEG/TIFF) are in **raster pixel coordinates
-              with a top-left origin** (x0=left, y0=top, x1=right, y1=bottom; y increases
-              downward) — the same convention the OCR backend (Tesseract, PaddleOCR,
-              candle-based backends) or the layout detector reported them in. There is no
-              PDF page geometry to rescale into for this case, so the raw pixel box is
-              passed through unchanged.
+            - On PDF pages, **PDF points with a bottom-left origin** in raw PDF user space
+              (x0=left, y0=bottom, x1=right, y1=top; y increases upward). The page frame record
+              (`pdf_page_coordinate_frames` / `metadata.additional.pdf_page_coordinate_frames`)
+              names the MediaBox lower-left origin (which may be non-zero or negative), unswapped
+              extent and `/Rotate`. Native PDF tables already use this frame; tables from OCR or
+              layout-detection routes are converted from their raster pixels into it, including
+              the MediaBox origin offset and the top-left to bottom-left flip.
+            - On standalone image pages (a bare PNG/JPEG/TIFF with no backing PDF page), the
+              page frame is the processed OCR raster: **raster pixels with a top-left origin**
+              (x0=left, y0=top, x1=right, y1=bottom; y increases downward), matching
+              `OcrElement` geometry and the page's OCR coordinate frame.
+            - Formats without page geometry leave this field `None`.
+        cell_annotations:
+          type: array
+          items:
+            $ref: '#/components/schemas/TableCellAnnotation'
+          description: |-
+            Inline equations and inline markup (emphasis, code, links, scripts, underline and
+            strikethrough) of individual cells, for the cells that have one.
+
+            Sparse and flat like `Table.cell_styles`: `cells` keeps the plain text, and
+            `table_to_markdown` applies these on top of it. Entries are ordered by row and
+            column.
         cell_styles:
           type: array
           items:
@@ -27334,9 +29596,19 @@ components:
             fragment (see `table_id`) whose header row is absent here, so a single
             fragment is interpretable in isolation. `None` when no column headers
             could be determined.
+        has_header:
+          type: boolean
+          description: |-
+            Whether the first row of `cells` can be a header row.
+
+            `false` when the extractor proved the table has none (native-PDF, Org and Typst tables
+            without a header row, CSV without a detected header): Markdown then has an empty header row
+            and no cell is marked as a header. `true` does not by itself declare a header; `columns`
+            does. Absent in JSON from earlier releases, which reads as `true`.
         markdown:
           type: string
-          description: Markdown representation of the table
+          description: 'Markdown rendering of `cells`. Deprecated: read `cells`.'
+          deprecated: true
         page_number:
           type: integer
           format: int32
@@ -27358,13 +29630,40 @@ components:
             structured entries in `tables[]`. `None` when the extractor did not
             assign one.
 
-            Today, same-page fragments of one physical table are already merged
-            into a single `tables[]` entry before ids are assigned (see PDF table
-            stitching), so in practice `table_id` is unique per entry rather than
-            shared across several. A table split across a page boundary is
-            intentionally *not* linked — its per-page pieces get separate ids.
-            Sharing one id across page-boundary fragments is a known possible
-            future extension, not implemented yet.
+            The id is not unique per entry. Fragments on one page are merged into a
+            single entry, but a table that runs over a page break stays one entry per
+            page. On PDF pages read from the text layer those entries share an id when
+            the extractor builds the page structure (Markdown, Djot or HTML output,
+            the document structure or element results); a plain-text extraction
+            without it does not link them. They are linked only when they are the last and first tables of
+            consecutive pages, have the same columns and left and right edges, have
+            no body text or heading between them, and the later one repeats the
+            header or, where there is no header to repeat, continues the cell types.
+            Entries that are not linked can still belong to one table.
+    TableCellAnnotation:
+      type: object
+      description: |-
+        An inline annotation of a single table cell's text, located by grid position.
+
+        `annotation` holds byte offsets into `cells[row][col]`. See `Table.cell_annotations`.
+      required:
+        - row
+        - col
+        - annotation
+      properties:
+        annotation:
+          $ref: '#/components/schemas/TextAnnotation'
+          description: The annotated byte range and its kind.
+        col:
+          type: integer
+          format: int32
+          description: Zero-indexed column of the annotated cell.
+          minimum: 0
+        row:
+          type: integer
+          format: int32
+          description: Zero-indexed row of the annotated cell.
+          minimum: 0
     TableCellStyle:
       type: object
       description: |-
@@ -27459,16 +29758,8 @@ components:
           type: array
           items:
             type: string
-          description: |-
-            Language code(s) for OCR recognition. For Tesseract, languages are joined with "+".
-
-            A list is the canonical form and the only form accepted by the binding
-            object APIs (Python, Node, PHP, WASM, etc.): `["eng", "deu"]`. When
-            deserializing from a config file, JSON body, or the REST/MCP API, a
-            single string is also accepted, either as one code ("eng") or
-            "+"-joined ("eng+deu").
-          default:
-            - eng
+          description: 'Deprecated: set `ocr.language`.'
+          deprecated: true
         language_model_ngram_on:
           type: boolean
           description: |-
@@ -27498,16 +29789,12 @@ components:
             - 3: Default (based on what's available)
           default: 3
         output_format:
-          type: string
-          description: Output format ("text" or "markdown")
+          $ref: '#/components/schemas/TesseractOutputFormat'
+          description: 'Form of the recognized content. Default: `markdown`.'
           default: markdown
         preprocessing:
           $ref: '#/components/schemas/ImagePreprocessingConfig'
-          description: |-
-            Image preprocessing configuration.
-
-            Controls how images are preprocessed before OCR. Can significantly
-            improve quality for scanned documents or low-quality images.
+          description: Image preprocessing before recognition.
         psm:
           type:
             - integer
@@ -27594,9 +29881,17 @@ components:
           default: 0
         use_cache:
           type: boolean
-          description: Enable OCR result caching
-          default: true
+          description: 'Deprecated: set `ocr.backend_options.use_cache`.'
+          deprecated: true
       additionalProperties: false
+    TesseractOutputFormat:
+      type: string
+      description: The form Tesseract's read of a page is returned in.
+      enum:
+        - text
+        - markdown
+        - hocr
+        - tsv
     TextAnnotation:
       type: object
       description: |-
@@ -27629,6 +29924,16 @@ components:
         - ltr
         - rtl
         - auto
+    TextLayerImagePolicy:
+      type: string
+      description: |-
+        What happens to embedded PDF images on pages that have a usable native text layer.
+
+        Scanned, image-only and forced-OCR pages are not affected.
+      enum:
+        - extract
+        - skip
+        - downscale
     TextMetadata:
       type: object
       description: |-
@@ -28443,7 +30748,8 @@ components:
 
         `results` is present only on `job.completed`, and only when the extraction
         result fits in the body (100 KiB); otherwise fetch it from the job endpoint.
-        `error` is present only on `job.failed`.
+        `status` is present only on a `job.completed` event of a job that ended
+        `completed_with_errors`. `error` is present only on `job.failed`.
       required:
         - event
         - event_id
@@ -28484,6 +30790,11 @@ components:
           description: |-
             The extraction result, present only on `job.completed` and only when it
             fits in the body. The shape is the `result` of `GET /v1/jobs/{id}`.
+        status:
+          $ref: '#/components/schemas/JobStatus'
+          description: |-
+            `completed_with_errors` when the job set `allow_partial_structured_result` and returned
+            fields that failed its schema; absent otherwise.
         timestamp:
           type: string
           format: date-time
