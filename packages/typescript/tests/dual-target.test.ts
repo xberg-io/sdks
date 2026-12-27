@@ -1,7 +1,7 @@
 import { HttpResponse, http } from "msw";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { XbergClient } from "../src/client.js";
-import { XbergError } from "../src/errors.js";
+import { TierError, XbergError } from "../src/errors.js";
 import { createTestServer } from "./_helpers.js";
 
 const server = createTestServer();
@@ -84,6 +84,40 @@ describe("tier gating with an explicit target", () => {
   it("rejects an enterprise-only method on the pro tier without an HTTP call", async () => {
     const client = new XbergClient({ apiKey: "k", baseUrl: PRO_URL, target: "pro" });
     await expect(client.listExtractionEvents()).rejects.toThrow(/not available on the 'pro' tier/);
+  });
+
+  it.each([
+    ["enterprise", (c: XbergClient) => c.login({ id_token: "x" }), "login", "pro"],
+    ["enterprise", (c: XbergClient) => c.getJob("job", { projectId: "p" }), "projectId", "pro"],
+    [
+      "enterprise",
+      (c: XbergClient) => c.reserveRegisteredExtractionAttempt("s"),
+      "reserveRegisteredExtractionAttempt",
+      "pro",
+    ],
+    ["pro", (c: XbergClient) => c.versions("doc"), "versions", "enterprise"],
+  ] as const)("throws a TierError on %s that names the call", async (target, call, method, required) => {
+    const client = new XbergClient({ baseUrl: PRO_URL, target });
+    const error = await call(client).catch((cause: unknown) => cause);
+    expect(error).toBeInstanceOf(TierError);
+    expect(error).toBeInstanceOf(XbergError);
+    expect(error).toMatchObject({ name: "TierError", status: 0, body: null, method, required, actual: target });
+    expect((error as TierError).message).toBe(
+      `${method}() is not available on the '${target}' tier (requires the '${required}' tier)`,
+    );
+  });
+
+  it("throws a TierError for an Enterprise backend method on pro", async () => {
+    const client = new XbergClient({ baseUrl: PRO_URL, target: "pro" });
+    const error = await client.backendListProjects().catch((cause: unknown) => cause);
+    expect(error).toBeInstanceOf(TierError);
+    expect(error).toMatchObject({
+      message: "Enterprise backend methods are not available on the 'pro' tier",
+      status: 0,
+      method: "GET /v1/projects",
+      required: "enterprise",
+      actual: "pro",
+    });
   });
 
   it("reaches the login endpoint on the pro tier", async () => {

@@ -37,19 +37,23 @@ export {
 } from "./client.js";
 export {
   AuthError,
+  ConflictError,
   DataRoomsDisabledError,
   GatewayTimeoutError,
   NotFoundError,
+  PayloadTooLargeError,
   PreconditionFailedError,
   PreconditionRequiredError,
   RateLimitError,
   RequestTimeoutError,
   ResultExpiredError,
   ServerError,
+  TierError,
   TimeoutError,
   ValidationError,
   XbergError,
   type RateLimitErrorOptions,
+  type TierErrorOptions,
   type XbergErrorOptions,
 } from "./errors.js";
 export {

@@ -33,7 +33,7 @@ import {
   toBlob,
 } from "./_internal.js";
 import type { BackoffStrategy, FileLike, QueryParams, Target } from "./_internal.js";
-import { NotFoundError, TimeoutError, ValidationError, XbergError, raiseForStatus } from "./errors.js";
+import { NotFoundError, TierError, TimeoutError, ValidationError, XbergError, raiseForStatus } from "./errors.js";
 import type {
   AuthConfigResponse,
   BackendAcceptInvitationRequest,
@@ -906,7 +906,7 @@ export class XbergClient {
 
   /**
    * Pro only: remove an ordinary teammate by exact membership ID (not user ID) with a signed owner session.
-   * A teammate who still owns a room rejects with an `XbergError` of status 409; transfer the rooms first.
+   * A teammate who still owns a room rejects with a {@link ConflictError}; transfer the rooms first.
    */
   public async proRemoveMember(projectId: string, membershipId: string, options: ProInvitationOptions): Promise<void> {
     await this.requireTier("pro", "proRemoveMember");
@@ -3283,9 +3283,12 @@ export class XbergClient {
 
   private checkTier(tier: Target | undefined, required: Target, methodName: string): void {
     if (tier !== undefined && tier !== required) {
-      throw new XbergError(`${methodName}() is not available on the '${tier}' tier (requires the '${required}' tier)`, {
+      throw new TierError(`${methodName}() is not available on the '${tier}' tier (requires the '${required}' tier)`, {
         status: 0,
         body: null,
+        method: methodName,
+        required,
+        actual: tier,
       });
     }
   }
@@ -3478,9 +3481,12 @@ export class XbergClient {
 
   private async requestWithRetry(method: string, path: string, init: RequestParts = {}): Promise<Response> {
     if (init.controlPlane && (this.target ?? this.probedTier) === "pro") {
-      throw new XbergError("Enterprise backend methods are not available on the 'pro' tier", {
+      throw new TierError("Enterprise backend methods are not available on the 'pro' tier", {
         status: 0,
         body: null,
+        method: `${method} ${path}`,
+        required: "enterprise",
+        actual: "pro",
       });
     }
     const origin = init.controlPlane ? this.controlPlaneBaseUrl : this.baseUrl;

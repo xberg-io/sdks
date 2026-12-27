@@ -59,7 +59,8 @@ const pro = new XbergClient({ apiKey: process.env.XBERG_API_KEY!, target: "pro",
 
 When `target` is omitted the tier is discovered lazily from `GET /healthz`.
 Calling a method not available on the connected tier (e.g. `versions()` on Pro,
-or `login()` on Enterprise) throws a clear "not available on this tier" error.
+or `login()` on Enterprise) throws a `TierError` that names the call and carries
+`method`, `required` and `actual`.
 
 ## Quickstart — single file
 
@@ -168,10 +169,11 @@ A few documented endpoints are deliberately left out of the client:
   work with a verified ID token, is exposed.
 
 Errors throw subclasses of `XbergError` (`AuthError`, `RateLimitError`,
-`ValidationError`, `NotFoundError`, `ServerError`, `TimeoutError`, plus
-`RequestTimeoutError` (408), `ResultExpiredError` (410), `PreconditionFailedError`
-(412), `PreconditionRequiredError` (428) and `GatewayTimeoutError` (504, a
-`ServerError`)). Each carries `status: number`, `body: unknown`, and the
+`ValidationError`, `NotFoundError`, `ServerError`, `TimeoutError`, `TierError`, plus
+`RequestTimeoutError` (408), `ConflictError` (409), `ResultExpiredError` (410),
+`PreconditionFailedError` (412), `PayloadTooLargeError` (413) and
+`PreconditionRequiredError` (428), all of which extend `ValidationError`, and
+`GatewayTimeoutError` (504, a `ServerError`)). Each carries `status: number`, `body: unknown`, and the
 envelope's `code` and `details`; the two timeout errors also expose `limit` and
 `timeoutSeconds`. `RateLimitError.retryAfter` is parsed from the `Retry-After`
 response header.
