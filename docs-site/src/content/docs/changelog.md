@@ -14,9 +14,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Submit text to a lexical collection and poll the returned job (`create_rag_lexical_document` and
   `get_rag_lexical_job`, `createRagLexicalDocument` and `getRagLexicalJob`, `CreateRagLexicalDocument` and
-  `GetRagLexicalJob`). No Pro or Enterprise release serves these routes yet; later releases will serve them only
-  when lexical intake is configured. With retries
+  `GetRagLexicalJob`). Pro 0.9.0 serves these routes when lexical intake is configured. With retries
   enabled, a submission is replayed like a read because its caller-chosen job ID makes it idempotent.
+- Cover the operations Pro 0.9.0 added. Names are Python's; TypeScript and Go use their own casing:
+  - `list_document_versions` lists a document's versions.
+  - `get_captioning_capabilities` lists the local captioning providers for a signed session.
+  - `pro_list_project_roles`, `pro_create_project_role` and `pro_create_role_bound_api_key` manage custom roles
+    and read-only keys bound to them, with a signed owner session.
+  - `rag_retrieve_ranked_full_text_documents` ranks whole documents, and
+    `rag_ranked_full_text_documents_availability` tells whether a collection supports it.
+  - `remove_room_item_at_revision` and `restore_observed_room` act only if the room is still as the caller read it.
+- On Pro, list rooms by cursor and make a room item download conditional on the room version. Go does this with
+  `ListProRooms` and `IfRoomVersion`.
+- `ConflictError` for HTTP 409 and `PayloadTooLargeError` for HTTP 413 in every SDK, and `TierError` in Python and
+  TypeScript for a call the connected product does not offer. Handlers for the previous error classes still match.
+- Select a Pro project per call on every RAG method in Python (`project_id`) and TypeScript (`projectId`). Go's
+  `WithProProject` now also covers `ListManagedEmbeddingPresets`.
 - Enterprise presigned uploads accept a per-document `document_id` to upload a new version of a document.
 - Remove an ordinary Pro project teammate by membership ID with a signed owner session.
 - Give a job cancel its own deadline (`timeout` in Python, `timeoutMs` or `signal` in TypeScript, a later context
@@ -24,8 +37,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Align Go, Python and TypeScript with the Pro 0.8.18 API and the current Enterprise specifications, which are
-  newer than the latest product releases.
+- Align Go, Python and TypeScript with the Pro 0.9.0 API and the current Enterprise specifications, which are
+  newer than the latest Enterprise release.
+- **Breaking, Pro 0.9.0 results.** Pro no longer returns `djot_content`, `metadata.error`, `metadata.json_schema` or
+  `images[].data_base64`, so the generated Pro types drop them.
+- **Breaking, Go Pro types.** `ProExtractionJobResponse.Result`, `ProGetJobResponse0.Result`,
+  `ProGetJobResponse1.Jobs`, `ProJobResult.Results` and the `Ocr`, `Keywords` and `Images` fields of
+  `ProFileExtractionConfig` use `Pro` types, because Pro and Enterprise now differ there.
+- **Breaking, TypeScript types.** `ExtractedDocument.tables` and `elements[].metadata.additional` are optional,
+  because Pro may omit them, and `JobStatus` includes `completed_with_errors`.
+- Python types `stream_crawl_events` as a generator, so `contextlib.closing` and `aclosing` accept it, and
+  saved-preset methods accept a `UUID`.
 - Go types the `X-Xberg-Redaction-Mode` field of `RedactTextParams` as `*RedactTextParamsXXbergRedactionMode`
   instead of `*string`.
 - Python raises `ValidationError` for HTTP 422, as Go and TypeScript already do. It was a bare `XbergError`,
@@ -36,6 +58,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Waiting on a job ends when it reaches `completed_with_errors`, a status Pro 0.9.0 added for a result whose
+  structured fields partly failed. The wait previously ran until its timeout or rejected the status as invalid.
+- A local upload is no longer sent again after a 502, 503, 504 or lost response. Its token works once, so the
+  repeat failed with a 404 that hid the first error.
 - With retries enabled, a POST, PATCH or `If-Match` write whose response was lost is no longer sent again, so an
   enrichment or auto-tune submission cannot be duplicated. Failures to connect, keyed extraction, batch status
   reads and lexical submissions are retried as before. Set `retry_non_idempotent`, `retryNonIdempotent` or `WithRetryNonIdempotent(true)` to
