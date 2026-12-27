@@ -75,8 +75,8 @@ control plane — projects
 `DisconnectIntegration`, `ListIntegrationDocuments`, `FetchIntegrationDocument`,
 `GetIntegrationSync`, `SetIntegrationSync`, `BindIntegrationRagTarget`),
 `ProGetProject`, `ProUpdateProject`, `ProDeleteProject`,
-and with a signed human session project members (`ProListMembers`, `ProRemoveMember`; `ProRemoveMember` is not yet released: added after 0.16.0).
-Also Pro-only, for Pro 0.9.0 and not yet released (added after 0.16.0): `ListDocumentVersions`, ranked document
+and with a signed human session project members (`ProListMembers`, `ProRemoveMember`).
+Also Pro-only, for Pro 0.9.0: `ListDocumentVersions`, ranked document
 search (`RagRankedFullTextDocumentsAvailability`, `RagRetrieveRankedFullTextDocuments`), and with a signed human session
 `GetCaptioningCapabilities`, `ProListProjectRoles`, `ProCreateProjectRole` and `ProCreateRoleBoundAPIKey`.
 Enterprise-only: `EnterpriseHealthz`, `GetDocument`, `Versions`, `Diff`, `GetDiffJob`,
@@ -86,7 +86,7 @@ Enterprise-only: `EnterpriseHealthz`, `GetDocument`, `Versions`, `Diff`, `GetDif
 `GetRoomItemContent`, `GetRoomItemPage` and room publication. Both tiers support `ListDocuments`, basic room management,
 `ListRoomItems`, `ReorderRoomItems`, `DownloadRoomItem`, room members, share links and room
 invitations (see the data rooms guide). Pro-only room methods: `GetProRoomItemContent`,
-`GetRoomSignedOriginalPolicy`/`SetRoomSignedOriginalPolicy`, and after 0.16.0 `ListProRooms` (cursor pages and deletion
+`GetRoomSignedOriginalPolicy`/`SetRoomSignedOriginalPolicy`, and `ListProRooms` (cursor pages and deletion
 tokens), `RestoreObservedRoom`, `RemoveRoomItemAtRevision` and the `IfRoomVersion` option of `DownloadRoomItem`. Available on both
 tiers, though earlier releases wrongly gated them to Enterprise: `GetJobPage`,
 enrichment (`SubmitEnrich`, `GetEnrichStatus`), uploads

@@ -234,6 +234,13 @@ describe("listRooms cursor pagination", () => {
     ]);
   });
 
+  it("selects a project and a human session for one call", async () => {
+    const { client, requests } = fixture(() => Response.json(page));
+    await client.listRooms({ projectId: "project", sessionToken: "session" });
+    expect(requests[0]?.headers.get("x-project-id")).toBe("project");
+    expect(requests[0]?.headers.get("authorization")).toBe("Bearer session");
+  });
+
   it.each([
     [{ cursor: "next" }, "cursor"],
     [{ cursorPagination: true }, "cursorPagination"],

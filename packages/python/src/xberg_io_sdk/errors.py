@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
+from functools import partial
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -164,6 +165,10 @@ class TierError(XbergError):
         self.method = method
         self.required = required
         self.actual = actual
+
+    def __reduce__(self) -> tuple[Any, ...]:
+        """Support pickling and copying, which cannot pass keyword-only arguments."""
+        return partial(type(self), method=self.method, required=self.required, actual=self.actual), ()
 
 
 class TimeoutError(XbergError):  # noqa: A001 — intentional shadowing of builtin to surface a domain-specific timeout

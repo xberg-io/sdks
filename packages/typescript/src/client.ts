@@ -480,7 +480,7 @@ export interface StreamCrawlEventsOptions extends JobScopeParams {
 }
 
 /** Filters accepted by `listRooms`. */
-export interface ListRoomsParams extends PaginationParams {
+export interface ListRoomsParams extends PaginationParams, ProjectSessionOptions {
   /** `deleted` lists the deleted rooms that can still be restored; the server default is `live`. */
   state?: RoomListState;
   /** Pro only: the `next_cursor` of the page before this one. */
@@ -2685,7 +2685,8 @@ export class XbergClient {
    * list the data rooms the caller can see (`GET /v1/rooms`),
    * with the rights it holds on each. `state: "deleted"` lists the deleted rooms
    * that can still be restored. On Pro, `cursorPagination: true` pages by
-   * `next_cursor` instead of `offset`.
+   * `next_cursor` instead of `offset`, and `projectId` and `sessionToken` select a
+   * project and a human session for this call.
    */
   public async listRooms(params: ListRoomsParams = {}): Promise<ListRoomsResponse> {
     const { limit, offset, state, cursor, cursorPagination } = params;
@@ -2693,8 +2694,12 @@ export class XbergClient {
     if (cursor !== undefined) await this.requireTier("pro", "cursor");
     if (cursorPagination) await this.requireTier("pro", "cursorPagination");
     return await this.requestJson<ListRoomsResponse>("GET", ROOMS_PATH, {
+      ...sessionBearer(params),
+      headers: {
+        ...this.projectSelection(params),
+        ...(cursorPagination ? { "X-Rooms-Pagination": "cursor" } : {}),
+      },
       params: { limit, offset, state, cursor },
-      ...(cursorPagination ? { headers: { "X-Rooms-Pagination": "cursor" } } : {}),
     });
   }
 

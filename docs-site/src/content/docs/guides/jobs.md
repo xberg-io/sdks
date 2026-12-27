@@ -7,9 +7,10 @@ description: Submit, poll, terminal statuses, the wait helpers, and timeouts.
 
 `POST /v1/extract` never returns extracted content — it returns one job id per submitted document
 with status `pending`, HTTP **202**. A job then moves through zero or more intermediate states
-until it reaches one of four terminal statuses: `completed`, `partial_success`, `failed` or
-`cancelled`. Only `completed` and `partial_success` carry a usable result; the other two are
-failures the wait helpers raise on rather than return.
+until it reaches a terminal status: `completed`, `partial_success`, `completed_with_errors`,
+`failed` or `cancelled`. The first three carry a usable result; the other two are failures the
+wait helpers raise on rather than return. Pro 0.9.0 and later report `completed_with_errors` when
+some structured fields did not match the requested schema.
 
 `GET /v1/jobs/{id}` fetches the current status. `GET /v1/jobs/{id}/result` fetches the stored
 result document and answers **409** until the job reaches a terminal successful status.
@@ -132,8 +133,8 @@ for this operation. Pass `project_id` in Python, `projectId` in TypeScript, or c
 already in a terminal state also answers 204. `list_jobs` / `listJobs` / `ListJobs` paginates
 `GET /v1/jobs` with `limit`/`offset`.
 
-The per-cancel deadline described below is not yet released: it was added after 0.16.0, where a
-rate-limited cancel is bounded by the client's request timeout.
+The per-cancel deadline described below was added in 0.17.0. In earlier versions a rate-limited
+cancel is bounded by the client's request timeout.
 
 A rate-limited cancel retries only after the server's `Retry-After`, and by default only within the
 client's request timeout (30 seconds unless configured). To wait out a longer `Retry-After`, give
@@ -179,7 +180,8 @@ if err := client.CancelJob(cancelCtx, job.Id.String()); errors.Is(err, context.D
 A batch can end with one job `completed` and another `partial_success` for a different document in
 the same request — jobs are independent even when submitted together. A `partial_success` job's
 result carries per-document errors alongside whatever did extract; read those before assuming the
-whole batch failed. See [Batches](/guides/batches/) for how batch results correlate back to inputs.
+whole batch failed. On Pro, a `completed_with_errors` job's result lists the structured fields that
+failed the schema in `structured_errors`. See [Batches](/guides/batches/) for how batch results correlate back to inputs.
 
 ## Selecting a Pro project
 

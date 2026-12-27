@@ -21,7 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `rag_retrieve_ranked_full_text_documents` ranks whole documents, and
     `rag_ranked_full_text_documents_availability` tells whether a collection supports it.
   - `remove_room_item_at_revision` and `restore_observed_room` act only if the room is still as the caller read it.
-- On Pro, list rooms by cursor and make a room item download conditional on the room version. Go does this with
+- On Pro, list rooms by cursor, or for one project or session per call, and make a room item download conditional on the room version. Go does this with
   `ListProRooms` and `IfRoomVersion`.
 - `ConflictError` for HTTP 409 and `PayloadTooLargeError` for HTTP 413 in every SDK, and `TierError` in Python and
   TypeScript for a call the connected product does not offer. Handlers for the previous error classes still match.
@@ -57,6 +57,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Waiting on a job ends when it reaches `completed_with_errors`, a status Pro 0.9.0 added for a result whose
   structured fields partly failed. The wait previously ran until its timeout or rejected the status as invalid.
+- Python reads Pro jobs whose document omits `tables` or an element's `additional` metadata, or has GeoJSON, DXF, IFC,
+  STEP, IGES, Shapefile, GPX or GML metadata. Waits and `get_job` raised a bare `KeyError` or `AttributeError`.
+- Python's `pro_healthz` reads the health of Pro servers older than 0.9.0, which send fewer fields.
 - A local upload is no longer sent again after a 502, 503, 504 or lost response. Its token works once, so the
   repeat failed with a 404 that hid the first error.
 - With retries enabled, a POST, PATCH or `If-Match` write whose response was lost is no longer sent again, so an

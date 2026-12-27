@@ -301,13 +301,17 @@ async def test_room_list_follows_cursor_pages(base_url: str, client_type) -> Non
     first = await call(client, "list_rooms", state="deleted", limit=1, cursor_pagination=True)
     await call(client, "list_rooms", state="deleted", limit=1, cursor=first.additional_properties["next_cursor"])
     await call(client, "list_rooms")
+    await call(client, "list_rooms", project_id=PROJECT, session_token="session")
 
+    assert route.calls.last.request.headers["X-Project-ID"] == PROJECT
+    assert route.calls.last.request.headers["Authorization"] == "Bearer session"
     assert first.rooms[0].additional_properties["deletion_token"] == DELETION
     requests = [item.request for item in route.calls]
-    assert [request.headers.get("X-Rooms-Pagination") for request in requests] == ["cursor", None, None]
+    assert [request.headers.get("X-Rooms-Pagination") for request in requests] == ["cursor", None, None, None]
     assert [dict(request.url.params) for request in requests] == [
         {"state": "deleted", "limit": "1"},
         {"state": "deleted", "limit": "1", "cursor": "next+page"},
+        {},
         {},
     ]
 

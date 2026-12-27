@@ -87,6 +87,6 @@ tracking — see [Tier capabilities](/reference/tier-capabilities/)) is the only
 
 ## Reading a partially-failed batch
 
-`wait_for_job`/`waitForJob`/`WaitForJob` raises only for `failed`/`cancelled`; a `partial_success`
-job is returned normally because _some_ of its content did extract. Check the job (or job result)
+`wait_for_job`/`waitForJob`/`WaitForJob` raises only for `failed`/`cancelled`; a `partial_success` or
+`completed_with_errors` job is returned normally because _some_ of its content did extract. Check the job (or job result)
 for per-document errors before assuming success.

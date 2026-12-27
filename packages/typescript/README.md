@@ -144,7 +144,7 @@ control plane — `listProjects` / `createProject`, `listApiKeys` / `createApiKe
 `ragRankedFullTextDocumentsAvailability` / `ragRetrieveRankedFullTextDocuments`, `removeRoomItemAtRevision`,
 `restoreObservedRoom`, and with a signed human session `getClassificationCapabilities`,
 `getCaptioningCapabilities`, `proListProjectRoles` / `proCreateProjectRole`, `proCreateRoleBoundApiKey`,
-`proListMembers` / `proRemoveMember` (`proRemoveMember` is not yet released: added after 0.16.0).
+`proListMembers` / `proRemoveMember`.
 
 Xberg Enterprise only: `enterpriseHealthz`, `getDocument`, `versions`, `diff` / `getDiffJob`,
 `listExtractionEvents`, `listSubscriptionDeliveries` / `getSubscriptionDelivery`,

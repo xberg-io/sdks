@@ -212,7 +212,13 @@ from xberg_io_sdk._generated_pro.models.create_invitation_response import (
 )
 from xberg_io_sdk._generated_pro.models.document_submission import DocumentSubmission
 from xberg_io_sdk._generated_pro.models.document_version_entry import DocumentVersionEntry
+from xberg_io_sdk._generated_pro.models.dxf_metadata import DxfMetadata
+from xberg_io_sdk._generated_pro.models.geo_json_metadata import GeoJsonMetadata
+from xberg_io_sdk._generated_pro.models.gml_metadata import GmlMetadata
+from xberg_io_sdk._generated_pro.models.gpx_metadata import GpxMetadata
 from xberg_io_sdk._generated_pro.models.health_response import HealthResponse as ProHealthResponse
+from xberg_io_sdk._generated_pro.models.ifc_metadata import IfcMetadata
+from xberg_io_sdk._generated_pro.models.iges_metadata import IgesMetadata
 from xberg_io_sdk._generated_pro.models.integration_response import IntegrationResponse
 from xberg_io_sdk._generated_pro.models.integration_sync_response import IntegrationSyncResponse
 from xberg_io_sdk._generated_pro.models.item_content_response import ItemContentResponse as ProItemContentResponse
@@ -241,6 +247,7 @@ from xberg_io_sdk._generated_pro.models.project_response import ProjectResponse
 from xberg_io_sdk._generated_pro.models.project_role_response import ProjectRoleResponse as ProProjectRoleResponse
 from xberg_io_sdk._generated_pro.models.ranked_document_response import RankedDocumentResponse
 from xberg_io_sdk._generated_pro.models.registration_attempt_response import RegistrationAttemptResponse
+from xberg_io_sdk._generated_pro.models.shapefile_metadata import ShapefileMetadata
 from xberg_io_sdk._generated_pro.models.signed_original_policy_response import SignedOriginalPolicyResponse
 from xberg_io_sdk.errors import (
     NotFoundError,
@@ -420,6 +427,16 @@ _FAILED_STATUSES: frozenset[str] = frozenset({"failed", "cancelled"})
 # ~keep Shared job records are decoded with the Enterprise models, whose status check rejects the statuses only
 # ~keep Pro declares, so extend the set the generated check reads.
 cast("set[str]", JOB_STATUS_VALUES).update(PRO_JOB_STATUS_VALUES)
+_PRO_FORMAT_METADATA: dict[str, Any] = {
+    "dxf": DxfMetadata,
+    "geojson": GeoJsonMetadata,
+    "gml": GmlMetadata,
+    "gpx": GpxMetadata,
+    "ifc": IfcMetadata,
+    "iges": IgesMetadata,
+    "shapefile": ShapefileMetadata,
+    "step": IfcMetadata,
+}
 
 _DEFAULT_POLL_INTERVAL = 1.0
 _DEFAULT_WAIT_TIMEOUT = 300.0
@@ -443,6 +460,7 @@ FileInput = Path | bytes | BinaryIO
 """Accepted shapes for a single file argument: filesystem path, raw bytes, or an open binary stream."""
 
 GetJobResponse: TypeAlias = GetJobResponseVariant0 | GetJobResponseVariant1
+_JobRecordT = TypeVar("_JobRecordT", ExtractionJobResponse, GetJobResponseVariant0)
 
 OptionsInput: TypeAlias = ExtractionOptions | dict[str, Any] | None
 """Accepted shapes for the ``options`` argument: typed model, plain dict, or ``None``."""
@@ -850,7 +868,67 @@ def _parse_job(payload: Any) -> ExtractionJobResponse:
     """Parse an extraction job record into a typed :class:`ExtractionJobResponse`."""
     if not isinstance(payload, dict):
         raise XbergError(f"unexpected job response shape: {payload!r}", status_code=None)
-    return ExtractionJobResponse.from_dict(payload)
+    return _decode_shared_job(ExtractionJobResponse, payload)
+
+
+def _object_list(value: Any) -> list[Any]:
+    return value if isinstance(value, list) else []
+
+
+def _nested_documents(document: Mapping[str, Any]) -> Iterator[tuple[str, int, str, dict[str, Any]]]:
+    """Yield where each archive child and image OCR result sits in a document, and the document itself."""
+    for field_name, key in (("children", "result"), ("images", "ocr_result")):
+        for index, owner in enumerate(_object_list(document.get(field_name))):
+            if isinstance(owner, dict) and isinstance(owner.get(key), dict):
+                yield field_name, index, key, owner[key]
+
+
+def _shared_document(document: Mapping[str, Any]) -> dict[str, Any]:
+    """Return a Pro document in the shape the Enterprise model decodes, without changing the input.
+
+    Pro may omit ``tables`` and an element's ``additional`` metadata, and describes file formats the
+    Enterprise union lacks. :func:`_attach_pro_formats` puts those formats back after decoding.
+    """
+    shared = {"tables": [], **document}
+    metadata = shared.get("metadata")
+    if isinstance(metadata, dict) and _pro_format(metadata) is not None:
+        shared["metadata"] = {key: value for key, value in metadata.items() if key != "format"}
+    if isinstance(shared.get("elements"), list):
+        shared["elements"] = [
+            {**element, "metadata": {"additional": {}, **element["metadata"]}}
+            if isinstance(element, dict) and isinstance(element.get("metadata"), dict)
+            else element
+            for element in shared["elements"]
+        ]
+    for field_name, index, key, nested in _nested_documents(document):
+        if shared[field_name] is document[field_name]:
+            shared[field_name] = list(document[field_name])
+        shared[field_name][index] = {**shared[field_name][index], key: _shared_document(nested)}
+    return shared
+
+
+def _pro_format(metadata: Any) -> Any | None:
+    raw = metadata.get("format") if isinstance(metadata, dict) else None
+    model = _PRO_FORMAT_METADATA.get(str(raw.get("format_type"))) if isinstance(raw, dict) else None
+    return None if model is None else model.from_dict(raw)
+
+
+def _attach_pro_formats(decoded: Any, document: Mapping[str, Any]) -> None:
+    pro_format = _pro_format(document.get("metadata"))
+    if pro_format is not None:
+        decoded.metadata.format_ = pro_format
+    for field_name, index, key, nested in _nested_documents(document):
+        _attach_pro_formats(getattr(getattr(decoded, field_name)[index], key), nested)
+
+
+def _decode_shared_job(model: type[_JobRecordT], payload: Mapping[str, Any]) -> _JobRecordT:
+    """Decode a job of either product into the Enterprise-generated record both share."""
+    document = payload.get("result")
+    if not isinstance(document, dict):
+        return model.from_dict(payload)
+    job = model.from_dict({**payload, "result": _shared_document(document)})
+    _attach_pro_formats(job.result, document)
+    return job
 
 
 def _parse_get_job(payload: Any) -> GetJobResponse:
@@ -861,7 +939,7 @@ def _parse_get_job(payload: Any) -> GetJobResponse:
         payload = {**payload, "job_type": "extraction"}
     kind = payload.get("job_type")
     if kind == "extraction":
-        return GetJobResponseVariant0.from_dict(payload)
+        return _decode_shared_job(GetJobResponseVariant0, payload)
     if kind == "crawl":
         return GetJobResponseVariant1.from_dict(payload)
     raise ValidationError(f"unexpected job_type: {kind!r}", status_code=200, payload=payload)
@@ -3663,18 +3741,24 @@ class XbergClient(_BaseClient):
         offset: int | None = None,
         cursor: str | None = None,
         cursor_pagination: bool = False,
+        project_id: str | None = None,
+        session_token: str | None = None,
     ) -> ListRoomsResponse:
         """List the data rooms the caller can see (``GET /v1/rooms``, paginated).
 
         ``state="deleted"`` lists the deleted rooms that :meth:`restore_room` can still bring back.
         On Pro, ``cursor_pagination=True`` asks for the first page of cursor pagination. Continue with
         ``cursor`` set to the previous page's ``additional_properties["next_cursor"]``; ``None`` marks the last page.
+        ``project_id`` and ``session_token`` select a Pro project and a human session for this call.
         """
+        _check_session_token(session_token)
         if cursor_pagination or cursor is not None:
             self._require_tier("pro", "room cursor pagination")
         params = _query_params(state=state, limit=limit, offset=offset, cursor=cursor)
-        headers = {"X-Rooms-Pagination": "cursor"} if cursor_pagination else None
-        payload = self._request_json("GET", _ROOMS_PATH, params=params, extra_headers=headers)
+        headers = _project_selection_header(project_id)
+        if cursor_pagination:
+            headers["X-Rooms-Pagination"] = "cursor"
+        payload = self._request_json("GET", _ROOMS_PATH, params=params, token=session_token, extra_headers=headers)
         return ListRoomsResponse.from_dict(_expect_object(payload, "room list"))
 
     def create_room(self, body: CreateRoomRequest | Mapping[str, Any]) -> RoomResponse:
@@ -6583,18 +6667,26 @@ class AsyncXbergClient(_BaseClient):
         offset: int | None = None,
         cursor: str | None = None,
         cursor_pagination: bool = False,
+        project_id: str | None = None,
+        session_token: str | None = None,
     ) -> ListRoomsResponse:
         """List the data rooms the caller can see (``GET /v1/rooms``, paginated).
 
         ``state="deleted"`` lists the deleted rooms that :meth:`restore_room` can still bring back.
         On Pro, ``cursor_pagination=True`` asks for the first page of cursor pagination. Continue with
         ``cursor`` set to the previous page's ``additional_properties["next_cursor"]``; ``None`` marks the last page.
+        ``project_id`` and ``session_token`` select a Pro project and a human session for this call.
         """
+        _check_session_token(session_token)
         if cursor_pagination or cursor is not None:
             await self._require_tier("pro", "room cursor pagination")
         params = _query_params(state=state, limit=limit, offset=offset, cursor=cursor)
-        headers = {"X-Rooms-Pagination": "cursor"} if cursor_pagination else None
-        payload = await self._request_json("GET", _ROOMS_PATH, params=params, extra_headers=headers)
+        headers = _project_selection_header(project_id)
+        if cursor_pagination:
+            headers["X-Rooms-Pagination"] = "cursor"
+        payload = await self._request_json(
+            "GET", _ROOMS_PATH, params=params, token=session_token, extra_headers=headers
+        )
         return ListRoomsResponse.from_dict(_expect_object(payload, "room list"))
 
     async def create_room(self, body: CreateRoomRequest | Mapping[str, Any]) -> RoomResponse:
