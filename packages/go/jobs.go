@@ -232,8 +232,8 @@ func (c *Client) Audit(ctx context.Context, action string, limit, offset int) (*
 
 // WaitForJob polls GET /v1/jobs/{id} until the job reaches a terminal status or
 // the configured timeout elapses. It returns the terminal [ExtractionJobResponse] on a
-// successful state (completed / partial_success); a failed or cancelled job
-// yields an error wrapping the server-supplied message.
+// successful state (completed / partial_success / completed_with_errors); a
+// failed or cancelled job yields an error wrapping the server-supplied message.
 //
 // Part of the shared surface (Enterprise + Pro).
 func (c *Client) WaitForJob(
@@ -328,7 +328,7 @@ func nextPollInterval(current time.Duration) time.Duration {
 func jobFromTerminal(jobID string, job *ExtractionJobResponse) (*ExtractionJobResponse, error) {
 	var message string
 	switch job.Status {
-	case JobStatusCompleted, JobStatusPartialSuccess:
+	case JobStatusCompleted, JobStatusPartialSuccess, JobStatusCompletedWithErrors:
 		return job, nil
 	case JobStatusFailed:
 		message = fmt.Sprintf("job %s failed", jobID)

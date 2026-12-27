@@ -642,3 +642,37 @@ func TestBatchWaitReadsTerminalDetailsConcurrentlyWithinSharedDeadline(t *testin
 		}
 	})
 }
+
+func TestCompletedWithErrorsEndsEveryWaitAsASuccess(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const status = "completed_with_errors"
+		client := waitClient(t, func(r *http.Request) (*http.Response, error) {
+			switch {
+			case r.Method == http.MethodPost && r.URL.Path == jobStatusPath:
+				return waitResponse(r, http.StatusOK, fmt.Sprintf(`{"jobs":[{"id":%q,"status":%q}]}`, extractJobA, status)), nil
+			case r.Method == http.MethodPost:
+				return waitResponse(r, http.StatusAccepted, fmt.Sprintf(`{"job_ids":[%q]}`, extractJobA)), nil
+			default:
+				return waitResponse(r, http.StatusOK, jobBody(extractJobA, "a.pdf", status)), nil
+			}
+		})
+		ctx := context.Background()
+		wait := &xberg.WaitOptions{Timeout: 3 * time.Second}
+		single, err := client.WaitForJob(ctx, extractJobA, wait)
+		if err != nil || single.Status != xberg.JobStatusCompletedWithErrors {
+			t.Errorf("WaitForJob = %+v, %v", single, err)
+		}
+		batch, err := client.WaitForJobs(ctx, []string{extractJobA}, wait)
+		if err != nil || len(batch) != 1 || batch[0] == nil || batch[0].Status != xberg.JobStatusCompletedWithErrors {
+			t.Errorf("WaitForJobs = %+v, %v", batch, err)
+		}
+		extracted, err := client.ExtractAndWait(ctx, xberg.FileSource{Name: "a.pdf", Reader: strings.NewReader("x")},
+			&xberg.ExtractAndWaitOptions{Wait: wait})
+		if err != nil || extracted.Status != xberg.JobStatusCompletedWithErrors {
+			t.Errorf("ExtractAndWait = %+v, %v", extracted, err)
+		}
+	})
+	if !xberg.IsTerminalStatus(xberg.JobStatusCompletedWithErrors) {
+		t.Error("IsTerminalStatus(completed_with_errors) = false")
+	}
+}
