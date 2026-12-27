@@ -12,204 +12,6 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
-// Defines values for ProjectPermission.
-const (
-	ProjectPermissionAnalyticsRead           ProjectPermission = "analytics.read"
-	ProjectPermissionApiKeyCreate            ProjectPermission = "api_key.create"
-	ProjectPermissionApiKeyRead              ProjectPermission = "api_key.read"
-	ProjectPermissionApiKeyRegenerate        ProjectPermission = "api_key.regenerate"
-	ProjectPermissionApiKeyRevoke            ProjectPermission = "api_key.revoke"
-	ProjectPermissionAuditRead               ProjectPermission = "audit.read"
-	ProjectPermissionAutoTuneManage          ProjectPermission = "auto_tune.manage"
-	ProjectPermissionAutoTuneRead            ProjectPermission = "auto_tune.read"
-	ProjectPermissionBillingCheckout         ProjectPermission = "billing.checkout"
-	ProjectPermissionBillingPortal           ProjectPermission = "billing.portal"
-	ProjectPermissionBillingRead             ProjectPermission = "billing.read"
-	ProjectPermissionDataRoomAuditRead       ProjectPermission = "data_room.audit.read"
-	ProjectPermissionDataRoomCreate          ProjectPermission = "data_room.create"
-	ProjectPermissionDataRoomDelete          ProjectPermission = "data_room.delete"
-	ProjectPermissionDataRoomItemWrite       ProjectPermission = "data_room.item.write"
-	ProjectPermissionDataRoomManage          ProjectPermission = "data_room.manage"
-	ProjectPermissionDataRoomMemberManage    ProjectPermission = "data_room.member.manage"
-	ProjectPermissionDataRoomPublish         ProjectPermission = "data_room.publish"
-	ProjectPermissionDataRoomRead            ProjectPermission = "data_room.read"
-	ProjectPermissionDataRoomTransfer        ProjectPermission = "data_room.transfer"
-	ProjectPermissionDataRoomUpdate          ProjectPermission = "data_room.update"
-	ProjectPermissionDocumentRead            ProjectPermission = "document.read"
-	ProjectPermissionExtractionExecute       ProjectPermission = "extraction.execute"
-	ProjectPermissionExtractionRead          ProjectPermission = "extraction.read"
-	ProjectPermissionIntegrationConnect      ProjectPermission = "integration.connect"
-	ProjectPermissionIntegrationCreate       ProjectPermission = "integration.create"
-	ProjectPermissionIntegrationDelete       ProjectPermission = "integration.delete"
-	ProjectPermissionIntegrationDisconnect   ProjectPermission = "integration.disconnect"
-	ProjectPermissionIntegrationDocumentRead ProjectPermission = "integration_document.read"
-	ProjectPermissionIntegrationRead         ProjectPermission = "integration.read"
-	ProjectPermissionInvitationCreate        ProjectPermission = "invitation.create"
-	ProjectPermissionInvitationRead          ProjectPermission = "invitation.read"
-	ProjectPermissionInvitationRevoke        ProjectPermission = "invitation.revoke"
-	ProjectPermissionJobCancel               ProjectPermission = "job.cancel"
-	ProjectPermissionJobRead                 ProjectPermission = "job.read"
-	ProjectPermissionMemberLeave             ProjectPermission = "member.leave"
-	ProjectPermissionMemberRead              ProjectPermission = "member.read"
-	ProjectPermissionMemberRemove            ProjectPermission = "member.remove"
-	ProjectPermissionMemberUpdate            ProjectPermission = "member.update"
-	ProjectPermissionPresetManage            ProjectPermission = "preset.manage"
-	ProjectPermissionPresetRead              ProjectPermission = "preset.read"
-	ProjectPermissionProjectDelete           ProjectPermission = "project.delete"
-	ProjectPermissionProjectRead             ProjectPermission = "project.read"
-	ProjectPermissionProjectUpdate           ProjectPermission = "project.update"
-	ProjectPermissionRagRead                 ProjectPermission = "rag.read"
-	ProjectPermissionRagUpdate               ProjectPermission = "rag.update"
-	ProjectPermissionRoleAssign              ProjectPermission = "role.assign"
-	ProjectPermissionRoleCreate              ProjectPermission = "role.create"
-	ProjectPermissionRoleDelete              ProjectPermission = "role.delete"
-	ProjectPermissionRoleRead                ProjectPermission = "role.read"
-	ProjectPermissionRoleUpdate              ProjectPermission = "role.update"
-	ProjectPermissionSandboxExecute          ProjectPermission = "sandbox.execute"
-	ProjectPermissionScimManage              ProjectPermission = "scim.manage"
-	ProjectPermissionScimRead                ProjectPermission = "scim.read"
-	ProjectPermissionUsageRead               ProjectPermission = "usage.read"
-	ProjectPermissionWebhookCreate           ProjectPermission = "webhook.create"
-	ProjectPermissionWebhookDelete           ProjectPermission = "webhook.delete"
-	ProjectPermissionWebhookDeliveryRead     ProjectPermission = "webhook_delivery.read"
-	ProjectPermissionWebhookDeliveryRetry    ProjectPermission = "webhook_delivery.retry"
-	ProjectPermissionWebhookRead             ProjectPermission = "webhook.read"
-	ProjectPermissionWebhookTest             ProjectPermission = "webhook.test"
-	ProjectPermissionWebhookUpdate           ProjectPermission = "webhook.update"
-)
-
-// Valid indicates whether the value is a known member of the ProjectPermission enum.
-func (e ProjectPermission) Valid() bool {
-	switch e {
-	case ProjectPermissionAnalyticsRead:
-		return true
-	case ProjectPermissionApiKeyCreate:
-		return true
-	case ProjectPermissionApiKeyRead:
-		return true
-	case ProjectPermissionApiKeyRegenerate:
-		return true
-	case ProjectPermissionApiKeyRevoke:
-		return true
-	case ProjectPermissionAuditRead:
-		return true
-	case ProjectPermissionAutoTuneManage:
-		return true
-	case ProjectPermissionAutoTuneRead:
-		return true
-	case ProjectPermissionBillingCheckout:
-		return true
-	case ProjectPermissionBillingPortal:
-		return true
-	case ProjectPermissionBillingRead:
-		return true
-	case ProjectPermissionDataRoomAuditRead:
-		return true
-	case ProjectPermissionDataRoomCreate:
-		return true
-	case ProjectPermissionDataRoomDelete:
-		return true
-	case ProjectPermissionDataRoomItemWrite:
-		return true
-	case ProjectPermissionDataRoomManage:
-		return true
-	case ProjectPermissionDataRoomMemberManage:
-		return true
-	case ProjectPermissionDataRoomPublish:
-		return true
-	case ProjectPermissionDataRoomRead:
-		return true
-	case ProjectPermissionDataRoomTransfer:
-		return true
-	case ProjectPermissionDataRoomUpdate:
-		return true
-	case ProjectPermissionDocumentRead:
-		return true
-	case ProjectPermissionExtractionExecute:
-		return true
-	case ProjectPermissionExtractionRead:
-		return true
-	case ProjectPermissionIntegrationConnect:
-		return true
-	case ProjectPermissionIntegrationCreate:
-		return true
-	case ProjectPermissionIntegrationDelete:
-		return true
-	case ProjectPermissionIntegrationDisconnect:
-		return true
-	case ProjectPermissionIntegrationDocumentRead:
-		return true
-	case ProjectPermissionIntegrationRead:
-		return true
-	case ProjectPermissionInvitationCreate:
-		return true
-	case ProjectPermissionInvitationRead:
-		return true
-	case ProjectPermissionInvitationRevoke:
-		return true
-	case ProjectPermissionJobCancel:
-		return true
-	case ProjectPermissionJobRead:
-		return true
-	case ProjectPermissionMemberLeave:
-		return true
-	case ProjectPermissionMemberRead:
-		return true
-	case ProjectPermissionMemberRemove:
-		return true
-	case ProjectPermissionMemberUpdate:
-		return true
-	case ProjectPermissionPresetManage:
-		return true
-	case ProjectPermissionPresetRead:
-		return true
-	case ProjectPermissionProjectDelete:
-		return true
-	case ProjectPermissionProjectRead:
-		return true
-	case ProjectPermissionProjectUpdate:
-		return true
-	case ProjectPermissionRagRead:
-		return true
-	case ProjectPermissionRagUpdate:
-		return true
-	case ProjectPermissionRoleAssign:
-		return true
-	case ProjectPermissionRoleCreate:
-		return true
-	case ProjectPermissionRoleDelete:
-		return true
-	case ProjectPermissionRoleRead:
-		return true
-	case ProjectPermissionRoleUpdate:
-		return true
-	case ProjectPermissionSandboxExecute:
-		return true
-	case ProjectPermissionScimManage:
-		return true
-	case ProjectPermissionScimRead:
-		return true
-	case ProjectPermissionUsageRead:
-		return true
-	case ProjectPermissionWebhookCreate:
-		return true
-	case ProjectPermissionWebhookDelete:
-		return true
-	case ProjectPermissionWebhookDeliveryRead:
-		return true
-	case ProjectPermissionWebhookDeliveryRetry:
-		return true
-	case ProjectPermissionWebhookRead:
-		return true
-	case ProjectPermissionWebhookTest:
-		return true
-	case ProjectPermissionWebhookUpdate:
-		return true
-	default:
-		return false
-	}
-}
-
 // Defines values for SamlConnectionTestState.
 const (
 	SamlConnectionTestStatePassed  SamlConnectionTestState = "passed"
@@ -1408,28 +1210,6 @@ type CheckoutResponse struct {
 	Url string `json:"url"`
 }
 
-// CreateProjectRoleRequest defines model for CreateProjectRoleRequest.
-type CreateProjectRoleRequest struct {
-	Description *string             `json:"description,omitempty"`
-	Name        string              `json:"name"`
-	Permissions []ProjectPermission `json:"permissions"`
-}
-
-// CreateRoleBoundApiKeyRequest Request to issue an Enterprise API key restricted to a custom project role.
-type CreateRoleBoundApiKeyRequest struct {
-	// ExpiresAt Optional expiration date in ISO 8601 format.
-	ExpiresAt *string `json:"expires_at,omitempty"`
-
-	// Name Descriptive key name.
-	Name string `json:"name"`
-
-	// RoleId Project role that limits this key's permissions.
-	RoleId openapi_types.UUID `json:"role_id"`
-
-	// Scope Method scope. Omitted means write, within the bound role permissions.
-	Scope *ApiKeyScope `json:"scope,omitempty"`
-}
-
 // CreateScimConnectionRequest defines model for CreateScimConnectionRequest.
 type CreateScimConnectionRequest struct {
 	DisplayName string `json:"display_name"`
@@ -1569,14 +1349,6 @@ type ListDocumentsQuery struct {
 	Offset *int64 `json:"offset,omitempty"`
 }
 
-// ListProjectRolesResponse defines model for ListProjectRolesResponse.
-type ListProjectRolesResponse struct {
-	Limit  int64                 `json:"limit"`
-	Offset int64                 `json:"offset"`
-	Roles  []ProjectRoleResponse `json:"roles"`
-	Total  int64                 `json:"total"`
-}
-
 // ListScimAdminGroupsResponse defines model for ListScimAdminGroupsResponse.
 type ListScimAdminGroupsResponse struct {
 	Groups []ScimAdminGroupResponse `json:"groups"`
@@ -1651,17 +1423,6 @@ type ProcessingStatsEntry struct {
 
 	// SampleCount Number of samples used for calculation
 	SampleCount int32 `json:"sample_count"`
-}
-
-// ProjectPermission defines model for ProjectPermission.
-type ProjectPermission string
-
-// ProjectRoleResponse defines model for ProjectRoleResponse.
-type ProjectRoleResponse struct {
-	Description *string             `json:"description,omitempty"`
-	Id          openapi_types.UUID  `json:"id"`
-	Name        string              `json:"name"`
-	Permissions []ProjectPermission `json:"permissions"`
 }
 
 // PublicSandboxExtractForm Multipart form fields accepted by the public sandbox extract endpoint.
@@ -2124,18 +1885,6 @@ type ListMembersParams struct {
 	Offset *int64 `form:"offset,omitempty" json:"offset,omitempty"`
 }
 
-// ListProjectRolesParams defines parameters for ListProjectRoles.
-type ListProjectRolesParams struct {
-	// Limit Page size. A value outside 1..=1000 is rejected with a 400, on both
-	// tiers.
-	Limit *int64 `form:"limit,omitempty" json:"limit,omitempty"`
-
-	// Offset Number of items to skip. A negative value is rejected with a 400; a
-	// value above 1,000,000 is accepted but clamped to 1,000,000, which
-	// selects an empty page rather than erroring.
-	Offset *int64 `form:"offset,omitempty" json:"offset,omitempty"`
-}
-
 // SandboxExtractMultipartBody defines parameters for SandboxExtract.
 type SandboxExtractMultipartBody interface{}
 
@@ -2190,17 +1939,11 @@ type ReplaceScimUserApplicationScimPlusJSONRequestBody = ScimUserInput
 // IssueScimTokenFormdataRequestBody defines body for IssueScimToken for application/x-www-form-urlencoded ContentType.
 type IssueScimTokenFormdataRequestBody = ScimTokenRequest
 
-// CreateRoleBoundApiKeyJSONRequestBody defines body for CreateRoleBoundApiKey for application/json ContentType.
-type CreateRoleBoundApiKeyJSONRequestBody = CreateRoleBoundApiKeyRequest
-
 // UpdateMemberRoleJSONRequestBody defines body for UpdateMemberRole for application/json ContentType.
 type UpdateMemberRoleJSONRequestBody = UpdateMemberRoleRequest
 
 // AssignProjectRoleJSONRequestBody defines body for AssignProjectRole for application/json ContentType.
 type AssignProjectRoleJSONRequestBody = AssignProjectRoleRequest
-
-// CreateProjectRoleJSONRequestBody defines body for CreateProjectRole for application/json ContentType.
-type CreateProjectRoleJSONRequestBody = CreateProjectRoleRequest
 
 // UpdateProjectRoleJSONRequestBody defines body for UpdateProjectRole for application/json ContentType.
 type UpdateProjectRoleJSONRequestBody = UpdateProjectRoleRequest
