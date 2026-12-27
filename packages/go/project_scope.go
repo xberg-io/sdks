@@ -17,9 +17,11 @@ type proProjectKey struct{}
 
 // WithProProject selects a Pro project for extraction/job operations,
 // usage/audit, upload preparation and shared RAG collection/document,
-// retrieval, migration, job-status, saved-preset, auto-tune, tuning-profile,
-// room-membership, room sharing, signed-original, publication, project-member and
-// project-invitation operations. Preset suggestions
+// embedding-preset, retrieval, migration, job-status, saved-preset, auto-tune,
+// tuning-profile, room-membership, room sharing, signed-original, publication,
+// project-member and project-invitation operations. It also selects one for
+// [Client.ListProRooms], [Client.ListDocumentVersions],
+// [Client.RemoveRoomItemAtRevision] and [Client.RestoreObservedRoom]. Preset suggestions
 // also accept this selector on Enterprise. Extraction and /v1/jobs selection require
 // Pro. Enterprise ignores selection on other shared routes. Context deadlines and
 // cancellation are preserved. ~keep
@@ -65,7 +67,8 @@ func ownsCrawlOrEnrichProjectScope(method string, parts []string) bool {
 	if parts[1] == "enrich" {
 		return (method == methodPost && len(parts) == 2) ||
 			(method == methodGet && len(parts) == 3 && parts[2] != "" &&
-				parts[2] != "redact" && parts[2] != "classification-capabilities")
+				parts[2] != "redact" && parts[2] != "classification-capabilities" &&
+				parts[2] != "captioning-capabilities")
 	}
 	return method == methodGet && len(parts) == 4 && parts[1] == "crawl-jobs" &&
 		parts[2] != "" && parts[3] == "events"
@@ -109,6 +112,9 @@ func ownsLexicalHeaderProjectScope(method string, parts []string) bool {
 }
 
 func ownsRagHeaderProjectScope(method, path string) bool {
+	if path == embeddingPresetsPath {
+		return method == methodGet
+	}
 	parts := strings.Split(strings.TrimPrefix(path, "/"), "/")
 	if ownsAsyncRagHeaderProjectScope(method, parts) {
 		return true
@@ -125,9 +131,35 @@ func ownsRagHeaderProjectScope(method, path string) bool {
 	if len(parts) == 4 {
 		return method == methodGet || method == methodDelete
 	}
-	return len(parts) == 5 && ((parts[4] == scopeDocuments && (method == methodGet || method == methodPost || method == methodDelete)) ||
-		((parts[4] == "retrieve" || parts[4] == "retrieve-ranked-full-text") && method == methodPost) ||
-		(parts[4] == "ranked-full-text-availability" && method == methodGet))
+	return len(parts) == 5 && ownsRagCollectionResourceScope(method, parts[4])
+}
+
+func ownsRagCollectionResourceScope(method, resource string) bool {
+	switch resource {
+	case scopeDocuments:
+		return method == methodGet || method == methodPost || method == methodDelete
+	case "retrieve", "retrieve-ranked-full-text", "retrieve-ranked-full-text-documents":
+		return method == methodPost
+	case "ranked-full-text-availability", "ranked-full-text-documents-availability":
+		return method == methodGet
+	}
+	return false
+}
+
+func ownsAccountOrUploadProjectHeader(method, path string) bool {
+	switch path {
+	case "/v1/usage", "/v1/audit":
+		return method == methodGet
+	case presignUploadPath, confirmUploadPath:
+		return method == methodPost
+	}
+	return false
+}
+
+func ownsDocumentVersionsProjectHeader(method, path string) bool {
+	parts := strings.Split(strings.TrimPrefix(path, "/"), "/")
+	return method == methodGet && len(parts) == 4 && parts[0] == "v1" && parts[1] == scopeDocuments &&
+		parts[2] != "" && parts[3] == "versions"
 }
 
 func ownsSavedPresetHeaderProjectScope(method, path string) bool {
@@ -220,8 +252,9 @@ func ownsRoomProjectHeader(method, path string) bool {
 	case 5:
 		return ownsRoomEntryProjectHeader(method, parts[3], parts[4])
 	case 6:
-		return method == methodGet && parts[3] == "items" && parts[4] != "" &&
-			(parts[5] == "content" || parts[5] == "download")
+		return parts[3] == "items" && parts[4] != "" &&
+			((method == methodGet && (parts[5] == "content" || parts[5] == "download")) ||
+				(method == methodDelete && parts[5] == "revision-bound"))
 	}
 	return false
 }
@@ -235,7 +268,7 @@ func ownsRoomCollectionProjectHeader(method, resource string) bool {
 		}
 	case methodPost:
 		switch resource {
-		case "leave", "ownership", scopeMembers, scopeLinks, scopeInvitations:
+		case "leave", "ownership", "restore-observed", scopeMembers, scopeLinks, scopeInvitations:
 			return true
 		}
 	case methodPut:
@@ -268,10 +301,10 @@ func (c *Client) applyProProject(ctx context.Context, spec requestSpec) (request
 	if ownsSuggestionProjectHeader(spec.method, u.EscapedPath()) {
 		return applyProjectHeader(spec, projectID)
 	}
-	if ownsRoomProjectHeader(spec.method, u.EscapedPath()) ||
+	if spec.proProject || ownsRoomProjectHeader(spec.method, u.EscapedPath()) ||
 		ownsInvitationProjectHeader(spec.method, u.EscapedPath()) ||
-		(spec.method == methodGet && (u.EscapedPath() == "/v1/usage" || u.EscapedPath() == "/v1/audit")) ||
-		(spec.method == methodPost && (u.EscapedPath() == presignUploadPath || u.EscapedPath() == confirmUploadPath)) ||
+		ownsAccountOrUploadProjectHeader(spec.method, u.EscapedPath()) ||
+		ownsDocumentVersionsProjectHeader(spec.method, u.EscapedPath()) ||
 		ownsRagHeaderProjectScope(spec.method, u.EscapedPath()) ||
 		ownsSavedPresetHeaderProjectScope(spec.method, u.EscapedPath()) ||
 		ownsAutoTuneHeaderProjectScope(spec.method, u.EscapedPath()) {

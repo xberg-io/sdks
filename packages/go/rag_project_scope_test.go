@@ -94,7 +94,7 @@ func callRagProjectCase(ctx context.Context, t *testing.T, client *xberg.Client,
 	t.Helper()
 	value, err := tc.call(client, ctx)
 	want := ragScopeResponse
-	if tc.name == "DeleteRagCollection" || tc.name == "empty-delete-collection" || tc.name == "embedding-presets" {
+	if tc.name == "DeleteRagCollection" || tc.name == "empty-delete-collection" {
 		want = ""
 	}
 	if err != nil || string(value) != want {
@@ -267,11 +267,6 @@ func TestSelectedProjectRagContextsDoNotLeak(t *testing.T) {
 
 func ragExcludedProjectCases() []ragScopeCase {
 	return []ragScopeCase{
-		{"embedding-presets", "GET", "/v1/rag/embedding-presets", "",
-			func(c *xberg.Client, ctx context.Context) (json.RawMessage, error) {
-				_, err := c.ListManagedEmbeddingPresets(ctx)
-				return nil, err
-			}},
 		{"empty-get-collection", "GET", "/v1/rag/collections/", "",
 			func(c *xberg.Client, ctx context.Context) (json.RawMessage, error) {
 				return c.GetRagCollection(ctx, "")
@@ -313,7 +308,7 @@ func TestSelectedProjectRagExcludedAndMalformedRoutesStayUnselected(t *testing.T
 		want = append(want, tc.method+" "+tc.uri)
 		callRagProjectCase(xberg.WithProProject(context.Background(), " \t "), t, client, tc)
 	}
-	if len(cases) != 6 || !slices.Equal(seen, want) {
+	if len(cases) != 5 || !slices.Equal(seen, want) {
 		t.Fatalf("excluded request trace=%v want=%v", seen, want)
 	}
 }

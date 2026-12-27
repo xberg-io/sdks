@@ -84,7 +84,7 @@ func WithTimeout(d time.Duration) Option {
 // [Client.WaitForJob], [Client.WaitForJobs] and [Client.CancelJob] handle 429
 // responses within their operation deadlines independently of this setting.
 // Retries honor Retry-After as a minimum. Batch status reads, keyed extraction,
-// and idempotent methods without If-Match may retry 502, 503 and 504. Other
+// reads, and PUT and DELETE without If-Match may retry 502, 503 and 504. Other
 // writes need [WithRetryNonIdempotent] to retry those statuses, or a lost
 // response after the request was sent. A failure to connect is retried for them,
 // except for unkeyed extraction, redaction, session rebinding and one-time writes.

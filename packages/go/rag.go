@@ -3,6 +3,7 @@ package xberg
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/url"
 	"strconv"
 )
@@ -12,13 +13,15 @@ import (
 // against whichever server version they target — mirroring the Python/TS SDKs,
 // which expose these endpoints untyped.
 
+const embeddingPresetsPath = "/v1/rag/embedding-presets"
+
 // ListManagedEmbeddingPresets lists the curated embedding presets a RAG
 // collection may name (GET /v1/rag/embedding-presets). Both specs give this
 // response a named schema, so unlike the rest of this file it is returned
 // typed rather than as [json.RawMessage].
 func (c *Client) ListManagedEmbeddingPresets(ctx context.Context) (*ListManagedEmbeddingPresetsResponse, error) {
 	var out ListManagedEmbeddingPresetsResponse
-	if err := c.getJSON(ctx, "/v1/rag/embedding-presets", &out); err != nil {
+	if err := c.getJSON(ctx, embeddingPresetsPath, &out); err != nil {
 		return nil, err
 	}
 	return &out, nil
@@ -112,6 +115,57 @@ func (c *Client) RagRetrieveRankedFullText(ctx context.Context, name string, bod
 	return &out, nil
 }
 
+// RagRankedFullTextDocumentsAvailability reports whether a collection supports
+// ranked full-text document search
+// (GET /v1/rag/collections/{name}/ranked-full-text-documents-availability). It
+// needs a signed human session as the bearer ([WithAPIKey]) and a project
+// selected with [WithProProject]. A non-empty collectionID also requires name to
+// still refer to that collection. Pro only.
+func (c *Client) RagRankedFullTextDocumentsAvailability(
+	ctx context.Context,
+	name, collectionID string,
+) (*RankedAvailability, error) {
+	const operation = "RagRankedFullTextDocumentsAvailability"
+	if err := c.requireTier(ctx, TargetPro, operation); err != nil {
+		return nil, err
+	}
+	if _, selected := ctx.Value(proProjectKey{}).(string); !selected {
+		return nil, fmt.Errorf("xberg: %s requires a project selected with WithProProject", operation)
+	}
+	path := "/v1/rag/collections/" + escapePathSegment(name) + "/ranked-full-text-documents-availability"
+	var out RankedAvailability
+	if err := c.doJSON(ctx, requestSpec{method: methodGet, path: path, collectionID: collectionID}, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// RagRetrieveRankedFullTextDocuments ranks whole documents in a collection using
+// Unicode text (POST /v1/rag/collections/{name}/retrieve-ranked-full-text-documents).
+// A human session must select a project with [WithProProject]; a project write
+// API key may omit it. A non-empty collectionID must match the collection name
+// refers to. Pro only.
+func (c *Client) RagRetrieveRankedFullTextDocuments(
+	ctx context.Context,
+	name string,
+	body RankedDocumentRequest,
+	collectionID string,
+) (*RankedDocumentResponse, error) {
+	if err := c.requireTier(ctx, TargetPro, "RagRetrieveRankedFullTextDocuments"); err != nil {
+		return nil, err
+	}
+	path := "/v1/rag/collections/" + escapePathSegment(name) + "/retrieve-ranked-full-text-documents"
+	spec, err := withJSONBody(requestSpec{method: methodPost, path: path, collectionID: collectionID}, body)
+	if err != nil {
+		return nil, err
+	}
+	var out RankedDocumentResponse
+	if err := c.doJSON(ctx, spec, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // MigrateRagEmbeddings kicks off an embedding migration
 // (POST /v1/rag/collections/{name}/migrate-embeddings).
 func (c *Client) MigrateRagEmbeddings(ctx context.Context, name string, body any) (json.RawMessage, error) {
@@ -125,7 +179,8 @@ func (c *Client) GetRagMigrationJob(ctx context.Context, name, jobID string) (js
 	return c.rawGet(ctx, path)
 }
 
-// CreateRagLexicalDocument submits text to a lexical collection (not in a product release yet).
+// CreateRagLexicalDocument submits text to a lexical collection.
+// Pro 0.9.0 serves the lexical routes when lexical intake is configured.
 // It calls POST /v1/rag/lexical-collections/{collectionID}/documents and returns
 // the job to poll. body.JobId is a caller-chosen ULID, so resubmitting the same
 // ID and text is safe.
@@ -146,7 +201,8 @@ func (c *Client) CreateRagLexicalDocument(
 	return &out, nil
 }
 
-// GetRagLexicalJob polls a lexical intake job (not in a product release yet).
+// GetRagLexicalJob polls a lexical intake job.
+// Pro 0.9.0 serves the lexical routes when lexical intake is configured.
 // It calls GET /v1/rag/lexical-jobs/{jobID}; only the submitting credential can poll.
 func (c *Client) GetRagLexicalJob(ctx context.Context, jobID string) (*RagJobStatusResponse, error) {
 	var out RagJobStatusResponse

@@ -405,7 +405,7 @@ func TestAutoTuneProjectShouldIgnoreNearMissesWithoutProbe(t *testing.T) {
 		{method: "POST", path: "/v1/auto-tune/id/result"}, {method: "POST", path: "/v1/auto-tune/id/capabilities"},
 		{method: "DELETE", path: "/v1/auto-tune/capabilities"}, {method: "GET", path: "/v1/tuning-profiles/"},
 		{method: "GET", path: "/v1/tuning-profiles/id/extra"}, {method: "POST", path: "/v1/tuning-profiles"},
-		{method: "PUT", path: "/v1/tuning-profiles/id"}, {method: "GET", path: "/v1/rag/embedding-presets"},
+		{method: "PUT", path: "/v1/tuning-profiles/id"}, {method: "POST", path: "/v1/rag/embedding-presets"},
 	}
 	calls := 0
 	c := autoTuneScopeClient(t, "", autoTuneScopeTransport(func(*http.Request) (*http.Response, error) {

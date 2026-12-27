@@ -287,11 +287,6 @@ func asyncRagMalformedCases() []ragScopeCase {
 			}},
 		{"empty-rag-job-id", "GET", "/v1/rag/jobs/", "",
 			func(c *xberg.Client, ctx context.Context) (json.RawMessage, error) { return c.GetRagJob(ctx, "") }},
-		{"embedding-presets", "GET", "/v1/rag/embedding-presets", "",
-			func(c *xberg.Client, ctx context.Context) (json.RawMessage, error) {
-				_, err := c.ListManagedEmbeddingPresets(ctx)
-				return nil, err
-			}},
 	}
 }
 
@@ -311,7 +306,7 @@ func TestSelectedProjectAsyncRagMalformedAndUnrelatedRoutesStayUnselected(t *tes
 	for _, operation := range cases {
 		callRagProjectCase(xberg.WithProProject(context.Background(), " \t "), t, client, operation)
 	}
-	if len(cases) != 7 || operations != 7 {
-		t.Fatalf("cases=%d operations=%d want=7/7 without tier probes", len(cases), operations)
+	if len(cases) != 6 || operations != 6 {
+		t.Fatalf("cases=%d operations=%d want=6/6 without tier probes", len(cases), operations)
 	}
 }
