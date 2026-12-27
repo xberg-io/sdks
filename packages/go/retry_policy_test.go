@@ -29,6 +29,9 @@ func TestRetryPolicy_IsMethodAware(t *testing.T) {
 	put := func(ctx context.Context, c *xberg.Client) error {
 		return c.PutLocalUpload(ctx, "p1", "tok", []byte("bytes"))
 	}
+	idempotentPut := func(ctx context.Context, c *xberg.Client) error {
+		return c.SetIntegrationSync(ctx, "p1", "i1", xberg.SetIntegrationSyncRequest{})
+	}
 	cases := []struct {
 		name      string
 		call      func(context.Context, *xberg.Client) error
@@ -52,7 +55,16 @@ func TestRetryPolicy_IsMethodAware(t *testing.T) {
 		{name: "GET retried on 429", call: get, status: http.StatusTooManyRequests, failures: 1, wantCalls: 2},
 		{name: "GET not retried on 408", call: get, status: http.StatusRequestTimeout, body: requestTimeoutBody,
 			failures: 1, wantCalls: 1, wantErr: true},
-		{name: "PUT retried on 503", call: put, status: http.StatusServiceUnavailable, failures: 1,
+		{name: "idempotent PUT retried on 503", call: idempotentPut, status: http.StatusServiceUnavailable, failures: 1,
+			opts: []xberg.Option{xberg.WithTarget(xberg.TargetPro)}, wantCalls: 2},
+		{name: "upload capability not replayed on 502", call: put, status: http.StatusBadGateway, failures: 1,
+			opts: []xberg.Option{xberg.WithTarget(xberg.TargetPro)}, wantCalls: 1, wantErr: true},
+		{name: "upload capability not replayed on 503", call: put, status: http.StatusServiceUnavailable, failures: 1,
+			opts: []xberg.Option{xberg.WithTarget(xberg.TargetPro)}, wantCalls: 1, wantErr: true},
+		{name: "upload capability not replayed on 504 after opt-in", call: put, status: http.StatusGatewayTimeout,
+			body: gatewayTimeoutBody, failures: 1,
+			opts: []xberg.Option{xberg.WithTarget(xberg.TargetPro), xberg.WithRetryNonIdempotent(true)}, wantCalls: 1, wantErr: true},
+		{name: "upload capability retried on 429", call: put, status: http.StatusTooManyRequests, failures: 1,
 			opts: []xberg.Option{xberg.WithTarget(xberg.TargetPro)}, wantCalls: 2},
 		{name: "PUT not retried on 408", call: put, status: http.StatusRequestTimeout, body: requestTimeoutBody,
 			failures: 1, opts: []xberg.Option{xberg.WithTarget(xberg.TargetPro)}, wantCalls: 1, wantErr: true},

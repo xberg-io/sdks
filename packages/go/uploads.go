@@ -72,7 +72,9 @@ func (c *Client) ConfirmUploadTyped(ctx context.Context, body any) (*ConfirmUplo
 // (PUT /v1/uploads/local/{projectID}/{token}, 204). token is the one-use,
 // expiring capability [Client.PresignUpload] issued for this object, and the
 // accepted size is the limit recorded when it was minted — a larger body is
-// rejected with 413. Pro only.
+// rejected with 413 ([PayloadTooLargeError]). Because the token is spent by the
+// first request the server handles, a 502, 503, 504 or lost response is never
+// retried, not even with [WithRetryNonIdempotent]; presign again instead. Pro only.
 func (c *Client) PutLocalUpload(ctx context.Context, projectID, token string, content []byte) error {
 	if err := c.requireTier(ctx, TargetPro, "PutLocalUpload"); err != nil {
 		return err
@@ -87,6 +89,7 @@ func (c *Client) PutLocalUpload(ctx context.Context, projectID, token string, co
 		body:            bytes.NewReader(content),
 		bodyContentType: contentTypeOctetStream,
 		rewindBody:      func() (io.Reader, error) { return bytes.NewReader(content), nil },
+		singleUse:       true,
 	}
 	return c.doJSON(ctx, spec, nil)
 }

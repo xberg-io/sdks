@@ -68,6 +68,9 @@ type requestSpec struct {
 	noUncertainRetry bool
 	// retryRequiresOptIn prevents a one-time mutation from inheriting gateway retries for its method.
 	retryRequiresOptIn bool
+	// singleUse marks a request that spends a one-use capability: a replay is refused and
+	// would hide the first error, so not even WithRetryNonIdempotent repeats one that was sent.
+	singleUse bool
 }
 
 // doJSON executes spec, decodes a 2xx JSON response into out, and maps
@@ -392,6 +395,9 @@ func (c *Client) shouldRetry(spec requestSpec, err error) bool {
 		if neverSent(conn.Cause) {
 			return true
 		}
+	}
+	if spec.singleUse {
+		return false
 	}
 	return spec.retrySafe || spec.idempotencyKey != "" || c.cfg.retryNonIdempotent ||
 		(!spec.retryRequiresOptIn && spec.ifMatch == "" && isIdempotentMethod(spec.method))

@@ -88,7 +88,7 @@ func WithTimeout(d time.Duration) Option {
 // writes need [WithRetryNonIdempotent] to retry those statuses, or a lost
 // response after the request was sent. A failure to connect is retried for them,
 // except for unkeyed extraction, redaction, session rebinding and one-time writes.
-// A 408 is terminal.
+// [Client.PutLocalUpload] is retried only on 429 or a failure to connect. A 408 is terminal.
 func WithRetries(n int) Option {
 	return func(c *clientConfig) { c.retries = n }
 }
@@ -98,7 +98,8 @@ func WithRetries(n int) Option {
 // default because the server may have accepted the submission already — a
 // retried extraction can create a second job, and a replayed If-Match write
 // fails with [PreconditionFailedError] because the version moved. Enable it
-// only when repeating the operation is acceptable.
+// only when repeating the operation is acceptable. It never repeats
+// [Client.PutLocalUpload], whose token works once.
 func WithRetryNonIdempotent(enabled bool) Option {
 	return func(c *clientConfig) { c.retryNonIdempotent = enabled }
 }
