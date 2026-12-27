@@ -12,7 +12,9 @@ import respx
 from xberg_io_sdk import (
     AsyncXbergClient,
     AuthError,
+    ConflictError,
     NotFoundError,
+    PayloadTooLargeError,
     RateLimitError,
     ServerError,
     ValidationError,
@@ -104,6 +106,21 @@ def test_503_raises_server_error_sync(base_url: str, api_key: str) -> None:
     )
     with XbergClient(api_key=api_key, base_url=base_url) as client, pytest.raises(ServerError):
         client.extract(file=b"x")
+
+
+@pytest.mark.parametrize(("status", "error_type"), [(409, ConflictError), (413, PayloadTooLargeError)])
+@respx.mock
+def test_conflict_and_payload_too_large_have_their_own_types(
+    base_url: str, api_key: str, status: int, error_type: type[XbergError]
+) -> None:
+    envelope = {"error": {"code": "refused", "message": "not now", "details": {"limit": 1}}}
+    respx.post(f"{base_url}/v1/extract").respond(status, json=envelope)
+    with XbergClient(api_key=api_key, base_url=base_url) as client, pytest.raises(XbergError) as exc_info:
+        client.extract(file=b"x")
+    error = exc_info.value
+    assert type(error) is error_type
+    assert error_type.__mro__[1] is XbergError
+    assert (error.status, error.code, error.message, error.details) == (status, "refused", "not now", {"limit": 1})
 
 
 @respx.mock

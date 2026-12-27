@@ -56,7 +56,13 @@ def assert_health(value: object) -> None:
     assert value.self_hosted_structured_extraction_available is False
     assert value.standalone_textrank_available is True
     assert value.additional_properties == {"future_field": "retained"}
+    assert value.connector_rag_sync_enabled is False
     assert value.dashboard_classification_configured is False
+    assert value.document_history_available is False
+    assert value.document_summary_available is False
+    assert value.integration_hub_enabled is False
+    assert value.lexical_intake.enabled is False
+    assert value.outbound_callbacks_enabled is False
     assert value.room_membership_lifecycle_available is False
     assert value.room_public_metadata_available is False
     assert value.room_signed_text_preview_available is False
@@ -65,7 +71,13 @@ def assert_health(value: object) -> None:
     assert value.structured_extraction.preset_pipeline_configured is False
     assert value.to_dict() == {
         **HEALTH,
+        "connector_rag_sync_enabled": False,
         "dashboard_classification_configured": False,
+        "document_history_available": False,
+        "document_summary_available": False,
+        "integration_hub_enabled": False,
+        "lexical_intake": {"enabled": False},
+        "outbound_callbacks_enabled": False,
         "room_membership_lifecycle_available": False,
         "room_public_metadata_available": False,
         "room_signed_text_preview_available": False,
@@ -195,7 +207,13 @@ async def test_preserves_enterprise_health_origin_public_auth_and_pro_rejection(
 async def test_pro_health_preserves_runtime_room_capabilities() -> None:
     health = {
         **HEALTH,
+        "connector_rag_sync_enabled": True,
         "dashboard_classification_configured": True,
+        "document_history_available": True,
+        "document_summary_available": True,
+        "integration_hub_enabled": True,
+        "lexical_intake": {"enabled": True},
+        "outbound_callbacks_enabled": True,
         "room_membership_lifecycle_available": True,
         "room_public_metadata_available": True,
         "room_signed_text_preview_available": True,

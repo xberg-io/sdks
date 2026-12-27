@@ -35,7 +35,7 @@ from collections.abc import Iterator, Mapping
 from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, BinaryIO, Generic, Literal, Protocol, TypeAlias, TypeVar
+from typing import TYPE_CHECKING, Any, BinaryIO, Generic, Literal, Protocol, TypeAlias, TypeVar, cast
 from urllib.parse import quote
 from uuid import UUID
 
@@ -211,11 +211,13 @@ from xberg_io_sdk._generated_pro.models.create_invitation_response import (
     CreateInvitationResponse as ProCreateInvitationResponse,
 )
 from xberg_io_sdk._generated_pro.models.document_submission import DocumentSubmission
+from xberg_io_sdk._generated_pro.models.document_version_entry import DocumentVersionEntry
 from xberg_io_sdk._generated_pro.models.health_response import HealthResponse as ProHealthResponse
 from xberg_io_sdk._generated_pro.models.integration_response import IntegrationResponse
 from xberg_io_sdk._generated_pro.models.integration_sync_response import IntegrationSyncResponse
 from xberg_io_sdk._generated_pro.models.item_content_response import ItemContentResponse as ProItemContentResponse
 from xberg_io_sdk._generated_pro.models.job_page_inventory import JobPageInventory
+from xberg_io_sdk._generated_pro.models.job_status import JOB_STATUS_VALUES as PRO_JOB_STATUS_VALUES
 from xberg_io_sdk._generated_pro.models.license_info_response import LicenseInfoResponse
 from xberg_io_sdk._generated_pro.models.list_api_keys_response import ListApiKeysResponse
 from xberg_io_sdk._generated_pro.models.list_documents_response import ListDocumentsResponse
@@ -223,6 +225,9 @@ from xberg_io_sdk._generated_pro.models.list_invitations_response import (
     ListInvitationsResponse as ProListInvitationsResponse,
 )
 from xberg_io_sdk._generated_pro.models.list_members_response import ListMembersResponse as ProListMembersResponse
+from xberg_io_sdk._generated_pro.models.list_project_roles_response import (
+    ListProjectRolesResponse as ProListProjectRolesResponse,
+)
 from xberg_io_sdk._generated_pro.models.list_projects_response import ListProjectsResponse
 from xberg_io_sdk._generated_pro.models.member_response import MemberResponse as ProMemberResponse
 from xberg_io_sdk._generated_pro.models.pro_integration_list_response import (
@@ -233,13 +238,22 @@ from xberg_io_sdk._generated_pro.models.project_invitation_capabilities_response
     ProjectInvitationCapabilitiesResponse,
 )
 from xberg_io_sdk._generated_pro.models.project_response import ProjectResponse
+from xberg_io_sdk._generated_pro.models.project_role_response import ProjectRoleResponse as ProProjectRoleResponse
+from xberg_io_sdk._generated_pro.models.ranked_document_response import RankedDocumentResponse
 from xberg_io_sdk._generated_pro.models.registration_attempt_response import RegistrationAttemptResponse
 from xberg_io_sdk._generated_pro.models.signed_original_policy_response import SignedOriginalPolicyResponse
-from xberg_io_sdk.errors import NotFoundError, ValidationError, XbergError, parse_retry_after, raise_for_status
+from xberg_io_sdk.errors import (
+    NotFoundError,
+    TierError,
+    ValidationError,
+    XbergError,
+    parse_retry_after,
+    raise_for_status,
+)
 from xberg_io_sdk.errors import TimeoutError as ClientTimeoutError
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator, Iterable, Iterator, Sequence
+    from collections.abc import AsyncGenerator, AsyncIterator, Generator, Iterable, Iterator, Sequence
     from types import TracebackType
     from typing import Self
 
@@ -340,7 +354,15 @@ if TYPE_CHECKING:
         CreateInvitationRequest as ProCreateInvitationRequest,
     )
     from xberg_io_sdk._generated_pro.models.create_project_request import CreateProjectRequest
+    from xberg_io_sdk._generated_pro.models.create_project_role_request import (
+        CreateProjectRoleRequest as ProCreateProjectRoleRequest,
+    )
+    from xberg_io_sdk._generated_pro.models.create_role_bound_api_key_request import (
+        CreateRoleBoundApiKeyRequest as ProCreateRoleBoundApiKeyRequest,
+    )
+    from xberg_io_sdk._generated_pro.models.ranked_document_request import RankedDocumentRequest
     from xberg_io_sdk._generated_pro.models.registered_document_request import RegisteredDocumentRequest
+    from xberg_io_sdk._generated_pro.models.restore_observed_room_request import RestoreObservedRoomRequest
     from xberg_io_sdk._generated_pro.models.set_integration_sync_request import SetIntegrationSyncRequest
     from xberg_io_sdk._generated_pro.models.set_publication_request import (
         SetPublicationRequest as ProSetPublicationRequest,
@@ -386,12 +408,18 @@ _REGISTERED_EXTRACT_PATH = "/v1/extract/registered"
 _REGISTRATION_ATTEMPTS_PATH = f"{_REGISTERED_EXTRACT_PATH}/attempts"
 _REGISTRATION_ATTEMPT_HEADER = "X-Xberg-Registration-Attempt"
 _EXTRACT_PATHS = frozenset({"/v1/extract", "/v1/extract/keyed", _REGISTERED_EXTRACT_PATH})
+_LOCAL_UPLOADS_PATH = "/v1/uploads/local/"
 _ROOMS_PATH = "/v1/rooms"
 _PUBLIC_ROOMS_PATH = "/public/rooms"
 _PRO_ACCEPT_INVITATION_PATH = "/v1/invitations/accept"
 
-_TERMINAL_STATUSES: frozenset[str] = frozenset({"completed", "failed", "cancelled", "partial_success"})
+_TERMINAL_STATUSES: frozenset[str] = frozenset(
+    {"completed", "failed", "cancelled", "partial_success", "completed_with_errors"}
+)
 _FAILED_STATUSES: frozenset[str] = frozenset({"failed", "cancelled"})
+# ~keep Shared job records are decoded with the Enterprise models, whose status check rejects the statuses only
+# ~keep Pro declares, so extend the set the generated check reads.
+cast("set[str]", JOB_STATUS_VALUES).update(PRO_JOB_STATUS_VALUES)
 
 _DEFAULT_POLL_INTERVAL = 1.0
 _DEFAULT_WAIT_TIMEOUT = 300.0
@@ -407,6 +435,7 @@ _DEFAULT_RETRY_STATUSES: frozenset[int] = frozenset({429, 502, 503, 504})
 # ~keep POST: once the first attempt applied, the version has moved and a replay
 # ~keep can only answer 412.
 _IDEMPOTENT_METHODS: frozenset[str] = frozenset({"GET", "HEAD", "OPTIONS", "PUT", "DELETE"})
+_READ_METHODS: frozenset[str] = frozenset({"GET", "HEAD", "OPTIONS"})
 _ALWAYS_RETRYABLE_STATUSES: frozenset[int] = frozenset({429})
 _RETRY_BACKOFF_BASE = 0.2
 
@@ -853,7 +882,13 @@ def _parse_job_result(payload: Any) -> JobResult:
 def _parse_pro_health(payload: Any) -> ProHealthResponse:
     providers: list[str] = []
     health = {
+        "connector_rag_sync_enabled": False,
         "dashboard_classification_configured": False,
+        "document_history_available": False,
+        "document_summary_available": False,
+        "integration_hub_enabled": False,
+        "lexical_intake": {"enabled": False},
+        "outbound_callbacks_enabled": False,
         "room_membership_lifecycle_available": False,
         "room_public_metadata_available": False,
         "room_signed_text_preview_available": False,
@@ -891,6 +926,15 @@ def _project_selection_header(project_id: str | None) -> dict[str, str]:
     if not project_id.strip():
         raise ValueError("project ID must not be blank")
     return {"X-Project-ID": project_id}
+
+
+def _collection_selection_header(collection_id: str | UUID | None) -> dict[str, str]:
+    if collection_id is None:
+        return {}
+    value = str(collection_id)
+    if not value.strip():
+        raise ValueError("collection ID must not be blank")
+    return {"X-Collection-ID": value}
 
 
 def _registration_attempt_id(value: str | UUID, field: str) -> UUID:
@@ -1115,6 +1159,15 @@ class _RequestRetries:
         else:
             delay = _response_retry_delay(response, self.next_attempt(), jitter=deadline is not None)
         return _job_wait_delay(delay, deadline)
+
+
+def _local_upload(method: str, path: str) -> bool:
+    return method == "PUT" and path.startswith(_LOCAL_UPLOADS_PATH)
+
+
+def _single_use_write(method: str, path: str, extra_headers: Mapping[str, str] | None) -> bool:
+    """Whether a replay would answer for the first attempt's effect and hide its real outcome."""
+    return _local_upload(method, path) or _registration_attempt_write(method, path, extra_headers)
 
 
 def _registration_attempt_write(method: str, path: str, extra_headers: Mapping[str, str] | None) -> bool:
@@ -1363,23 +1416,27 @@ class _BaseClient:
             return True
         return self._retry_non_idempotent
 
+    def _conditional_write(self, method: str, headers: Mapping[str, str] | None) -> bool:
+        """Whether a write carries ``If-Match``. A conditional read changes nothing, so it stays replayable."""
+        return method.upper() not in _READ_METHODS and (
+            "If-Match" in self._headers or any(name.lower() == "if-match" for name in headers or {})
+        )
+
     def _allows_transport_retry(
         self, error: httpx.TransportError, *, method: str, path: str, uncertain_write: bool
     ) -> bool:
         # A connection or pool failure happened before sending request bytes.
-        if self._retry_non_idempotent or isinstance(
-            error, (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout)
-        ):
+        if isinstance(error, (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout)):
+            return True
+        if _local_upload(method, path):
+            return False
+        if self._retry_non_idempotent:
             return True
         return _replay_safe_post(method, path) or (method.upper() in _IDEMPOTENT_METHODS and not uncertain_write)
 
     def _require_tier_or_raise(self, tier: str, required: Target, method_name: str) -> None:
         if tier != required:
-            actual = tier or "unknown"
-            raise XbergError(
-                f"{method_name}() is not available on the '{actual}' tier (requires the '{required}' tier)",
-                status_code=None,
-            )
+            raise TierError(method=method_name, required=required, actual=tier or "unknown")
 
     def _require_known_pro_tier(self, method_name: str) -> None:
         known_tier = self._target or self._probed_tier
@@ -1490,7 +1547,7 @@ class XbergClient(_BaseClient):
     ) -> httpx.Response:
         """Issue one HTTP request with the configured retry engine, returning the raw response."""
         retries = _RequestRetries(self._retry_backoff, self._job_cooldown(method, path, wait_deadline))
-        registration_attempt_write = _registration_attempt_write(method, path, extra_headers)
+        single_use_write = _single_use_write(method, path, extra_headers)
         # ~keep The only raw-body route either spec declares is the octet-stream
         # ~keep local upload, so `content` implies that media type; httpx sets no
         # ~keep Content-Type of its own for a bytes body and the route answers 415.
@@ -1505,9 +1562,7 @@ class XbergClient(_BaseClient):
                 params = {**(params or {}), "project_id": project_id}
         if extra_headers:
             headers = {**(headers or {}), **extra_headers}
-        uncertain_write = (
-            one_time_write or "If-Match" in self._headers or any(name.lower() == "if-match" for name in headers or {})
-        )
+        uncertain_write = one_time_write or self._conditional_write(method, headers)
         if files and self._retries > 0:
             _reject_unretryable_files(files)
         while True:
@@ -1542,7 +1597,7 @@ class XbergClient(_BaseClient):
                     continue
                 raise XbergError(f"network error contacting {path}", status_code=None) from exc
             _check_job_deadline(wait_deadline)
-            if response.is_success or (registration_attempt_write and response.status_code != 429):
+            if response.is_success or (single_use_write and response.status_code != 429):
                 return response
             if self._should_retry_response(
                 attempt=retries.attempt,
@@ -1704,6 +1759,14 @@ class XbergClient(_BaseClient):
 
     def _require_tier(self, required: Target, method_name: str, wait_deadline: float | None = None) -> None:
         self._require_tier_or_raise(self._resolve_tier(wait_deadline), required, method_name)
+
+    def _rag_project_header(self, project_id: str | None) -> dict[str, str] | None:
+        if project_id is None:
+            return None
+        self._require_tier("pro", "RAG project selection")
+        if not project_id.strip():
+            raise ValueError("Pro project ID must not be blank")
+        return {"X-Project-ID": project_id}
 
     # -- Shared surface (Enterprise + Pro) ---------------------------------
 
@@ -1871,7 +1934,7 @@ class XbergClient(_BaseClient):
         """Fetch a job's stored result envelope (``GET /v1/jobs/{id}/result``).
 
         Served identically by both tiers. Answers 409 until the job reaches a terminal
-        successful status (``completed`` or ``partial_success``), and 404 once the stored
+        successful status (``completed``, ``partial_success`` or ``completed_with_errors``), and 404 once the stored
         result has passed its retention window.
         """
         return _parse_job_result(self._request_json("GET", f"/v1/jobs/{_q(job_id)}/result", project_id=project_id))
@@ -1903,7 +1966,8 @@ class XbergClient(_BaseClient):
         """Poll ``GET /v1/jobs/{id}`` until the job reaches a terminal status or ``timeout`` elapses.
 
         Raises :class:`xberg_io_sdk.errors.TimeoutError` if the deadline is hit first, and
-        :class:`xberg_io_sdk.errors.XbergError` if the job ends ``failed``/``cancelled``.
+        :class:`xberg_io_sdk.errors.XbergError` if the job ends ``failed``/``cancelled``. A job ending
+        ``partial_success`` or ``completed_with_errors`` is returned.
         """
         deadline = time.monotonic() + timeout
         interval = poll_interval
@@ -1998,80 +2062,156 @@ class XbergClient(_BaseClient):
         params = {k: v for k, v in (("action", action), ("limit", limit), ("offset", offset)) if v is not None}
         return self._request_json("GET", "/v1/audit", params=params or None)
 
-    def list_rag_collections(self) -> Any:
+    def list_rag_collections(self, *, project_id: str | None = None) -> Any:
         """List RAG collections (``GET /v1/rag/collections``)."""
-        return self._request_json("GET", "/v1/rag/collections")
+        return self._request_json("GET", "/v1/rag/collections", extra_headers=self._rag_project_header(project_id))
 
-    def create_rag_collection(self, body: Mapping[str, Any]) -> Any:
+    def create_rag_collection(self, body: Mapping[str, Any], *, project_id: str | None = None) -> Any:
         """Create a RAG collection (``POST /v1/rag/collections``)."""
-        return self._request_json("POST", "/v1/rag/collections", json_body=body)
+        return self._request_json(
+            "POST", "/v1/rag/collections", json_body=body, extra_headers=self._rag_project_header(project_id)
+        )
 
-    def get_rag_collection(self, name: str) -> Any:
+    def get_rag_collection(self, name: str, *, project_id: str | None = None) -> Any:
         """Fetch a RAG collection (``GET /v1/rag/collections/{name}``)."""
-        return self._request_json("GET", f"/v1/rag/collections/{_q(name)}")
+        return self._request_json(
+            "GET", f"/v1/rag/collections/{_q(name)}", extra_headers=self._rag_project_header(project_id)
+        )
 
-    def delete_rag_collection(self, name: str) -> None:
+    def delete_rag_collection(self, name: str, *, project_id: str | None = None) -> None:
         """Delete a RAG collection (``DELETE /v1/rag/collections/{name}``, 204)."""
-        self._request_json("DELETE", f"/v1/rag/collections/{_q(name)}")
+        self._request_json(
+            "DELETE", f"/v1/rag/collections/{_q(name)}", extra_headers=self._rag_project_header(project_id)
+        )
 
     def list_rag_documents(
         self, name: str, *, limit: int | None = None, cursor: str | None = None, project_id: str | None = None
     ) -> ListRagDocumentsResponse:
         """List live collection documents. Pass the previous page's cursor to continue."""
-        headers = None
-        if project_id is not None:
-            self._require_tier("pro", "RAG project selection")
-            if not project_id.strip():
-                raise ValueError("Pro project ID must not be blank")
-            headers = {"X-Project-ID": project_id}
         payload = self._request_json(
             "GET",
             f"/v1/rag/collections/{_q(name)}/documents",
             params=_query_params(limit=limit, cursor=cursor),
-            extra_headers=headers,
+            extra_headers=self._rag_project_header(project_id),
         )
         return ListRagDocumentsResponse.from_dict(_expect_object(payload, "RAG document list"))
 
-    def add_rag_documents(self, name: str, body: Mapping[str, Any]) -> Any:
+    def add_rag_documents(self, name: str, body: Mapping[str, Any], *, project_id: str | None = None) -> Any:
         """Add documents to a RAG collection (``POST /v1/rag/collections/{name}/documents``)."""
-        return self._request_json("POST", f"/v1/rag/collections/{_q(name)}/documents", json_body=body)
+        return self._request_json(
+            "POST",
+            f"/v1/rag/collections/{_q(name)}/documents",
+            json_body=body,
+            extra_headers=self._rag_project_header(project_id),
+        )
 
-    def delete_rag_documents(self, name: str, body: Mapping[str, Any]) -> Any:
+    def delete_rag_documents(self, name: str, body: Mapping[str, Any], *, project_id: str | None = None) -> Any:
         """Delete documents from a RAG collection by ID or filter (``DELETE .../documents``).
 
         Returns the decoded ``{"deleted_count": ...}`` response body.
         """
-        return self._request_json("DELETE", f"/v1/rag/collections/{_q(name)}/documents", json_body=body)
-
-    def reindex_rag_document(self, name: str, document_id: str, body: Mapping[str, Any] | None = None) -> Any:
-        """Reindex a RAG document (``POST /v1/rag/collections/{name}/documents/{id}/reindex``)."""
         return self._request_json(
-            "POST", f"/v1/rag/collections/{_q(name)}/documents/{_q(document_id)}/reindex", json_body=body
+            "DELETE",
+            f"/v1/rag/collections/{_q(name)}/documents",
+            json_body=body,
+            extra_headers=self._rag_project_header(project_id),
         )
 
-    def rag_retrieve(self, name: str, body: Mapping[str, Any]) -> Any:
-        """Retrieve chunks from a RAG collection (``POST /v1/rag/collections/{name}/retrieve``)."""
-        return self._request_json("POST", f"/v1/rag/collections/{_q(name)}/retrieve", json_body=body)
+    def reindex_rag_document(
+        self, name: str, document_id: str, body: Mapping[str, Any] | None = None, *, project_id: str | None = None
+    ) -> Any:
+        """Reindex a RAG document (``POST /v1/rag/collections/{name}/documents/{id}/reindex``)."""
+        return self._request_json(
+            "POST",
+            f"/v1/rag/collections/{_q(name)}/documents/{_q(document_id)}/reindex",
+            json_body=body,
+            extra_headers=self._rag_project_header(project_id),
+        )
 
-    def rag_ranked_full_text_availability(self, name: str) -> RankedAvailability:
+    def rag_retrieve(self, name: str, body: Mapping[str, Any], *, project_id: str | None = None) -> Any:
+        """Retrieve chunks from a RAG collection (``POST /v1/rag/collections/{name}/retrieve``)."""
+        return self._request_json(
+            "POST",
+            f"/v1/rag/collections/{_q(name)}/retrieve",
+            json_body=body,
+            extra_headers=self._rag_project_header(project_id),
+        )
+
+    def rag_ranked_full_text_availability(self, name: str, *, project_id: str | None = None) -> RankedAvailability:
         """Check whether ranked full-text retrieval is available for a collection."""
-        payload = self._request_json("GET", f"/v1/rag/collections/{_q(name)}/ranked-full-text-availability")
+        payload = self._request_json(
+            "GET",
+            f"/v1/rag/collections/{_q(name)}/ranked-full-text-availability",
+            extra_headers=self._rag_project_header(project_id),
+        )
         return RankedAvailability.from_dict(_expect_object(payload, "ranked retrieval availability"))
 
-    def rag_retrieve_ranked_full_text(self, name: str, body: RankedRequest | Mapping[str, Any]) -> RetrieveResponse:
+    def rag_retrieve_ranked_full_text(
+        self, name: str, body: RankedRequest | Mapping[str, Any], *, project_id: str | None = None
+    ) -> RetrieveResponse:
         """Search a collection using ranked full-text retrieval."""
         payload = self._request_json(
-            "POST", f"/v1/rag/collections/{_q(name)}/retrieve-ranked-full-text", json_body=_coerce_body(body)
+            "POST",
+            f"/v1/rag/collections/{_q(name)}/retrieve-ranked-full-text",
+            json_body=_coerce_body(body),
+            extra_headers=self._rag_project_header(project_id),
         )
         return RetrieveResponse.from_dict(_expect_object(payload, "ranked retrieval"))
 
-    def migrate_rag_embeddings(self, name: str, body: Mapping[str, Any]) -> Any:
-        """Kick off an embedding migration (``POST /v1/rag/collections/{name}/migrate-embeddings``)."""
-        return self._request_json("POST", f"/v1/rag/collections/{_q(name)}/migrate-embeddings", json_body=body)
+    def rag_ranked_full_text_documents_availability(
+        self, name: str, *, project_id: str, collection_id: str | UUID | None = None
+    ) -> RankedAvailability:
+        """Pro only: check whether whole-document ranked retrieval is available for a collection.
 
-    def get_rag_migration_job(self, name: str, job_id: str) -> Any:
+        Needs a signed human session as the client credential. With ``collection_id``, the answer is
+        unavailable unless that ID is the collection currently at ``name``.
+        """
+        self._require_tier("pro", "rag_ranked_full_text_documents_availability")
+        payload = self._request_json(
+            "GET",
+            f"/v1/rag/collections/{_q(name)}/ranked-full-text-documents-availability",
+            extra_headers={**_project_selection_header(project_id), **_collection_selection_header(collection_id)},
+        )
+        return RankedAvailability.from_dict(_expect_object(payload, "ranked document retrieval availability"))
+
+    def rag_retrieve_ranked_full_text_documents(
+        self,
+        name: str,
+        body: RankedDocumentRequest | Mapping[str, Any],
+        *,
+        project_id: str | None = None,
+        collection_id: str | UUID | None = None,
+    ) -> RankedDocumentResponse:
+        """Pro only: rank a collection's whole documents by full text, without embeddings or filters.
+
+        A signed human session must name its ``project_id``. With ``collection_id``, the request is refused
+        unless that ID is the collection currently at ``name``.
+        """
+        self._require_tier("pro", "rag_retrieve_ranked_full_text_documents")
+        payload = self._request_json(
+            "POST",
+            f"/v1/rag/collections/{_q(name)}/retrieve-ranked-full-text-documents",
+            json_body=_coerce_body(body),
+            extra_headers={**_project_selection_header(project_id), **_collection_selection_header(collection_id)},
+        )
+        return RankedDocumentResponse.from_dict(_expect_object(payload, "ranked document retrieval"))
+
+    def migrate_rag_embeddings(self, name: str, body: Mapping[str, Any], *, project_id: str | None = None) -> Any:
+        """Kick off an embedding migration (``POST /v1/rag/collections/{name}/migrate-embeddings``)."""
+        return self._request_json(
+            "POST",
+            f"/v1/rag/collections/{_q(name)}/migrate-embeddings",
+            json_body=body,
+            extra_headers=self._rag_project_header(project_id),
+        )
+
+    def get_rag_migration_job(self, name: str, job_id: str, *, project_id: str | None = None) -> Any:
         """Poll an embedding-migration job (``GET .../migrate-embeddings/{job_id}``)."""
-        return self._request_json("GET", f"/v1/rag/collections/{_q(name)}/migrate-embeddings/{_q(job_id)}")
+        return self._request_json(
+            "GET",
+            f"/v1/rag/collections/{_q(name)}/migrate-embeddings/{_q(job_id)}",
+            extra_headers=self._rag_project_header(project_id),
+        )
 
     def create_rag_lexical_document(
         self,
@@ -2080,12 +2220,12 @@ class XbergClient(_BaseClient):
         *,
         project_id: str | None = None,
     ) -> CreateDocumentAsyncResponse:
-        """Submit text to a lexical collection (not in a product release yet).
+        """Submit text to a lexical collection.
 
         Returns the job to poll.
 
         The body's ``job_id`` is a caller-chosen ULID, so resubmitting the same ID and text is safe.
-        The route exists only on deployments that configure lexical intake.
+        Pro 0.9.0 serves the route when lexical intake is configured.
         """
         headers = None
         if project_id is not None:
@@ -2100,7 +2240,7 @@ class XbergClient(_BaseClient):
         return CreateDocumentAsyncResponse.from_dict(_expect_object(payload, "lexical submission"))
 
     def get_rag_lexical_job(self, job_id: str, *, project_id: str | None = None) -> RagJobStatusResponse:
-        """Poll a lexical intake job (not in a product release yet)."""
+        """Poll a lexical intake job. Pro 0.9.0 serves the route when lexical intake is configured."""
         headers = None
         if project_id is not None:
             self._require_tier("pro", "RAG project selection")
@@ -2108,9 +2248,11 @@ class XbergClient(_BaseClient):
         payload = self._request_json("GET", f"/v1/rag/lexical-jobs/{_q(job_id)}", extra_headers=headers)
         return RagJobStatusResponse.from_dict(_expect_object(payload, "lexical job status"))
 
-    def get_rag_job(self, job_id: str) -> Any:
+    def get_rag_job(self, job_id: str, *, project_id: str | None = None) -> Any:
         """Fetch a RAG job's status (``GET /v1/rag/jobs/{job_id}``)."""
-        return self._request_json("GET", f"/v1/rag/jobs/{_q(job_id)}")
+        return self._request_json(
+            "GET", f"/v1/rag/jobs/{_q(job_id)}", extra_headers=self._rag_project_header(project_id)
+        )
 
     def presets(self) -> list[PresetSummary]:
         """List the curated, read-only managed presets (``GET /v1/presets``)."""
@@ -2137,7 +2279,7 @@ class XbergClient(_BaseClient):
         return SuggestionModelsResponse.from_dict(_expect_object(payload, "preset suggestion models"))
 
     def get_saved_preset_suggestion_baseline(
-        self, preset_id: str, *, project_id: str | None = None, session_token: str | None = None
+        self, preset_id: str | UUID, *, project_id: str | None = None, session_token: str | None = None
     ) -> SavedSuggestionBaselineResponse:
         """Read a saved preset's revision and fingerprint for a suggestion."""
         _check_session_token(session_token)
@@ -2182,21 +2324,21 @@ class XbergClient(_BaseClient):
         payload = self._request_json("POST", _SAVED_PRESETS_PATH, json_body=_coerce_body(body))
         return CreateSavedPresetResponse.from_dict(_expect_object(payload, "saved preset"))
 
-    def get_saved_preset(self, preset_id: str) -> SavedPresetDetail:
+    def get_saved_preset(self, preset_id: str | UUID) -> SavedPresetDetail:
         """Fetch one saved preset in full (``GET /v1/saved_presets/{preset_id}``)."""
         payload = self._request_json("GET", f"{_SAVED_PRESETS_PATH}/{_q(preset_id)}")
         return SavedPresetDetail.from_dict(_expect_object(payload, "saved preset"))
 
     def update_saved_preset(
         self,
-        preset_id: str,
+        preset_id: str | UUID,
         body: UpdateSavedPresetRequest | Mapping[str, Any],
     ) -> UpdateSavedPresetResponse:
         """Replace a saved preset's definition (``PATCH /v1/saved_presets/{preset_id}``)."""
         payload = self._request_json("PATCH", f"{_SAVED_PRESETS_PATH}/{_q(preset_id)}", json_body=_coerce_body(body))
         return UpdateSavedPresetResponse.from_dict(_expect_object(payload, "saved preset"))
 
-    def delete_saved_preset(self, preset_id: str) -> None:
+    def delete_saved_preset(self, preset_id: str | UUID) -> None:
         """Delete a saved preset (``DELETE /v1/saved_presets/{preset_id}``, 204)."""
         self._request_json("DELETE", f"{_SAVED_PRESETS_PATH}/{_q(preset_id)}")
 
@@ -2272,9 +2414,11 @@ class XbergClient(_BaseClient):
         """Stop a running auto-tune job, keeping its artifacts (``POST /v1/auto-tune/{id}/stop``, 204)."""
         self._request_json("POST", f"{_AUTO_TUNE_PATH}/{_q(auto_tune_job_id)}/stop")
 
-    def list_managed_embedding_presets(self) -> ListManagedEmbeddingPresetsResponse:
+    def list_managed_embedding_presets(self, *, project_id: str | None = None) -> ListManagedEmbeddingPresetsResponse:
         """List the curated embedding presets a RAG collection may name (``GET /v1/rag/embedding-presets``)."""
-        payload = self._request_json("GET", "/v1/rag/embedding-presets")
+        payload = self._request_json(
+            "GET", "/v1/rag/embedding-presets", extra_headers=self._rag_project_header(project_id)
+        )
         return ListManagedEmbeddingPresetsResponse.from_dict(_expect_object(payload, "embedding preset list"))
 
     def presign_upload(self, body: PresignUploadRequest | Mapping[str, Any]) -> PresignUploadResponse:
@@ -2333,6 +2477,23 @@ class XbergClient(_BaseClient):
         )
         return ClassificationCapabilities.from_dict(_expect_object(payload, "classification capabilities"))
 
+    def get_captioning_capabilities(
+        self, *, session_token: str, project_id: str | None = None
+    ) -> ClassificationCapabilities:
+        """List Pro captioning providers for the project selected by a signed session."""
+        _check_session_token(session_token, required=True)
+        self._require_known_pro_tier("get_captioning_capabilities")
+        if project_id is not None and not project_id.strip():
+            raise ValueError("project ID must not be blank")
+        payload = self._request_json(
+            "GET",
+            f"{_ENRICH_PATH}/captioning-capabilities",
+            token=session_token,
+            params=_query_params(project_id=project_id),
+            omit_project_header=True,
+        )
+        return ClassificationCapabilities.from_dict(_expect_object(payload, "captioning capabilities"))
+
     def get_text_redaction_capabilities(
         self, *, session_token: str, project_id: str | None = None
     ) -> TextRedactionCapabilities:
@@ -2375,7 +2536,9 @@ class XbergClient(_BaseClient):
         """Poll an enrichment job (``GET /v1/enrich/{job_id}``)."""
         return _parse_enrich_status(self._request_json("GET", f"{_ENRICH_PATH}/{_q(job_id)}", project_id=project_id))
 
-    def stream_crawl_events(self, crawl_job_id: str, *, project_id: str | None = None) -> Iterator[CrawlEvent]:
+    def stream_crawl_events(
+        self, crawl_job_id: str, *, project_id: str | None = None
+    ) -> Generator[CrawlEvent, None, None]:
         """Stream a crawl job's events (``GET /v1/crawl-jobs/{id}/events``).
 
         Yields the ``kind``-discriminated :data:`CrawlEvent` variants as the
@@ -2446,6 +2609,7 @@ class XbergClient(_BaseClient):
 
         ``token`` is the one-use, expiring capability :meth:`presign_upload` issued
         for this object; the accepted size is the limit recorded when it was minted.
+        The upload is sent once: only a failure to connect or a 429 is retried.
         """
         self._require_tier("pro", "put_local_upload")
         self._request_json(
@@ -2538,7 +2702,7 @@ class XbergClient(_BaseClient):
     def pro_remove_member(self, project_id: str, membership_id: str, *, session_token: str) -> None:
         """Pro Standard: remove an ordinary teammate's exact membership (not user) ID with a signed owner session.
 
-        A teammate who still owns a room raises ``XbergError`` with status 409; transfer the rooms first.
+        A teammate who still owns a room raises :class:`ConflictError` (409); transfer the rooms first.
         """
         _check_session_token(session_token, required=True)
         self._require_tier("pro", "pro_remove_member")
@@ -2549,6 +2713,59 @@ class XbergClient(_BaseClient):
             omit_project_header=True,
             one_time_write=True,
         )
+
+    def pro_list_project_roles(
+        self, project_id: str, *, session_token: str, limit: int | None = None, offset: int | None = None
+    ) -> ProListProjectRolesResponse:
+        """Pro Standard: list a project's custom roles with a signed owner session (paginated)."""
+        _check_session_token(session_token, required=True)
+        self._require_tier("pro", "pro_list_project_roles")
+        payload = self._request_json(
+            "GET",
+            f"/v1/projects/{_q(project_id)}/roles",
+            params=_pagination(limit, offset),
+            token=session_token,
+            omit_project_header=True,
+        )
+        return ProListProjectRolesResponse.from_dict(_expect_object(payload, "project role list"))
+
+    def pro_create_project_role(
+        self, project_id: str, body: ProCreateProjectRoleRequest | Mapping[str, Any], *, session_token: str
+    ) -> ProProjectRoleResponse:
+        """Pro Standard: create a custom role with a signed owner session. It may grant only ``data_room.read``.
+
+        A role name already in use raises :class:`ConflictError` (409).
+        """
+        _check_session_token(session_token, required=True)
+        self._require_tier("pro", "pro_create_project_role")
+        payload = self._request_json(
+            "POST",
+            f"/v1/projects/{_q(project_id)}/roles",
+            json_body=_coerce_body(body),
+            token=session_token,
+            omit_project_header=True,
+            one_time_write=True,
+        )
+        return ProProjectRoleResponse.from_dict(_expect_object(payload, "project role"))
+
+    def pro_create_role_bound_api_key(
+        self, project_id: str, body: ProCreateRoleBoundApiKeyRequest | Mapping[str, Any], *, session_token: str
+    ) -> CreateApiKeyResponse:
+        """Pro Standard: mint an API key limited to a custom role with a signed owner session.
+
+        Pro requires an explicit ``read`` scope. The plaintext ``key`` is returned exactly once, in this response.
+        """
+        _check_session_token(session_token, required=True)
+        self._require_tier("pro", "pro_create_role_bound_api_key")
+        payload = self._request_json(
+            "POST",
+            f"/v1/projects/{_q(project_id)}/api-keys/role-bound",
+            json_body=_coerce_body(body),
+            token=session_token,
+            omit_project_header=True,
+            one_time_write=True,
+        )
+        return CreateApiKeyResponse.from_dict(_expect_object(payload, "role-bound API key"))
 
     def pro_list_invitations(
         self, project_id: str, *, session_token: str, limit: int | None = None, offset: int | None = None
@@ -3414,15 +3631,50 @@ class XbergClient(_BaseClient):
         payload = self._request_json("GET", "/v1/documents", params=_pagination(limit, offset))
         return ListProjectDocumentsResponse.from_dict(_expect_object(payload, "document list"))
 
+    def list_document_versions(
+        self,
+        document_id: str | UUID,
+        *,
+        limit: int | None = None,
+        offset: int | None = None,
+        project_id: str | None = None,
+    ) -> list[DocumentVersionEntry]:
+        """Pro only: list a registered document's versions, newest first (``GET /v1/documents/{document_id}/versions``).
+
+        An unknown or invisible document gives an empty list. Enterprise serves its history through :meth:`versions`.
+        """
+        self._require_tier("pro", "list_document_versions")
+        payload = self._request_json(
+            "GET",
+            f"/v1/documents/{_q(document_id)}/versions",
+            params=_pagination(limit, offset),
+            extra_headers=_project_selection_header(project_id),
+        )
+        return [
+            DocumentVersionEntry.from_dict(_expect_object(item, "document version"))
+            for item in _expect_list(payload, "document version list")
+        ]
+
     def list_rooms(
-        self, *, state: RoomListState | None = None, limit: int | None = None, offset: int | None = None
+        self,
+        *,
+        state: RoomListState | None = None,
+        limit: int | None = None,
+        offset: int | None = None,
+        cursor: str | None = None,
+        cursor_pagination: bool = False,
     ) -> ListRoomsResponse:
         """List the data rooms the caller can see (``GET /v1/rooms``, paginated).
 
         ``state="deleted"`` lists the deleted rooms that :meth:`restore_room` can still bring back.
+        On Pro, ``cursor_pagination=True`` asks for the first page of cursor pagination. Continue with
+        ``cursor`` set to the previous page's ``additional_properties["next_cursor"]``; ``None`` marks the last page.
         """
-        params = _query_params(state=state, limit=limit, offset=offset)
-        payload = self._request_json("GET", _ROOMS_PATH, params=params)
+        if cursor_pagination or cursor is not None:
+            self._require_tier("pro", "room cursor pagination")
+        params = _query_params(state=state, limit=limit, offset=offset, cursor=cursor)
+        headers = {"X-Rooms-Pagination": "cursor"} if cursor_pagination else None
+        payload = self._request_json("GET", _ROOMS_PATH, params=params, extra_headers=headers)
         return ListRoomsResponse.from_dict(_expect_object(payload, "room list"))
 
     def create_room(self, body: CreateRoomRequest | Mapping[str, Any]) -> RoomResponse:
@@ -3468,6 +3720,31 @@ class XbergClient(_BaseClient):
         payload = self._request_json("POST", f"{_ROOMS_PATH}/{_q(room_id)}/restore")
         return RoomResponse.from_dict(_expect_object(payload, "room"))
 
+    def restore_observed_room(
+        self,
+        room_id: str,
+        body: RestoreObservedRoomRequest | Mapping[str, Any],
+        *,
+        project_id: str | None = None,
+        session_token: str | None = None,
+    ) -> RoomResponse:
+        """Pro only: restore the exact deletion you observed (``POST /v1/rooms/{id}/restore-observed``).
+
+        ``body`` carries the ``deletion_token`` of a room from ``list_rooms(state="deleted")``, found in that
+        room's ``additional_properties``. A newer deletion raises :class:`ConflictError` (409).
+        """
+        _check_session_token(session_token)
+        self._require_tier("pro", "restore_observed_room")
+        payload = self._request_json(
+            "POST",
+            f"{_ROOMS_PATH}/{_q(room_id)}/restore-observed",
+            json_body=_coerce_body(body),
+            token=session_token,
+            extra_headers=_project_selection_header(project_id),
+            one_time_write=True,
+        )
+        return RoomResponse.from_dict(_expect_object(payload, "room"))
+
     def list_room_items(
         self, room_id: str, *, limit: int | None = None, offset: int | None = None
     ) -> ListItemsResponse:
@@ -3511,6 +3788,30 @@ class XbergClient(_BaseClient):
         """
         self._request_json("DELETE", f"{_ROOMS_PATH}/{_q(room_id)}/items/{_q(document_id)}")
 
+    def remove_room_item_at_revision(
+        self,
+        room_id: str,
+        document_id: str,
+        *,
+        if_match: RoomVersion,
+        project_id: str | None = None,
+        session_token: str | None = None,
+    ) -> None:
+        """Pro only: remove a document if the room still has the version you read.
+
+        Sends ``DELETE /v1/rooms/{id}/items/{document_id}/revision-bound``. ``if_match`` is the room version;
+        a stale one raises :class:`PreconditionFailedError` (412). Pro accepts only a quoted version, so pass
+        an ``int`` or an already quoted ``str``.
+        """
+        _check_session_token(session_token)
+        self._require_tier("pro", "remove_room_item_at_revision")
+        self._request_json(
+            "DELETE",
+            f"{_ROOMS_PATH}/{_q(room_id)}/items/{_q(document_id)}/revision-bound",
+            token=session_token,
+            extra_headers={**_project_selection_header(project_id), **_if_match(if_match)},
+        )
+
     def get_room_item_content(self, room_id: str, document_id: str) -> ItemContentResponse:
         """Enterprise only: read a room item's extraction result (``GET /v1/rooms/{id}/items/{document_id}/content``).
 
@@ -3539,22 +3840,33 @@ class XbergClient(_BaseClient):
         return ProItemContentResponse.from_dict(_expect_object(payload, "room item content"))
 
     def download_room_item(
-        self, room_id: str, document_id: str, *, project_id: str | None = None, session_token: str | None = None
+        self,
+        room_id: str,
+        document_id: str,
+        *,
+        if_match: RoomVersion | None = None,
+        project_id: str | None = None,
+        session_token: str | None = None,
     ) -> bytes:
         """Download a room item's original file (``GET /v1/rooms/{id}/items/{document_id}/download``, bytes).
 
         A room that does not allow downloads raises :class:`AuthError` (403). On
         Pro the room's signed-original policy must be enabled; supply a project
-        selector there when needed.
+        selector there when needed. Pro also takes the room version you read as ``if_match``
+        and raises :class:`PreconditionFailedError` (412) when it is stale.
         """
         _check_session_token(session_token)
         if project_id is not None:
             self._require_tier("pro", "room project selection")
+        headers = _project_selection_header(project_id)
+        if if_match is not None:
+            self._require_tier("pro", "conditional room download")
+            headers.update(_if_match(if_match))
         return self._request_bytes(
             "GET",
             f"{_ROOMS_PATH}/{_q(room_id)}/items/{_q(document_id)}/download",
             token=session_token,
-            extra_headers=_project_selection_header(project_id),
+            extra_headers=headers,
         )
 
     def get_room_item_page(self, room_id: str, document_id: str, page_number: int) -> bytes:
@@ -4153,7 +4465,7 @@ class AsyncXbergClient(_BaseClient):
     ) -> httpx.Response:
         """Issue one HTTP request with the configured retry engine, returning the raw response."""
         retries = _RequestRetries(self._retry_backoff, self._job_cooldown(method, path, wait_deadline))
-        registration_attempt_write = _registration_attempt_write(method, path, extra_headers)
+        single_use_write = _single_use_write(method, path, extra_headers)
         # ~keep The only raw-body route either spec declares is the octet-stream
         # ~keep local upload, so `content` implies that media type; httpx sets no
         # ~keep Content-Type of its own for a bytes body and the route answers 415.
@@ -4168,9 +4480,7 @@ class AsyncXbergClient(_BaseClient):
                 params = {**(params or {}), "project_id": project_id}
         if extra_headers:
             headers = {**(headers or {}), **extra_headers}
-        uncertain_write = (
-            one_time_write or "If-Match" in self._headers or any(name.lower() == "if-match" for name in headers or {})
-        )
+        uncertain_write = one_time_write or self._conditional_write(method, headers)
         if files and self._retries > 0:
             _reject_unretryable_files(files)
         while True:
@@ -4205,7 +4515,7 @@ class AsyncXbergClient(_BaseClient):
                     continue
                 raise XbergError(f"network error contacting {path}", status_code=None) from exc
             _check_job_deadline(wait_deadline)
-            if response.is_success or (registration_attempt_write and response.status_code != 429):
+            if response.is_success or (single_use_write and response.status_code != 429):
                 return response
             if self._should_retry_response(
                 attempt=retries.attempt,
@@ -4372,6 +4682,14 @@ class AsyncXbergClient(_BaseClient):
 
     async def _require_tier(self, required: Target, method_name: str, wait_deadline: float | None = None) -> None:
         self._require_tier_or_raise(await self._resolve_tier(wait_deadline), required, method_name)
+
+    async def _rag_project_header(self, project_id: str | None) -> dict[str, str] | None:
+        if project_id is None:
+            return None
+        await self._require_tier("pro", "RAG project selection")
+        if not project_id.strip():
+            raise ValueError("Pro project ID must not be blank")
+        return {"X-Project-ID": project_id}
 
     # -- Shared surface (Enterprise + Pro) ---------------------------------
 
@@ -4660,79 +4978,157 @@ class AsyncXbergClient(_BaseClient):
         params = {k: v for k, v in (("action", action), ("limit", limit), ("offset", offset)) if v is not None}
         return await self._request_json("GET", "/v1/audit", params=params or None)
 
-    async def list_rag_collections(self) -> Any:
+    async def list_rag_collections(self, *, project_id: str | None = None) -> Any:
         """Async equivalent of :meth:`XbergClient.list_rag_collections`."""
-        return await self._request_json("GET", "/v1/rag/collections")
+        return await self._request_json(
+            "GET", "/v1/rag/collections", extra_headers=await self._rag_project_header(project_id)
+        )
 
-    async def create_rag_collection(self, body: Mapping[str, Any]) -> Any:
+    async def create_rag_collection(self, body: Mapping[str, Any], *, project_id: str | None = None) -> Any:
         """Async equivalent of :meth:`XbergClient.create_rag_collection`."""
-        return await self._request_json("POST", "/v1/rag/collections", json_body=body)
+        return await self._request_json(
+            "POST", "/v1/rag/collections", json_body=body, extra_headers=await self._rag_project_header(project_id)
+        )
 
-    async def get_rag_collection(self, name: str) -> Any:
+    async def get_rag_collection(self, name: str, *, project_id: str | None = None) -> Any:
         """Async equivalent of :meth:`XbergClient.get_rag_collection`."""
-        return await self._request_json("GET", f"/v1/rag/collections/{_q(name)}")
+        return await self._request_json(
+            "GET", f"/v1/rag/collections/{_q(name)}", extra_headers=await self._rag_project_header(project_id)
+        )
 
-    async def delete_rag_collection(self, name: str) -> None:
+    async def delete_rag_collection(self, name: str, *, project_id: str | None = None) -> None:
         """Async equivalent of :meth:`XbergClient.delete_rag_collection`."""
-        await self._request_json("DELETE", f"/v1/rag/collections/{_q(name)}")
+        await self._request_json(
+            "DELETE", f"/v1/rag/collections/{_q(name)}", extra_headers=await self._rag_project_header(project_id)
+        )
 
     async def list_rag_documents(
         self, name: str, *, limit: int | None = None, cursor: str | None = None, project_id: str | None = None
     ) -> ListRagDocumentsResponse:
         """List live collection documents. Pass the previous page's cursor to continue."""
-        headers = None
-        if project_id is not None:
-            await self._require_tier("pro", "RAG project selection")
-            if not project_id.strip():
-                raise ValueError("Pro project ID must not be blank")
-            headers = {"X-Project-ID": project_id}
         payload = await self._request_json(
             "GET",
             f"/v1/rag/collections/{_q(name)}/documents",
             params=_query_params(limit=limit, cursor=cursor),
-            extra_headers=headers,
+            extra_headers=await self._rag_project_header(project_id),
         )
         return ListRagDocumentsResponse.from_dict(_expect_object(payload, "RAG document list"))
 
-    async def add_rag_documents(self, name: str, body: Mapping[str, Any]) -> Any:
+    async def add_rag_documents(self, name: str, body: Mapping[str, Any], *, project_id: str | None = None) -> Any:
         """Async equivalent of :meth:`XbergClient.add_rag_documents`."""
-        return await self._request_json("POST", f"/v1/rag/collections/{_q(name)}/documents", json_body=body)
-
-    async def delete_rag_documents(self, name: str, body: Mapping[str, Any]) -> Any:
-        """Async equivalent of :meth:`XbergClient.delete_rag_documents`."""
-        return await self._request_json("DELETE", f"/v1/rag/collections/{_q(name)}/documents", json_body=body)
-
-    async def reindex_rag_document(self, name: str, document_id: str, body: Mapping[str, Any] | None = None) -> Any:
-        """Async equivalent of :meth:`XbergClient.reindex_rag_document`."""
         return await self._request_json(
-            "POST", f"/v1/rag/collections/{_q(name)}/documents/{_q(document_id)}/reindex", json_body=body
+            "POST",
+            f"/v1/rag/collections/{_q(name)}/documents",
+            json_body=body,
+            extra_headers=await self._rag_project_header(project_id),
         )
 
-    async def rag_retrieve(self, name: str, body: Mapping[str, Any]) -> Any:
-        """Async equivalent of :meth:`XbergClient.rag_retrieve`."""
-        return await self._request_json("POST", f"/v1/rag/collections/{_q(name)}/retrieve", json_body=body)
+    async def delete_rag_documents(self, name: str, body: Mapping[str, Any], *, project_id: str | None = None) -> Any:
+        """Async equivalent of :meth:`XbergClient.delete_rag_documents`."""
+        return await self._request_json(
+            "DELETE",
+            f"/v1/rag/collections/{_q(name)}/documents",
+            json_body=body,
+            extra_headers=await self._rag_project_header(project_id),
+        )
 
-    async def rag_ranked_full_text_availability(self, name: str) -> RankedAvailability:
+    async def reindex_rag_document(
+        self, name: str, document_id: str, body: Mapping[str, Any] | None = None, *, project_id: str | None = None
+    ) -> Any:
+        """Async equivalent of :meth:`XbergClient.reindex_rag_document`."""
+        return await self._request_json(
+            "POST",
+            f"/v1/rag/collections/{_q(name)}/documents/{_q(document_id)}/reindex",
+            json_body=body,
+            extra_headers=await self._rag_project_header(project_id),
+        )
+
+    async def rag_retrieve(self, name: str, body: Mapping[str, Any], *, project_id: str | None = None) -> Any:
+        """Async equivalent of :meth:`XbergClient.rag_retrieve`."""
+        return await self._request_json(
+            "POST",
+            f"/v1/rag/collections/{_q(name)}/retrieve",
+            json_body=body,
+            extra_headers=await self._rag_project_header(project_id),
+        )
+
+    async def rag_ranked_full_text_availability(
+        self, name: str, *, project_id: str | None = None
+    ) -> RankedAvailability:
         """Check whether ranked full-text retrieval is available for a collection."""
-        payload = await self._request_json("GET", f"/v1/rag/collections/{_q(name)}/ranked-full-text-availability")
+        payload = await self._request_json(
+            "GET",
+            f"/v1/rag/collections/{_q(name)}/ranked-full-text-availability",
+            extra_headers=await self._rag_project_header(project_id),
+        )
         return RankedAvailability.from_dict(_expect_object(payload, "ranked retrieval availability"))
 
     async def rag_retrieve_ranked_full_text(
-        self, name: str, body: RankedRequest | Mapping[str, Any]
+        self, name: str, body: RankedRequest | Mapping[str, Any], *, project_id: str | None = None
     ) -> RetrieveResponse:
         """Search a collection using ranked full-text retrieval."""
         payload = await self._request_json(
-            "POST", f"/v1/rag/collections/{_q(name)}/retrieve-ranked-full-text", json_body=_coerce_body(body)
+            "POST",
+            f"/v1/rag/collections/{_q(name)}/retrieve-ranked-full-text",
+            json_body=_coerce_body(body),
+            extra_headers=await self._rag_project_header(project_id),
         )
         return RetrieveResponse.from_dict(_expect_object(payload, "ranked retrieval"))
 
-    async def migrate_rag_embeddings(self, name: str, body: Mapping[str, Any]) -> Any:
-        """Async equivalent of :meth:`XbergClient.migrate_rag_embeddings`."""
-        return await self._request_json("POST", f"/v1/rag/collections/{_q(name)}/migrate-embeddings", json_body=body)
+    async def rag_ranked_full_text_documents_availability(
+        self, name: str, *, project_id: str, collection_id: str | UUID | None = None
+    ) -> RankedAvailability:
+        """Pro only: check whether whole-document ranked retrieval is available for a collection.
 
-    async def get_rag_migration_job(self, name: str, job_id: str) -> Any:
+        Needs a signed human session as the client credential. With ``collection_id``, the answer is
+        unavailable unless that ID is the collection currently at ``name``.
+        """
+        await self._require_tier("pro", "rag_ranked_full_text_documents_availability")
+        payload = await self._request_json(
+            "GET",
+            f"/v1/rag/collections/{_q(name)}/ranked-full-text-documents-availability",
+            extra_headers={**_project_selection_header(project_id), **_collection_selection_header(collection_id)},
+        )
+        return RankedAvailability.from_dict(_expect_object(payload, "ranked document retrieval availability"))
+
+    async def rag_retrieve_ranked_full_text_documents(
+        self,
+        name: str,
+        body: RankedDocumentRequest | Mapping[str, Any],
+        *,
+        project_id: str | None = None,
+        collection_id: str | UUID | None = None,
+    ) -> RankedDocumentResponse:
+        """Pro only: rank a collection's whole documents by full text, without embeddings or filters.
+
+        A signed human session must name its ``project_id``. With ``collection_id``, the request is refused
+        unless that ID is the collection currently at ``name``.
+        """
+        await self._require_tier("pro", "rag_retrieve_ranked_full_text_documents")
+        payload = await self._request_json(
+            "POST",
+            f"/v1/rag/collections/{_q(name)}/retrieve-ranked-full-text-documents",
+            json_body=_coerce_body(body),
+            extra_headers={**_project_selection_header(project_id), **_collection_selection_header(collection_id)},
+        )
+        return RankedDocumentResponse.from_dict(_expect_object(payload, "ranked document retrieval"))
+
+    async def migrate_rag_embeddings(self, name: str, body: Mapping[str, Any], *, project_id: str | None = None) -> Any:
+        """Async equivalent of :meth:`XbergClient.migrate_rag_embeddings`."""
+        return await self._request_json(
+            "POST",
+            f"/v1/rag/collections/{_q(name)}/migrate-embeddings",
+            json_body=body,
+            extra_headers=await self._rag_project_header(project_id),
+        )
+
+    async def get_rag_migration_job(self, name: str, job_id: str, *, project_id: str | None = None) -> Any:
         """Async equivalent of :meth:`XbergClient.get_rag_migration_job`."""
-        return await self._request_json("GET", f"/v1/rag/collections/{_q(name)}/migrate-embeddings/{_q(job_id)}")
+        return await self._request_json(
+            "GET",
+            f"/v1/rag/collections/{_q(name)}/migrate-embeddings/{_q(job_id)}",
+            extra_headers=await self._rag_project_header(project_id),
+        )
 
     async def create_rag_lexical_document(
         self,
@@ -4764,9 +5160,11 @@ class AsyncXbergClient(_BaseClient):
         payload = await self._request_json("GET", f"/v1/rag/lexical-jobs/{_q(job_id)}", extra_headers=headers)
         return RagJobStatusResponse.from_dict(_expect_object(payload, "lexical job status"))
 
-    async def get_rag_job(self, job_id: str) -> Any:
+    async def get_rag_job(self, job_id: str, *, project_id: str | None = None) -> Any:
         """Async equivalent of :meth:`XbergClient.get_rag_job`."""
-        return await self._request_json("GET", f"/v1/rag/jobs/{_q(job_id)}")
+        return await self._request_json(
+            "GET", f"/v1/rag/jobs/{_q(job_id)}", extra_headers=await self._rag_project_header(project_id)
+        )
 
     async def presets(self) -> list[PresetSummary]:
         """Async equivalent of :meth:`XbergClient.presets`."""
@@ -4792,7 +5190,7 @@ class AsyncXbergClient(_BaseClient):
         return SuggestionModelsResponse.from_dict(_expect_object(payload, "preset suggestion models"))
 
     async def get_saved_preset_suggestion_baseline(
-        self, preset_id: str, *, project_id: str | None = None, session_token: str | None = None
+        self, preset_id: str | UUID, *, project_id: str | None = None, session_token: str | None = None
     ) -> SavedSuggestionBaselineResponse:
         """Read a saved preset's revision and fingerprint for a suggestion."""
         _check_session_token(session_token)
@@ -4840,14 +5238,14 @@ class AsyncXbergClient(_BaseClient):
         payload = await self._request_json("POST", _SAVED_PRESETS_PATH, json_body=_coerce_body(body))
         return CreateSavedPresetResponse.from_dict(_expect_object(payload, "saved preset"))
 
-    async def get_saved_preset(self, preset_id: str) -> SavedPresetDetail:
+    async def get_saved_preset(self, preset_id: str | UUID) -> SavedPresetDetail:
         """Async equivalent of :meth:`XbergClient.get_saved_preset`."""
         payload = await self._request_json("GET", f"{_SAVED_PRESETS_PATH}/{_q(preset_id)}")
         return SavedPresetDetail.from_dict(_expect_object(payload, "saved preset"))
 
     async def update_saved_preset(
         self,
-        preset_id: str,
+        preset_id: str | UUID,
         body: UpdateSavedPresetRequest | Mapping[str, Any],
     ) -> UpdateSavedPresetResponse:
         """Async equivalent of :meth:`XbergClient.update_saved_preset`."""
@@ -4856,7 +5254,7 @@ class AsyncXbergClient(_BaseClient):
         )
         return UpdateSavedPresetResponse.from_dict(_expect_object(payload, "saved preset"))
 
-    async def delete_saved_preset(self, preset_id: str) -> None:
+    async def delete_saved_preset(self, preset_id: str | UUID) -> None:
         """Async equivalent of :meth:`XbergClient.delete_saved_preset`."""
         await self._request_json("DELETE", f"{_SAVED_PRESETS_PATH}/{_q(preset_id)}")
 
@@ -4940,9 +5338,13 @@ class AsyncXbergClient(_BaseClient):
         """Async equivalent of :meth:`XbergClient.stop_auto_tune_job`."""
         await self._request_json("POST", f"{_AUTO_TUNE_PATH}/{_q(auto_tune_job_id)}/stop")
 
-    async def list_managed_embedding_presets(self) -> ListManagedEmbeddingPresetsResponse:
+    async def list_managed_embedding_presets(
+        self, *, project_id: str | None = None
+    ) -> ListManagedEmbeddingPresetsResponse:
         """Async equivalent of :meth:`XbergClient.list_managed_embedding_presets`."""
-        payload = await self._request_json("GET", "/v1/rag/embedding-presets")
+        payload = await self._request_json(
+            "GET", "/v1/rag/embedding-presets", extra_headers=await self._rag_project_header(project_id)
+        )
         return ListManagedEmbeddingPresetsResponse.from_dict(_expect_object(payload, "embedding preset list"))
 
     async def presign_upload(self, body: PresignUploadRequest | Mapping[str, Any]) -> PresignUploadResponse:
@@ -4997,6 +5399,23 @@ class AsyncXbergClient(_BaseClient):
         )
         return ClassificationCapabilities.from_dict(_expect_object(payload, "classification capabilities"))
 
+    async def get_captioning_capabilities(
+        self, *, session_token: str, project_id: str | None = None
+    ) -> ClassificationCapabilities:
+        """List Pro captioning providers for the project selected by a signed session."""
+        _check_session_token(session_token, required=True)
+        self._require_known_pro_tier("get_captioning_capabilities")
+        if project_id is not None and not project_id.strip():
+            raise ValueError("project ID must not be blank")
+        payload = await self._request_json(
+            "GET",
+            f"{_ENRICH_PATH}/captioning-capabilities",
+            token=session_token,
+            params=_query_params(project_id=project_id),
+            omit_project_header=True,
+        )
+        return ClassificationCapabilities.from_dict(_expect_object(payload, "captioning capabilities"))
+
     async def get_text_redaction_capabilities(
         self, *, session_token: str, project_id: str | None = None
     ) -> TextRedactionCapabilities:
@@ -5043,7 +5462,7 @@ class AsyncXbergClient(_BaseClient):
 
     async def stream_crawl_events(
         self, crawl_job_id: str, *, project_id: str | None = None
-    ) -> AsyncIterator[CrawlEvent]:
+    ) -> AsyncGenerator[CrawlEvent, None]:
         """Async equivalent of :meth:`XbergClient.stream_crawl_events`.
 
         An async generator: consume it with ``async for``. Same guarantees as
@@ -5191,7 +5610,7 @@ class AsyncXbergClient(_BaseClient):
     async def pro_remove_member(self, project_id: str, membership_id: str, *, session_token: str) -> None:
         """Pro Standard: remove an ordinary teammate's exact membership (not user) ID with a signed owner session.
 
-        A teammate who still owns a room raises ``XbergError`` with status 409; transfer the rooms first.
+        A teammate who still owns a room raises :class:`ConflictError` (409); transfer the rooms first.
         """
         _check_session_token(session_token, required=True)
         await self._require_tier("pro", "pro_remove_member")
@@ -5202,6 +5621,59 @@ class AsyncXbergClient(_BaseClient):
             omit_project_header=True,
             one_time_write=True,
         )
+
+    async def pro_list_project_roles(
+        self, project_id: str, *, session_token: str, limit: int | None = None, offset: int | None = None
+    ) -> ProListProjectRolesResponse:
+        """Pro Standard: list a project's custom roles with a signed owner session (paginated)."""
+        _check_session_token(session_token, required=True)
+        await self._require_tier("pro", "pro_list_project_roles")
+        payload = await self._request_json(
+            "GET",
+            f"/v1/projects/{_q(project_id)}/roles",
+            params=_pagination(limit, offset),
+            token=session_token,
+            omit_project_header=True,
+        )
+        return ProListProjectRolesResponse.from_dict(_expect_object(payload, "project role list"))
+
+    async def pro_create_project_role(
+        self, project_id: str, body: ProCreateProjectRoleRequest | Mapping[str, Any], *, session_token: str
+    ) -> ProProjectRoleResponse:
+        """Pro Standard: create a custom role with a signed owner session. It may grant only ``data_room.read``.
+
+        A role name already in use raises :class:`ConflictError` (409).
+        """
+        _check_session_token(session_token, required=True)
+        await self._require_tier("pro", "pro_create_project_role")
+        payload = await self._request_json(
+            "POST",
+            f"/v1/projects/{_q(project_id)}/roles",
+            json_body=_coerce_body(body),
+            token=session_token,
+            omit_project_header=True,
+            one_time_write=True,
+        )
+        return ProProjectRoleResponse.from_dict(_expect_object(payload, "project role"))
+
+    async def pro_create_role_bound_api_key(
+        self, project_id: str, body: ProCreateRoleBoundApiKeyRequest | Mapping[str, Any], *, session_token: str
+    ) -> CreateApiKeyResponse:
+        """Pro Standard: mint an API key limited to a custom role with a signed owner session.
+
+        Pro requires an explicit ``read`` scope. The plaintext ``key`` is returned exactly once, in this response.
+        """
+        _check_session_token(session_token, required=True)
+        await self._require_tier("pro", "pro_create_role_bound_api_key")
+        payload = await self._request_json(
+            "POST",
+            f"/v1/projects/{_q(project_id)}/api-keys/role-bound",
+            json_body=_coerce_body(body),
+            token=session_token,
+            omit_project_header=True,
+            one_time_write=True,
+        )
+        return CreateApiKeyResponse.from_dict(_expect_object(payload, "role-bound API key"))
 
     async def pro_list_invitations(
         self, project_id: str, *, session_token: str, limit: int | None = None, offset: int | None = None
@@ -6079,15 +6551,50 @@ class AsyncXbergClient(_BaseClient):
         payload = await self._request_json("GET", "/v1/documents", params=_pagination(limit, offset))
         return ListProjectDocumentsResponse.from_dict(_expect_object(payload, "document list"))
 
+    async def list_document_versions(
+        self,
+        document_id: str | UUID,
+        *,
+        limit: int | None = None,
+        offset: int | None = None,
+        project_id: str | None = None,
+    ) -> list[DocumentVersionEntry]:
+        """Pro only: list a registered document's versions, newest first (``GET /v1/documents/{document_id}/versions``).
+
+        An unknown or invisible document gives an empty list. Enterprise serves its history through :meth:`versions`.
+        """
+        await self._require_tier("pro", "list_document_versions")
+        payload = await self._request_json(
+            "GET",
+            f"/v1/documents/{_q(document_id)}/versions",
+            params=_pagination(limit, offset),
+            extra_headers=_project_selection_header(project_id),
+        )
+        return [
+            DocumentVersionEntry.from_dict(_expect_object(item, "document version"))
+            for item in _expect_list(payload, "document version list")
+        ]
+
     async def list_rooms(
-        self, *, state: RoomListState | None = None, limit: int | None = None, offset: int | None = None
+        self,
+        *,
+        state: RoomListState | None = None,
+        limit: int | None = None,
+        offset: int | None = None,
+        cursor: str | None = None,
+        cursor_pagination: bool = False,
     ) -> ListRoomsResponse:
         """List the data rooms the caller can see (``GET /v1/rooms``, paginated).
 
         ``state="deleted"`` lists the deleted rooms that :meth:`restore_room` can still bring back.
+        On Pro, ``cursor_pagination=True`` asks for the first page of cursor pagination. Continue with
+        ``cursor`` set to the previous page's ``additional_properties["next_cursor"]``; ``None`` marks the last page.
         """
-        params = _query_params(state=state, limit=limit, offset=offset)
-        payload = await self._request_json("GET", _ROOMS_PATH, params=params)
+        if cursor_pagination or cursor is not None:
+            await self._require_tier("pro", "room cursor pagination")
+        params = _query_params(state=state, limit=limit, offset=offset, cursor=cursor)
+        headers = {"X-Rooms-Pagination": "cursor"} if cursor_pagination else None
+        payload = await self._request_json("GET", _ROOMS_PATH, params=params, extra_headers=headers)
         return ListRoomsResponse.from_dict(_expect_object(payload, "room list"))
 
     async def create_room(self, body: CreateRoomRequest | Mapping[str, Any]) -> RoomResponse:
@@ -6131,6 +6638,31 @@ class AsyncXbergClient(_BaseClient):
     async def restore_room(self, room_id: str) -> RoomResponse:
         """Restore a deleted data room inside its restore window (``POST /v1/rooms/{id}/restore``)."""
         payload = await self._request_json("POST", f"{_ROOMS_PATH}/{_q(room_id)}/restore")
+        return RoomResponse.from_dict(_expect_object(payload, "room"))
+
+    async def restore_observed_room(
+        self,
+        room_id: str,
+        body: RestoreObservedRoomRequest | Mapping[str, Any],
+        *,
+        project_id: str | None = None,
+        session_token: str | None = None,
+    ) -> RoomResponse:
+        """Pro only: restore the exact deletion you observed (``POST /v1/rooms/{id}/restore-observed``).
+
+        ``body`` carries the ``deletion_token`` of a room from ``list_rooms(state="deleted")``, found in that
+        room's ``additional_properties``. A newer deletion raises :class:`ConflictError` (409).
+        """
+        _check_session_token(session_token)
+        await self._require_tier("pro", "restore_observed_room")
+        payload = await self._request_json(
+            "POST",
+            f"{_ROOMS_PATH}/{_q(room_id)}/restore-observed",
+            json_body=_coerce_body(body),
+            token=session_token,
+            extra_headers=_project_selection_header(project_id),
+            one_time_write=True,
+        )
         return RoomResponse.from_dict(_expect_object(payload, "room"))
 
     async def list_room_items(
@@ -6178,6 +6710,30 @@ class AsyncXbergClient(_BaseClient):
         """
         await self._request_json("DELETE", f"{_ROOMS_PATH}/{_q(room_id)}/items/{_q(document_id)}")
 
+    async def remove_room_item_at_revision(
+        self,
+        room_id: str,
+        document_id: str,
+        *,
+        if_match: RoomVersion,
+        project_id: str | None = None,
+        session_token: str | None = None,
+    ) -> None:
+        """Pro only: remove a document if the room still has the version you read.
+
+        Sends ``DELETE /v1/rooms/{id}/items/{document_id}/revision-bound``. ``if_match`` is the room version;
+        a stale one raises :class:`PreconditionFailedError` (412). Pro accepts only a quoted version, so pass
+        an ``int`` or an already quoted ``str``.
+        """
+        _check_session_token(session_token)
+        await self._require_tier("pro", "remove_room_item_at_revision")
+        await self._request_json(
+            "DELETE",
+            f"{_ROOMS_PATH}/{_q(room_id)}/items/{_q(document_id)}/revision-bound",
+            token=session_token,
+            extra_headers={**_project_selection_header(project_id), **_if_match(if_match)},
+        )
+
     async def get_room_item_content(self, room_id: str, document_id: str) -> ItemContentResponse:
         """Enterprise only: read a room item's extraction result (``GET /v1/rooms/{id}/items/{document_id}/content``).
 
@@ -6206,22 +6762,33 @@ class AsyncXbergClient(_BaseClient):
         return ProItemContentResponse.from_dict(_expect_object(payload, "room item content"))
 
     async def download_room_item(
-        self, room_id: str, document_id: str, *, project_id: str | None = None, session_token: str | None = None
+        self,
+        room_id: str,
+        document_id: str,
+        *,
+        if_match: RoomVersion | None = None,
+        project_id: str | None = None,
+        session_token: str | None = None,
     ) -> bytes:
         """Download a room item's original file (``GET /v1/rooms/{id}/items/{document_id}/download``, bytes).
 
         A room that does not allow downloads raises :class:`AuthError` (403). On
         Pro the room's signed-original policy must be enabled; supply a project
-        selector there when needed.
+        selector there when needed. Pro also takes the room version you read as ``if_match``
+        and raises :class:`PreconditionFailedError` (412) when it is stale.
         """
         _check_session_token(session_token)
         if project_id is not None:
             await self._require_tier("pro", "room project selection")
+        headers = _project_selection_header(project_id)
+        if if_match is not None:
+            await self._require_tier("pro", "conditional room download")
+            headers.update(_if_match(if_match))
         return await self._request_bytes(
             "GET",
             f"{_ROOMS_PATH}/{_q(room_id)}/items/{_q(document_id)}/download",
             token=session_token,
-            extra_headers=_project_selection_header(project_id),
+            extra_headers=headers,
         )
 
     async def get_room_item_page(self, room_id: str, document_id: str, page_number: int) -> bytes:

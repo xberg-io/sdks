@@ -132,6 +132,10 @@ class GatewayTimeoutError(_TimeoutLimitMixin, ServerError):
     """
 
 
+class ConflictError(XbergError):
+    """Raised on HTTP 409: the request conflicts with the resource's current state."""
+
+
 class ResultExpiredError(XbergError):
     """Raised on HTTP 410: the requested job result has expired and is no longer stored."""
 
@@ -140,8 +144,26 @@ class PreconditionFailedError(XbergError):
     """Raised on HTTP 412: an ``If-Match`` precondition did not match the resource's current version."""
 
 
+class PayloadTooLargeError(XbergError):
+    """Raised on HTTP 413: the request body, or the requested file, is larger than the deployment allows."""
+
+
 class PreconditionRequiredError(XbergError):
     """Raised on HTTP 428: the operation requires an ``If-Match`` precondition the request did not send."""
+
+
+class TierError(XbergError):
+    """Raised before sending a call that is not available on the connected product tier.
+
+    ``method`` names the call or option, ``required`` the tier it needs and ``actual`` the
+    connected tier. ``status`` is ``None``: no response was received for the refused call.
+    """
+
+    def __init__(self, *, method: str, required: str, actual: str) -> None:
+        super().__init__(f"{method}() is not available on the '{actual}' tier (requires the '{required}' tier)")
+        self.method = method
+        self.required = required
+        self.actual = actual
 
 
 class TimeoutError(XbergError):  # noqa: A001 — intentional shadowing of builtin to surface a domain-specific timeout
@@ -235,8 +257,10 @@ _STATUS_ERRORS: dict[int, type[XbergError]] = {
     403: AuthError,
     404: NotFoundError,
     408: RequestTimeoutError,
+    409: ConflictError,
     410: ResultExpiredError,
     412: PreconditionFailedError,
+    413: PayloadTooLargeError,
     428: PreconditionRequiredError,
     504: GatewayTimeoutError,
 }

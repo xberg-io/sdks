@@ -251,3 +251,54 @@ async def test_async_post_is_not_replayed_after_a_lost_response(base_url: str, a
             await client.submit_enrich({"text": "x"})
 
     assert route.call_count == 1
+
+
+LOCAL_UPLOAD = "/v1/uploads/local/p1/one-use-token"
+BUSY = httpx.Response(503, json={"error": {"code": "unavailable", "message": "busy"}})
+SPENT = httpx.Response(404, json={"error": {"code": "not_found", "message": "unknown capability"}})
+
+
+async def put_local_upload(base_url: str, *, asynchronous: bool, opt_in: bool) -> None:
+    options = {"base_url": base_url, "retries": 3, "retry_non_idempotent": opt_in}
+    if asynchronous:
+        async with AsyncXbergClient(target="pro", **options) as client:
+            await client.put_local_upload("p1", "one-use-token", b"bytes")
+    else:
+        with XbergClient(target="pro", **options) as client:
+            client.put_local_upload("p1", "one-use-token", b"bytes")
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+@pytest.mark.parametrize("opt_in", [False, True])
+@pytest.mark.parametrize(
+    ("first", "message"),
+    [(BUSY, "busy"), (httpx.ReadError("response lost"), "network error")],
+    ids=["503", "lost-response"],
+)
+@pytest.mark.usefixtures("no_async_sleep", "sleeps")
+@respx.mock
+async def test_local_upload_is_never_replayed(
+    *, base_url: str, first: httpx.Response | httpx.TransportError, message: str, asynchronous: bool, opt_in: bool
+) -> None:
+    route = respx.put(f"{base_url}{LOCAL_UPLOAD}").mock(side_effect=[first, SPENT])
+
+    with pytest.raises(XbergError, match=message):
+        await put_local_upload(base_url, asynchronous=asynchronous, opt_in=opt_in)
+
+    assert route.call_count == 1
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+@pytest.mark.parametrize(
+    "first", [httpx.ConnectError("never connected"), httpx.Response(429, json={})], ids=["never-sent", "rate-limited"]
+)
+@pytest.mark.usefixtures("no_async_sleep", "sleeps")
+@respx.mock
+async def test_local_upload_is_retried_when_the_token_was_not_used(
+    base_url: str, first: httpx.Response | httpx.TransportError, *, asynchronous: bool
+) -> None:
+    route = respx.put(f"{base_url}{LOCAL_UPLOAD}").mock(side_effect=[first, httpx.Response(204)])
+
+    await put_local_upload(base_url, asynchronous=asynchronous, opt_in=False)
+
+    assert route.call_count == 2
