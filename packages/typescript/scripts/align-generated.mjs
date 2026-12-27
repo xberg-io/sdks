@@ -12,7 +12,7 @@ function member(members, name) {
 }
 
 // ~keep These schema corrections reflect current Rust deserialization: omitted keys and
-// defaulted shaded-row flags are accepted, as are legacy boolean Tesseract thresholds.
+// defaulted shaded-row and skip-upscale flags are accepted, as are legacy boolean Tesseract thresholds.
 for (const tier of ["api", "pro"]) {
   const path = join(directory, `${tier}.d.ts`);
   const source = readFileSync(path, "utf8");
@@ -38,6 +38,11 @@ for (const tier of ["api", "pro"]) {
 
   const shadedRows = property("ImagePreprocessingConfig", "normalize_shaded_rows", "boolean", false);
   edits.push({ start: shadedRows.name.end, end: shadedRows.name.end, text: "?" });
+
+  if (tier === "pro") {
+    const skipUpscale = property("ImagePreprocessingConfig", "skip_upscale", "boolean", false);
+    edits.push({ start: skipUpscale.name.end, end: skipUpscale.name.end, text: "?" });
+  }
 
   const llm = member(schemas.type.members, "LlmConfig").type;
   if (tier === "api") {

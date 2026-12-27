@@ -347,10 +347,10 @@ func TestEditionProRemoveMemberSendsOneDeleteAndSurfacesRoomOwnerConflict(t *tes
 		t.Fatalf("remove member: %v", err)
 	}
 	err := c.ProRemoveMember(ctx, testRoomID, "membership/id", "owner-session-fixture")
-	var conflict *xberg.XbergError
+	var conflict *xberg.ConflictError
 	if !errors.As(err, &conflict) || conflict.Status != http.StatusConflict || conflict.Code != "member.owns_room" ||
 		conflict.Message != "The teammate owns a room" {
-		t.Fatalf("room owner removal = %v, want XbergError 409 member.owns_room", err)
+		t.Fatalf("room owner removal = %v, want ConflictError 409 member.owns_room", err)
 	}
 	if got := calls.Load(); got != 2 {
 		t.Fatalf("DELETE calls = %d, want 2 (one per removal, no 409 retry)", got)

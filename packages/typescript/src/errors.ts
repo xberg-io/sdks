@@ -6,6 +6,8 @@
  * configured deadline (distinct from a network/fetch timeout).
  */
 
+import type { Target } from "./_internal.js";
+
 export interface XbergErrorOptions {
   status: number;
   body: unknown;
@@ -124,6 +126,17 @@ export class RequestTimeoutError extends ValidationError {
   }
 }
 
+/**
+ * HTTP 409: the request conflicts with the resource's current state, such as a
+ * name in use or a quota reached; `code` says which.
+ */
+export class ConflictError extends ValidationError {
+  public constructor(message: string, options: XbergErrorOptions) {
+    super(message, options);
+    this.name = "ConflictError";
+  }
+}
+
 /** HTTP 410: the job's stored result has expired and can no longer be fetched. */
 export class ResultExpiredError extends ValidationError {
   public constructor(message: string, options: XbergErrorOptions) {
@@ -137,6 +150,14 @@ export class PreconditionFailedError extends ValidationError {
   public constructor(message: string, options: XbergErrorOptions) {
     super(message, options);
     this.name = "PreconditionFailedError";
+  }
+}
+
+/** HTTP 413: the request body or the requested file is larger than the deployment accepts. */
+export class PayloadTooLargeError extends ValidationError {
+  public constructor(message: string, options: XbergErrorOptions) {
+    super(message, options);
+    this.name = "PayloadTooLargeError";
   }
 }
 
@@ -177,6 +198,37 @@ export class TimeoutError extends XbergError {
   public constructor(message: string, options: XbergErrorOptions) {
     super(message, options);
     this.name = "TimeoutError";
+  }
+}
+
+export interface TierErrorOptions extends XbergErrorOptions {
+  method: string;
+  required: Target;
+  actual: Target;
+}
+
+/**
+ * A call the connected product tier does not offer, such as a Pro-only method on
+ * an Enterprise deployment. Thrown before the request is sent, so `status` is 0.
+ */
+export class TierError extends XbergError {
+  /**
+   * The SDK method or option that needs the other tier, e.g. `login` or `projectId`.
+   * The Enterprise backend methods share one check, which names the refused request
+   * instead, e.g. `GET /v1/projects`.
+   */
+  public readonly method: string;
+  /** The tier the call needs. */
+  public readonly required: Target;
+  /** The tier of the connected deployment. */
+  public readonly actual: Target;
+
+  public constructor(message: string, options: TierErrorOptions) {
+    super(message, options);
+    this.name = "TierError";
+    this.method = options.method;
+    this.required = options.required;
+    this.actual = options.actual;
   }
 }
 
@@ -247,8 +299,10 @@ async function readBody(response: Response): Promise<unknown> {
 
 const STATUS_ERRORS: Readonly<Record<number, new (message: string, options: XbergErrorOptions) => XbergError>> = {
   408: RequestTimeoutError,
+  409: ConflictError,
   410: ResultExpiredError,
   412: PreconditionFailedError,
+  413: PayloadTooLargeError,
   428: PreconditionRequiredError,
   504: GatewayTimeoutError,
 };

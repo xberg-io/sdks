@@ -94,11 +94,13 @@ Collections, documents and retrieval.
 | `rag_retrieve` | Retrieve chunks from a RAG collection (``POST /v1/rag/collections/{name}/retrieve``). |
 | `rag_ranked_full_text_availability` | Check whether ranked full-text retrieval is available for a collection. |
 | `rag_retrieve_ranked_full_text` | Search a collection using ranked full-text retrieval. |
+| `rag_ranked_full_text_documents_availability` | Pro only: check whether whole-document ranked retrieval is available for a collection. |
+| `rag_retrieve_ranked_full_text_documents` | Pro only: rank a collection's whole documents by full text, without embeddings or filters. |
 | `migrate_rag_embeddings` | Kick off an embedding migration (``POST /v1/rag/collections/{name}/migrate-embeddings``). |
 | `get_rag_migration_job` | Poll an embedding-migration job (``GET .../migrate-embeddings/{job_id}``). |
 | `get_rag_job` | Fetch a RAG job's status (``GET /v1/rag/jobs/{job_id}``). |
-| `create_rag_lexical_document` | Submit text to a lexical collection (not in a product release yet). |
-| `get_rag_lexical_job` | Poll a lexical intake job (not in a product release yet). |
+| `create_rag_lexical_document` | Submit text to a lexical collection. |
+| `get_rag_lexical_job` | Poll a lexical intake job. Pro 0.9.0 serves the route when lexical intake is configured. |
 | `get_rag_config` | Pro only: fetch a project's RAG config (``GET /v1/projects/{project_id}/rag-config``). |
 | `set_rag_config` | Pro only: update a project's RAG config (``PUT /v1/projects/{project_id}/rag-config``). |
 
@@ -135,6 +137,7 @@ Project documents on both tiers and document history on Enterprise.
 | `list_documents` | List the project's documents (``GET /v1/documents``, paginated). |
 | `get_document` | Enterprise only: fetch a document's latest version (``GET /v1/documents/{document_id}``). |
 | `versions` | Enterprise only: list a document's versions (``GET /v1/documents/{id}/versions``). |
+| `list_document_versions` | Pro only: list a registered document's versions, newest first (``GET /v1/documents/{document_id}/versions``). |
 | `diff` | Enterprise only: diff document versions (``GET /v1/documents/{id}/diff``). |
 | `get_diff_job` | Enterprise only: poll a diff job (``GET /v1/documents/{id}/diff/{diff_job_id}``). |
 
@@ -150,10 +153,12 @@ Room management and grants on both tiers, with edition-specific publication and 
 | `update_room` | Rename a data room or change its description (``PATCH /v1/rooms/{id}``). |
 | `delete_room` | Delete a data room, restorable until its ``restorable_until`` (``DELETE /v1/rooms/{id}``). |
 | `restore_room` | Restore a deleted data room inside its restore window (``POST /v1/rooms/{id}/restore``). |
+| `restore_observed_room` | Pro only: restore the exact deletion you observed (``POST /v1/rooms/{id}/restore-observed``). |
 | `list_room_items` | List a data room's documents in room order (``GET /v1/rooms/{id}/items``, paginated). |
 | `add_room_item` | Add a project document to the end of a data room (``POST /v1/rooms/{id}/items``, 201). |
 | `reorder_room_items` | Set the order of every item in a data room (``PUT /v1/rooms/{id}/items/order``). |
 | `remove_room_item` | Remove a document from a data room, keeping it in the project (``DELETE /v1/rooms/{id}/items/{document_id}``). |
+| `remove_room_item_at_revision` | Pro only: remove a document if the room still has the version you read. |
 | `get_room_item_content` | Enterprise only: read a room item's extraction result (``GET /v1/rooms/{id}/items/{document_id}/content``). |
 | `get_pro_room_item_content` | Pro: preview the verified text of a pinned room item (``GET /v1/rooms/{id}/items/{document_id}/content``). |
 | `download_room_item` | Download a room item's original file (``GET /v1/rooms/{id}/items/{document_id}/download``, bytes). |
@@ -208,6 +213,7 @@ Submit enrichment jobs and poll for results in Xberg Pro and Enterprise. Availab
 | `submit_enrich` | Submit text for enrichment (``POST /v1/enrich``, 202 Accepted). |
 | `get_enrich_status` | Poll an enrichment job (``GET /v1/enrich/{job_id}``). |
 | `get_classification_capabilities` | List Pro classification providers for the project selected by a signed session. |
+| `get_captioning_capabilities` | List Pro captioning providers for the project selected by a signed session. |
 | `get_text_redaction_capabilities` | Check standalone text redaction with a signed Pro or Enterprise session. |
 | `redact_text` | Redact text on Pro or Enterprise with the configured API key or a signed session. |
 
@@ -235,6 +241,9 @@ Pro projects, keys, integrations, and project invitations.
 | `pro_delete_project` | Pro only: soft-delete a project and revoke its API keys. |
 | `pro_list_members` | Pro Standard: list a project's members with a signed human session (paginated). |
 | `pro_remove_member` | Pro Standard: remove an ordinary teammate's exact membership (not user) ID with a signed owner session. |
+| `pro_list_project_roles` | Pro Standard: list a project's custom roles with a signed owner session (paginated). |
+| `pro_create_project_role` | Pro Standard: create a custom role with a signed owner session. It may grant only ``data_room.read``. |
+| `pro_create_role_bound_api_key` | Pro Standard: mint an API key limited to a custom role with a signed owner session. |
 | `pro_list_invitations` | Pro Standard: list a project's pending invitations, without their tokens, with a signed human session. |
 | `pro_get_invitation_capabilities` | Pro Standard: check whether the signed-in account can invite project teammates, and with which roles. |
 | `pro_invite_user` | Pro Standard: invite a verified email with a signed human session. Deliver the returned token privately. |

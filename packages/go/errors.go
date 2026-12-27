@@ -205,6 +205,31 @@ func (e *PreconditionRequiredError) Error() string {
 // Unwrap exposes the embedded XbergError.
 func (e *PreconditionRequiredError) Unwrap() error { return &e.XbergError }
 
+// ConflictError wraps 409 Conflict responses: the request clashes with the
+// resource's current state, such as a job without a result yet, a room limit or
+// a name already in use. Code tells them apart.
+type ConflictError struct{ XbergError }
+
+// Error overrides XbergError.Error.
+func (e *ConflictError) Error() string {
+	return "xberg: conflict: " + e.XbergError.Error()
+}
+
+// Unwrap exposes the embedded XbergError.
+func (e *ConflictError) Unwrap() error { return &e.XbergError }
+
+// PayloadTooLargeError wraps 413 Payload Too Large responses: the request body
+// or the requested file exceeds a limit of the deployment.
+type PayloadTooLargeError struct{ XbergError }
+
+// Error overrides XbergError.Error.
+func (e *PayloadTooLargeError) Error() string {
+	return "xberg: payload too large: " + e.XbergError.Error()
+}
+
+// Unwrap exposes the embedded XbergError.
+func (e *PayloadTooLargeError) Unwrap() error { return &e.XbergError }
+
 // timeoutSuffix renders the optional limit/timeout detail of a 408 or 504.
 func timeoutSuffix(limit TimeoutLimit, seconds int64) string {
 	switch {
@@ -245,11 +270,10 @@ func (e *TimeoutError) Unwrap() error { return &e.XbergError }
 // TierError is returned when a tier-specific method is invoked against the
 // wrong product tier — e.g. calling a Pro-only method on an Enterprise
 // instance. It is raised before the underlying request is issued, so callers
-// get a clear, typed failure instead of a raw 404. Python and TypeScript have
-// no equivalent — they raise their bare base error for a tier mismatch — so
-// this type is strictly more specific than either; it embeds [XbergError] (see
-// that type's doc comment) for the same errors.As parity, with Status always
-// 0 since no HTTP response backs this error either.
+// get a clear, typed failure instead of a raw 404. Python and TypeScript raise a
+// TierError with the same method, required and actual fields. It embeds
+// [XbergError] (see that type's doc comment) for the same errors.As parity, with
+// Status always 0 since no HTTP response backs this error either.
 type TierError struct {
 	XbergError
 	// Method is the SDK method that was called (e.g. "Login").
@@ -356,6 +380,10 @@ func classifyHTTPError(status int, body []byte, header http.Header) error {
 	case status == http.StatusRequestTimeout:
 		limit, seconds := parseTimeoutDetails(parsed.details)
 		return &RequestTimeoutError{XbergError: base, Limit: limit, TimeoutSeconds: seconds}
+	case status == http.StatusConflict:
+		return &ConflictError{XbergError: base}
+	case status == http.StatusRequestEntityTooLarge:
+		return &PayloadTooLargeError{XbergError: base}
 	case status == http.StatusGone:
 		return &ResultExpiredError{XbergError: base}
 	case status == http.StatusPreconditionFailed:

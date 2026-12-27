@@ -81,6 +81,8 @@ GROUPS: list[tuple[str, str, list[str]]] = [
             "rag_retrieve",
             "rag_ranked_full_text_availability",
             "rag_retrieve_ranked_full_text",
+            "rag_ranked_full_text_documents_availability",
+            "rag_retrieve_ranked_full_text_documents",
             "migrate_rag_embeddings",
             "get_rag_migration_job",
             "get_rag_job",
@@ -111,22 +113,25 @@ GROUPS: list[tuple[str, str, list[str]]] = [
     (
         "Documents and lineage",
         "Project documents on both tiers and document history on Enterprise.",
-        ["list_documents", "get_document", "versions", "diff", "get_diff_job"],
+        ["list_documents", "get_document", "versions", "list_document_versions", "diff", "get_diff_job"],
     ),
     (
         "Data rooms",
         "Room management and grants on both tiers, with edition-specific publication and sharing.",
         [
             "list_rooms",
+            "list_pro_rooms",
             "create_room",
             "get_room",
             "update_room",
             "delete_room",
             "restore_room",
+            "restore_observed_room",
             "list_room_items",
             "add_room_item",
             "reorder_room_items",
             "remove_room_item",
+            "remove_room_item_at_revision",
             "get_room_item_content",
             "get_pro_room_item_content",
             "download_room_item",
@@ -179,6 +184,7 @@ GROUPS: list[tuple[str, str, list[str]]] = [
             "submit_enrich",
             "get_enrich_status",
             "get_classification_capabilities",
+            "get_captioning_capabilities",
             "get_text_redaction_capabilities",
             "redact_text",
         ],
@@ -206,6 +212,9 @@ GROUPS: list[tuple[str, str, list[str]]] = [
             "pro_delete_project",
             "pro_list_members",
             "pro_remove_member",
+            "pro_list_project_roles",
+            "pro_create_project_role",
+            "pro_create_role_bound_api_key",
             "pro_list_invitations",
             "pro_get_invitation_capabilities",
             "pro_invite_user",
@@ -404,7 +413,7 @@ LANGS = {
 # through methods, where Python and TypeScript expose plain attributes. Go also
 # keeps PresignUpload/ConfirmUpload returning json.RawMessage for existing
 # callers and adds typed twins, where the other two return decoded values from
-# the one method. Every other name must exist in all three.
+# the one method. ListProRooms is such a twin of ListRooms, whose Enterprise type drops Pro's cursor. Every other name must exist in all three.
 LANGUAGE_LOCAL = {
     "python": {"close", "aclose"},
     "typescript": set(),
@@ -415,6 +424,7 @@ LANGUAGE_LOCAL = {
         "Target",
         "PresignUploadTyped",
         "ConfirmUploadTyped",
+        "ListProRooms",
         "GetJobPageInventoryForProject",
         "RegisterExtractionDocumentWithAttempt",
     },

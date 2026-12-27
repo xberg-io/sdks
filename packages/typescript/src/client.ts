@@ -33,7 +33,7 @@ import {
   toBlob,
 } from "./_internal.js";
 import type { BackoffStrategy, FileLike, QueryParams, Target } from "./_internal.js";
-import { NotFoundError, TimeoutError, ValidationError, XbergError, raiseForStatus } from "./errors.js";
+import { NotFoundError, TierError, TimeoutError, ValidationError, XbergError, raiseForStatus } from "./errors.js";
 import type {
   AuthConfigResponse,
   BackendAcceptInvitationRequest,
@@ -123,6 +123,9 @@ import type {
   PresetSuggestionRequest,
   RankedAvailability,
   RankedRequest,
+  RankedDocumentRequest,
+  RankedDocumentResponse,
+  RestoreObservedRoomRequest,
   RegisteredDocumentRequest,
   RegistrationAttemptResponse,
   RetrieveResponse,
@@ -230,6 +233,10 @@ import type {
   ProRoomItemContentResponse,
   ProListMembersResponse,
   ProListInvitationsResponse,
+  ProListProjectRolesResponse,
+  ProCreateProjectRoleRequest,
+  ProProjectRoleResponse,
+  ProCreateRoleBoundApiKeyRequest,
   ProInvitationCapabilitiesResponse,
   RoomSignedOriginalPolicyRequest,
   RoomSignedOriginalPolicyResponse,
@@ -269,6 +276,7 @@ const REGISTERED_EXTRACTION_PATH = "/v1/extract/registered";
 const REGISTRATION_ATTEMPT_HEADER = "X-Xberg-Registration-Attempt";
 const TEXT_REDACTION_PATH = "/v1/enrich/redact";
 const CLASSIFICATION_CAPABILITIES_PATH = "/v1/enrich/classification-capabilities";
+const CAPTIONING_CAPABILITIES_PATH = "/v1/enrich/captioning-capabilities";
 const EXTRACTIONS_PATH = "/v1/extractions";
 const DOCUMENTS_PATH = "/v1/documents";
 const JOBS_PATH = "/v1/jobs";
@@ -337,6 +345,7 @@ export interface XbergClientOptions {
    * after a lost response. Default `false`: the server may have accepted the request,
    * so a retry may submit the same document twice, and a replayed `If-Match` write
    * fails with 412 because the version moved. Enable only when repeating is acceptable.
+   * `putLocalUpload` is never replayed, whatever this says: its token works once.
    */
   retryNonIdempotent?: boolean;
   retryBackoff?: BackoffStrategy;
@@ -471,9 +480,16 @@ export interface StreamCrawlEventsOptions extends JobScopeParams {
 }
 
 /** Filters accepted by `listRooms`. */
-export interface ListRoomsParams extends PaginationParams {
+export interface ListRoomsParams extends PaginationParams, ProjectSessionOptions {
   /** `deleted` lists the deleted rooms that can still be restored; the server default is `live`. */
   state?: RoomListState;
+  /** Pro only: the `next_cursor` of the page before this one. */
+  cursor?: string;
+  /**
+   * Pro only: ask for cursor pagination on the first page, so the answer carries
+   * `next_cursor`. Later pages need only `cursor`.
+   */
+  cursorPagination?: boolean;
 }
 
 /** Options accepted by `previewRoomInvitation` and `acceptRoomInvitation`. */
@@ -500,6 +516,26 @@ export interface ProjectSelection {
 
 /** Project and signed-in session overrides for supported operations. */
 export interface ProjectSessionOptions extends RoomInvitationOptions, ProjectSelection {}
+
+/** Options accepted by `downloadRoomItem`. */
+export interface DownloadRoomItemOptions extends ProjectSessionOptions {
+  /**
+   * Pro only: the room's `version` as last read, sent as `If-Match`. When the room
+   * has moved on, the download throws `PreconditionFailedError`.
+   */
+  version?: number;
+}
+
+/** Options accepted by `ragRetrieveRankedFullTextDocuments`. */
+export interface RankedDocumentOptions extends ProjectSelection {
+  /** Refuse a collection that was replaced under the same name, sent as `X-Collection-ID`. */
+  collectionId?: string;
+}
+
+/** Options accepted by `ragRankedFullTextDocumentsAvailability`, which needs a project. */
+export interface RankedDocumentAvailabilityOptions extends RankedDocumentOptions {
+  projectId: string;
+}
 
 /** A verified human session for Pro project invitations. */
 export interface ProInvitationOptions extends ProjectSessionOptions {
@@ -905,11 +941,63 @@ export class XbergClient {
 
   /**
    * Pro only: remove an ordinary teammate by exact membership ID (not user ID) with a signed owner session.
-   * A teammate who still owns a room rejects with an `XbergError` of status 409; transfer the rooms first.
+   * A teammate who still owns a room rejects with a {@link ConflictError}; transfer the rooms first.
    */
   public async proRemoveMember(projectId: string, membershipId: string, options: ProInvitationOptions): Promise<void> {
     await this.requireTier("pro", "proRemoveMember");
     return this.requestJson("DELETE", `${this.projectPath(projectId)}/members/${encodePathSegment(membershipId)}`, {
+      headers: this.projectSelection(options),
+      omitProjectHeader: options.projectId === undefined,
+      bearerToken: requiredSessionToken(options.sessionToken),
+      retryUncertainWrite: false,
+    });
+  }
+
+  /** Pro only: list a project's custom roles with a signed owner session (paginated). */
+  public async proListProjectRoles(
+    projectId: string,
+    options: ProInvitationOptions & PaginationParams,
+  ): Promise<ProListProjectRolesResponse> {
+    await this.requireTier("pro", "proListProjectRoles");
+    return this.requestJson("GET", `${this.projectPath(projectId)}/roles`, {
+      headers: this.projectSelection(options),
+      omitProjectHeader: options.projectId === undefined,
+      bearerToken: requiredSessionToken(options.sessionToken),
+      params: { limit: options.limit, offset: options.offset },
+    });
+  }
+
+  /**
+   * Pro only: create a custom role with a signed owner session. The only permission a
+   * role can grant is `data_room.read`. A name in use throws {@link ConflictError}.
+   */
+  public async proCreateProjectRole(
+    projectId: string,
+    body: ProCreateProjectRoleRequest,
+    options: ProInvitationOptions,
+  ): Promise<ProProjectRoleResponse> {
+    await this.requireTier("pro", "proCreateProjectRole");
+    return this.requestJson("POST", `${this.projectPath(projectId)}/roles`, {
+      json: body,
+      headers: this.projectSelection(options),
+      omitProjectHeader: options.projectId === undefined,
+      bearerToken: requiredSessionToken(options.sessionToken),
+      retryUncertainWrite: false,
+    });
+  }
+
+  /**
+   * Pro only: issue a read-only API key bound to a custom role, with a signed owner
+   * session. The plaintext `key` is in this answer only.
+   */
+  public async proCreateRoleBoundApiKey(
+    projectId: string,
+    body: ProCreateRoleBoundApiKeyRequest,
+    options: ProInvitationOptions,
+  ): Promise<CreateApiKeyResponse> {
+    await this.requireTier("pro", "proCreateRoleBoundApiKey");
+    return this.requestJson("POST", `${this.projectPath(projectId)}/api-keys/role-bound`, {
+      json: body,
       headers: this.projectSelection(options),
       omitProjectHeader: options.projectId === undefined,
       bearerToken: requiredSessionToken(options.sessionToken),
@@ -1625,7 +1713,7 @@ export class XbergClient {
       ...(params.webhook !== undefined ? { webhook: params.webhook } : {}),
       ...(params.config !== undefined ? { config: params.config } : {}),
     };
-    const job = await this.extract(extractParams);
+    const { id } = await this.extract(extractParams);
     const waitOptions: WaitOptions = {
       ...(params.projectId !== undefined ? { projectId: params.projectId } : {}),
       ...(params.timeoutMs !== undefined ? { timeoutMs: params.timeoutMs } : {}),
@@ -1633,7 +1721,7 @@ export class XbergClient {
       ...(params.backoff !== undefined ? { backoff: params.backoff } : {}),
       ...(params.signal !== undefined ? { signal: params.signal } : {}),
     };
-    return this.waitForJob(job.id, waitOptions);
+    return this.waitForJob(id, waitOptions);
   }
 
   /** Fetch audit-log entries via `GET /v1/audit`. */
@@ -1694,25 +1782,28 @@ export class XbergClient {
   }
 
   // -- Shared RAG surface ------------------------------------------------
+  //
+  // Every method here takes an optional `projectId`, Pro only, that selects a
+  // project other than the credential's default for that one call.
 
   /** List RAG collections (`GET /v1/rag/collections`). */
-  public async listRagCollections(): Promise<unknown> {
-    return await this.requestJson("GET", "/v1/rag/collections");
+  public async listRagCollections(options: ProjectSelection = {}): Promise<unknown> {
+    return await this.ragRequest("GET", "/v1/rag/collections", options);
   }
 
   /** Create a RAG collection (`POST /v1/rag/collections`). */
-  public async createRagCollection(body: Record<string, unknown>): Promise<unknown> {
-    return await this.requestJson("POST", "/v1/rag/collections", { json: body });
+  public async createRagCollection(body: Record<string, unknown>, options: ProjectSelection = {}): Promise<unknown> {
+    return await this.ragRequest("POST", "/v1/rag/collections", options, body);
   }
 
   /** Fetch a RAG collection (`GET /v1/rag/collections/{name}`). */
-  public async getRagCollection(name: string): Promise<unknown> {
-    return await this.requestJson("GET", `/v1/rag/collections/${encodePathSegment(name)}`);
+  public async getRagCollection(name: string, options: ProjectSelection = {}): Promise<unknown> {
+    return await this.ragRequest("GET", `/v1/rag/collections/${encodePathSegment(name)}`, options);
   }
 
   /** Delete a RAG collection (`DELETE /v1/rag/collections/{name}`). The spec documents a 204 with no content. */
-  public async deleteRagCollection(name: string): Promise<void> {
-    await this.requestJson("DELETE", `/v1/rag/collections/${encodePathSegment(name)}`);
+  public async deleteRagCollection(name: string, options: ProjectSelection = {}): Promise<void> {
+    await this.ragRequest("DELETE", `/v1/rag/collections/${encodePathSegment(name)}`, options);
   }
 
   /** List the documents in a RAG collection, using the returned cursor for the next page. */
@@ -1730,8 +1821,12 @@ export class XbergClient {
   }
 
   /** Add documents to a RAG collection (`POST /v1/rag/collections/{name}/documents`). */
-  public async addRagDocuments(name: string, body: Record<string, unknown>): Promise<unknown> {
-    return await this.requestJson("POST", `/v1/rag/collections/${encodePathSegment(name)}/documents`, { json: body });
+  public async addRagDocuments(
+    name: string,
+    body: Record<string, unknown>,
+    options: ProjectSelection = {},
+  ): Promise<unknown> {
+    return await this.ragRequest("POST", `/v1/rag/collections/${encodePathSegment(name)}/documents`, options, body);
   }
 
   /**
@@ -1740,57 +1835,116 @@ export class XbergClient {
    * {@link deleteRagCollection}, this answers `200` with a body reporting how
    * many documents were removed.
    */
-  public async deleteRagDocuments(name: string, body: Record<string, unknown>): Promise<unknown> {
-    return await this.requestJson("DELETE", `/v1/rag/collections/${encodePathSegment(name)}/documents`, {
-      json: body,
-    });
+  public async deleteRagDocuments(
+    name: string,
+    body: Record<string, unknown>,
+    options: ProjectSelection = {},
+  ): Promise<unknown> {
+    return await this.ragRequest("DELETE", `/v1/rag/collections/${encodePathSegment(name)}/documents`, options, body);
   }
 
   /** Reindex a RAG document (`POST /v1/rag/collections/{name}/documents/{id}/reindex`). */
-  public async reindexRagDocument(name: string, documentId: string, body?: Record<string, unknown>): Promise<unknown> {
+  public async reindexRagDocument(
+    name: string,
+    documentId: string,
+    body?: Record<string, unknown>,
+    options: ProjectSelection = {},
+  ): Promise<unknown> {
     const path = `/v1/rag/collections/${encodePathSegment(name)}/documents/${encodePathSegment(documentId)}/reindex`;
-    return await this.requestJson("POST", path, body !== undefined ? { json: body } : {});
+    return await this.ragRequest("POST", path, options, body);
   }
 
   /** Check whether ranked full-text retrieval is available for a collection. */
-  public async ragRankedFullTextAvailability(name: string): Promise<RankedAvailability> {
-    return await this.requestJson(
+  public async ragRankedFullTextAvailability(
+    name: string,
+    options: ProjectSelection = {},
+  ): Promise<RankedAvailability> {
+    return await this.ragRequest(
       "GET",
       `/v1/rag/collections/${encodePathSegment(name)}/ranked-full-text-availability`,
+      options,
     );
   }
 
   /** Search a collection using ranked full-text retrieval. */
-  public async ragRetrieveRankedFullText(name: string, body: RankedRequest): Promise<RetrieveResponse> {
-    return await this.requestJson("POST", `/v1/rag/collections/${encodePathSegment(name)}/retrieve-ranked-full-text`, {
-      json: body,
-    });
-  }
-
-  /** Retrieve chunks from a RAG collection (`POST /v1/rag/collections/{name}/retrieve`). */
-  public async ragRetrieve(name: string, body: Record<string, unknown>): Promise<unknown> {
-    return await this.requestJson("POST", `/v1/rag/collections/${encodePathSegment(name)}/retrieve`, { json: body });
-  }
-
-  /** Kick off an embedding migration (`POST /v1/rag/collections/{name}/migrate-embeddings`). */
-  public async migrateRagEmbeddings(name: string, body: Record<string, unknown>): Promise<unknown> {
-    return await this.requestJson("POST", `/v1/rag/collections/${encodePathSegment(name)}/migrate-embeddings`, {
-      json: body,
-    });
-  }
-
-  /** Poll an embedding-migration job (`GET .../migrate-embeddings/{jobId}`). */
-  public async getRagMigrationJob(name: string, jobId: string): Promise<unknown> {
-    const path = `/v1/rag/collections/${encodePathSegment(name)}/migrate-embeddings/${encodePathSegment(jobId)}`;
-    return await this.requestJson("GET", path);
+  public async ragRetrieveRankedFullText(
+    name: string,
+    body: RankedRequest,
+    options: ProjectSelection = {},
+  ): Promise<RetrieveResponse> {
+    return await this.ragRequest(
+      "POST",
+      `/v1/rag/collections/${encodePathSegment(name)}/retrieve-ranked-full-text`,
+      options,
+      body,
+    );
   }
 
   /**
-   * Submit text to a lexical collection (not in a product release yet).
+   * Pro only: check whether ranked whole-document search is available for a collection.
+   * Needs a signed human session as the client's credential, and a project.
+   */
+  public async ragRankedFullTextDocumentsAvailability(
+    name: string,
+    options: RankedDocumentAvailabilityOptions,
+  ): Promise<RankedAvailability> {
+    await this.requireTier("pro", "ragRankedFullTextDocumentsAvailability");
+    return this.requestJson(
+      "GET",
+      `/v1/rag/collections/${encodePathSegment(name)}/ranked-full-text-documents-availability`,
+      { headers: { ...this.explicitProjectHeaders(options.projectId ?? ""), ...collectionSelection(options) } },
+    );
+  }
+
+  /** Pro only: search a collection by ranked full text, ranking whole documents rather than chunks. */
+  public async ragRetrieveRankedFullTextDocuments(
+    name: string,
+    body: RankedDocumentRequest,
+    options: RankedDocumentOptions = {},
+  ): Promise<RankedDocumentResponse> {
+    await this.requireTier("pro", "ragRetrieveRankedFullTextDocuments");
+    return this.requestJson(
+      "POST",
+      `/v1/rag/collections/${encodePathSegment(name)}/retrieve-ranked-full-text-documents`,
+      { json: body, headers: { ...this.projectSelection(options), ...collectionSelection(options) } },
+    );
+  }
+
+  /** Retrieve chunks from a RAG collection (`POST /v1/rag/collections/{name}/retrieve`). */
+  public async ragRetrieve(
+    name: string,
+    body: Record<string, unknown>,
+    options: ProjectSelection = {},
+  ): Promise<unknown> {
+    return await this.ragRequest("POST", `/v1/rag/collections/${encodePathSegment(name)}/retrieve`, options, body);
+  }
+
+  /** Kick off an embedding migration (`POST /v1/rag/collections/{name}/migrate-embeddings`). */
+  public async migrateRagEmbeddings(
+    name: string,
+    body: Record<string, unknown>,
+    options: ProjectSelection = {},
+  ): Promise<unknown> {
+    return await this.ragRequest(
+      "POST",
+      `/v1/rag/collections/${encodePathSegment(name)}/migrate-embeddings`,
+      options,
+      body,
+    );
+  }
+
+  /** Poll an embedding-migration job (`GET .../migrate-embeddings/{jobId}`). */
+  public async getRagMigrationJob(name: string, jobId: string, options: ProjectSelection = {}): Promise<unknown> {
+    const path = `/v1/rag/collections/${encodePathSegment(name)}/migrate-embeddings/${encodePathSegment(jobId)}`;
+    return await this.ragRequest("GET", path, options);
+  }
+
+  /**
+   * Submit text to a lexical collection.
    *
    * (`POST /v1/rag/lexical-collections/{collectionId}/documents`) and return the job to poll.
    * `job_id` is a caller-chosen ULID, so resubmitting the same ID and text is safe.
-   * No Pro or Enterprise release serves this route yet; it needs lexical intake configured.
+   * Pro 0.9.0 serves this route when lexical intake is configured.
    */
   public async createRagLexicalDocument(
     collectionId: string,
@@ -1807,7 +1961,7 @@ export class XbergClient {
   }
 
   /**
-   * Poll a lexical intake job (not in a product release yet).
+   * Poll a lexical intake job, served by Pro 0.9.0 when lexical intake is configured.
    *
    * Only the credential that submitted it can poll it (`GET /v1/rag/lexical-jobs/{jobId}`).
    */
@@ -1819,16 +1973,18 @@ export class XbergClient {
   }
 
   /** Fetch a RAG job's status (`GET /v1/rag/jobs/{jobId}`). */
-  public async getRagJob(jobId: string): Promise<unknown> {
-    return await this.requestJson("GET", `/v1/rag/jobs/${encodePathSegment(jobId)}`);
+  public async getRagJob(jobId: string, options: ProjectSelection = {}): Promise<unknown> {
+    return await this.ragRequest("GET", `/v1/rag/jobs/${encodePathSegment(jobId)}`, options);
   }
 
   /**
    * List the managed embedding presets this server build ships
    * (`GET /v1/rag/embedding-presets`), in the canonical backend order.
    */
-  public async listManagedEmbeddingPresets(): Promise<ListManagedEmbeddingPresetsResponse> {
-    return await this.requestJson<ListManagedEmbeddingPresetsResponse>("GET", "/v1/rag/embedding-presets");
+  public async listManagedEmbeddingPresets(
+    options: ProjectSelection = {},
+  ): Promise<ListManagedEmbeddingPresetsResponse> {
+    return await this.ragRequest<ListManagedEmbeddingPresetsResponse>("GET", "/v1/rag/embedding-presets", options);
   }
 
   // -- Shared saved presets ----------------------------------------------
@@ -2008,6 +2164,19 @@ export class XbergClient {
     });
   }
 
+  /** List Pro captioning providers for an authorized project using a signed human session. */
+  public async getCaptioningCapabilities(
+    sessionToken: string,
+    projectId?: string,
+  ): Promise<ClassificationCapabilities> {
+    this.checkTier(this.target ?? this.probedTier, "pro", "getCaptioningCapabilities");
+    return this.requestJson("GET", CAPTIONING_CAPABILITIES_PATH, {
+      headers: this.explicitProjectHeaders(projectId),
+      omitProjectHeader: projectId === undefined,
+      bearerToken: requiredSessionToken(sessionToken),
+    });
+  }
+
   /** Check text redaction capability with an explicit signed human session. */
   public async getTextRedactionCapabilities(
     sessionToken: string,
@@ -2152,7 +2321,9 @@ export class XbergClient {
    * `projectId` and `token` come from the `upload_url` {@link presignUpload}
    * returns when the instance stages uploads locally. The capability is one-use,
    * expiring, and bounded by the size limit recorded when it was issued; the
-   * body is sent as raw bytes.
+   * body is sent as raw bytes. A gateway error or a lost response is never
+   * retried, even with `retryNonIdempotent`: the token may already be spent, and
+   * the replay's 404 would hide the first error.
    */
   public async putLocalUpload(projectId: string, token: string, file: FileLike): Promise<void> {
     await this.requireTier("pro", "putLocalUpload");
@@ -2161,6 +2332,7 @@ export class XbergClient {
     await this.requestJson("PUT", path, {
       body: new Uint8Array(await blob.arrayBuffer()),
       headers: { "Content-Type": OCTET_STREAM_MEDIA_TYPE },
+      oneUseToken: true,
     });
   }
 
@@ -2494,13 +2666,40 @@ export class XbergClient {
   }
 
   /**
+   * Pro only: list a document's versions, newest first
+   * (`GET /v1/documents/{document_id}/versions`). A document that is unknown or not
+   * visible answers an empty list. Enterprise serves {@link versions} instead.
+   */
+  public async listDocumentVersions(
+    documentId: string,
+    params: PaginationParams & ProjectSelection = {},
+  ): Promise<DocumentVersionEntry[]> {
+    await this.requireTier("pro", "listDocumentVersions");
+    return this.requestJson<DocumentVersionEntry[]>("GET", `${this.documentPath(documentId)}/versions`, {
+      headers: this.projectSelection(params),
+      params: { limit: params.limit, offset: params.offset },
+    });
+  }
+
+  /**
    * list the data rooms the caller can see (`GET /v1/rooms`),
    * with the rights it holds on each. `state: "deleted"` lists the deleted rooms
-   * that can still be restored.
+   * that can still be restored. On Pro, `cursorPagination: true` pages by
+   * `next_cursor` instead of `offset`, and `projectId` and `sessionToken` select a
+   * project and a human session for this call.
    */
   public async listRooms(params: ListRoomsParams = {}): Promise<ListRoomsResponse> {
+    const { limit, offset, state, cursor, cursorPagination } = params;
+    // ~keep Enterprise would ignore the cursor and answer the first page forever.
+    if (cursor !== undefined) await this.requireTier("pro", "cursor");
+    if (cursorPagination) await this.requireTier("pro", "cursorPagination");
     return await this.requestJson<ListRoomsResponse>("GET", ROOMS_PATH, {
-      params: { limit: params.limit, offset: params.offset, state: params.state },
+      ...sessionBearer(params),
+      headers: {
+        ...this.projectSelection(params),
+        ...(cursorPagination ? { "X-Rooms-Pagination": "cursor" } : {}),
+      },
+      params: { limit, offset, state, cursor },
     });
   }
 
@@ -2546,6 +2745,25 @@ export class XbergClient {
    */
   public async restoreRoom(roomId: string): Promise<RoomResponse> {
     return await this.requestJson<RoomResponse>("POST", `${this.roomPath(roomId)}/restore`);
+  }
+
+  /**
+   * Pro only: restore a deleted data room, only if it is still the deletion the caller
+   * read (`POST /v1/rooms/{room_id}/restore-observed`). `body.deletion_token` comes from
+   * the room in `listRooms({ state: "deleted" })`. A newer deletion throws
+   * {@link ConflictError} with code `stale_room_deletion`, and a project at its room
+   * limit one with code `quota_exceeded`.
+   */
+  public async restoreObservedRoom(
+    roomId: string,
+    body: RestoreObservedRoomRequest,
+    options: ProjectSessionOptions = {},
+  ): Promise<RoomResponse> {
+    await this.requireTier("pro", "restoreObservedRoom");
+    return this.requestJson<RoomResponse>("POST", `${this.roomPath(roomId)}/restore-observed`, {
+      ...this.projectSession(options),
+      json: body,
+    });
   }
 
   /**
@@ -2601,6 +2819,27 @@ export class XbergClient {
   }
 
   /**
+   * Pro only: remove a document from a room that has not changed since it was read
+   * (`DELETE /v1/rooms/{room_id}/items/{document_id}/revision-bound`). The document
+   * stays in the project.
+   *
+   * `version` is the room's `version` as last read, sent as `If-Match`; a stale one
+   * throws {@link PreconditionFailedError}.
+   */
+  public async removeRoomItemAtRevision(
+    roomId: string,
+    documentId: string,
+    version: number,
+    options: ProjectSessionOptions = {},
+  ): Promise<void> {
+    await this.requireTier("pro", "removeRoomItemAtRevision");
+    await this.requestJson("DELETE", `${this.roomItemPath(roomId, documentId)}/revision-bound`, {
+      ...sessionBearer(options),
+      headers: { ...this.projectSelection(options), ...ifMatch(version) },
+    });
+  }
+
+  /**
    * Enterprise only: fetch the extraction result of a room item's newest
    * finished version (`GET /v1/rooms/{id}/items/{document_id}/content`).
    * `result` is `null` while extraction has not finished. Pro answers with a
@@ -2631,15 +2870,20 @@ export class XbergClient {
    * download a room item's original file
    * (`GET /v1/rooms/{id}/items/{document_id}/download`). The response is raw
    * bytes, not JSON. A room that does not allow downloads answers 403. On Pro
-   * the room's signed-original policy must be enabled.
+   * the room's signed-original policy must be enabled, and `options.version`
+   * makes the read conditional on the room not having changed.
    */
   public async downloadRoomItem(
     roomId: string,
     documentId: string,
-    options: ProjectSessionOptions = {},
+    options: DownloadRoomItemOptions = {},
   ): Promise<Uint8Array> {
+    const { version } = options;
+    // ~keep Enterprise would ignore the version and answer an unconditional read.
+    if (version !== undefined) await this.requireTier("pro", "version");
     return await this.requestBytes("GET", `${this.roomItemPath(roomId, documentId)}/download`, {
-      ...this.projectSession(options),
+      ...sessionBearer(options),
+      headers: { ...this.projectSelection(options), ...(version === undefined ? {} : ifMatch(version)) },
     });
   }
 
@@ -3147,6 +3391,22 @@ export class XbergClient {
     return options.projectId === undefined ? {} : { [this.projectHeaderName()]: options.projectId };
   }
 
+  /** Send a RAG request for the credential's project, or on Pro for the one `options` selects. */
+  private async ragRequest<T = unknown>(
+    method: string,
+    path: string,
+    options: ProjectSelection,
+    body?: object,
+  ): Promise<T> {
+    const init: RequestParts = {
+      headers: this.projectSelection(options),
+      // ~keep Copied before the tier check yields, so the request carries the body as it was at the call.
+      ...(body === undefined ? {} : { json: { ...body } }),
+    };
+    if (options.projectId !== undefined) await this.requireTier("pro", "projectId");
+    return this.requestJson<T>(method, path, init);
+  }
+
   private projectSession(options: ProjectSessionOptions): Pick<RequestParts, "headers" | "bearerToken"> {
     return { headers: this.projectSelection(options), ...sessionBearer(options) };
   }
@@ -3279,9 +3539,12 @@ export class XbergClient {
 
   private checkTier(tier: Target | undefined, required: Target, methodName: string): void {
     if (tier !== undefined && tier !== required) {
-      throw new XbergError(`${methodName}() is not available on the '${tier}' tier (requires the '${required}' tier)`, {
+      throw new TierError(`${methodName}() is not available on the '${tier}' tier (requires the '${required}' tier)`, {
         status: 0,
         body: null,
+        method: methodName,
+        required,
+        actual: tier,
       });
     }
   }
@@ -3474,16 +3737,19 @@ export class XbergClient {
 
   private async requestWithRetry(method: string, path: string, init: RequestParts = {}): Promise<Response> {
     if (init.controlPlane && (this.target ?? this.probedTier) === "pro") {
-      throw new XbergError("Enterprise backend methods are not available on the 'pro' tier", {
+      throw new TierError("Enterprise backend methods are not available on the 'pro' tier", {
         status: 0,
         body: null,
+        method: `${method} ${path}`,
+        required: "enterprise",
+        actual: "pro",
       });
     }
     const origin = init.controlPlane ? this.controlPlaneBaseUrl : this.baseUrl;
     const url = `${origin}${path}${buildQueryString(init.params)}`;
     const uncertainWrite =
       init.retryUncertainWrite === false ||
-      Object.keys(init.headers ?? {}).some((name) => name.toLowerCase() === "if-match");
+      (method !== "GET" && Object.keys(init.headers ?? {}).some((name) => name.toLowerCase() === "if-match"));
     let attempt = 0;
     let interval = DEFAULT_RETRY_BACKOFF_BASE_MS;
     let rateLimitInterval = DEFAULT_RETRY_BACKOFF_BASE_MS;
@@ -3514,13 +3780,13 @@ export class XbergClient {
         response = await beforeJobDeadline(observed, wait);
       } catch (cause) {
         remainingJobWait(init.wait);
-        if (
-          attempt < this.retries &&
-          init.retryUncertainWrite !== false &&
-          !init.retryOnlyRateLimit &&
-          !isUncertainSubmission(method, path) &&
-          (neverSent(cause) || replaySafe || path === KEYED_EXTRACT_PATH || this.mayRepeat(method, uncertainWrite))
-        ) {
+        const mayResend = init.oneUseToken
+          ? neverSent(cause)
+          : init.retryUncertainWrite !== false &&
+            !init.retryOnlyRateLimit &&
+            !isUncertainSubmission(method, path) &&
+            (neverSent(cause) || replaySafe || path === KEYED_EXTRACT_PATH || this.mayRepeat(method, uncertainWrite));
+        if (attempt < this.retries && mayResend) {
           attempt += 1;
           await this.sleepBeforeRetry(interval, init.wait);
           interval = nextBackoffInterval(interval, this.retryBackoff);
@@ -3554,7 +3820,7 @@ export class XbergClient {
 
       if (
         attempt < this.retries &&
-        (!init.retryOnlyRateLimit || response.status === 429) &&
+        (!(init.retryOnlyRateLimit || init.oneUseToken) || response.status === 429) &&
         this.shouldRetryStatus(retryMethod, response.status, uncertainWrite)
       ) {
         attempt += 1;
@@ -3586,6 +3852,8 @@ interface RequestParts {
   registrationAttemptId?: string | null;
   /** Retry only a response that explicitly rejected the request for rate limiting. */
   retryOnlyRateLimit?: boolean;
+  /** The path carries a one-use token: resend only when nothing was sent or the server answered 429. */
+  oneUseToken?: true;
   backendPublic?: boolean;
   sandboxToken?: string;
   acceptRedirect?: boolean;
@@ -3738,9 +4006,10 @@ function extractionJob(job: GetJobResponse): Job {
 }
 
 function successfulJob(job: Job): Job {
-  if (SUCCESS_JOB_STATUSES.includes(job.status)) return job;
-  const reason = job.error ? `: ${job.error}` : "";
-  throw new XbergError(`Job ${job.id} ended with status ${job.status}${reason}`, { status: 200, body: job });
+  const { error, id, status } = job;
+  if (SUCCESS_JOB_STATUSES.includes(status)) return job;
+  const reason = error ? `: ${error}` : "";
+  throw new XbergError(`Job ${id} ended with status ${status}${reason}`, { status: 200, body: job });
 }
 
 // Codes Node reports when the connection was never established, so no request bytes left the client.
@@ -3791,6 +4060,11 @@ function ifMatch(version: number): Record<string, string> {
     });
   }
   return { "If-Match": `"${version}"` };
+}
+
+/** The `X-Collection-ID` header a ranked document search sends, when the caller pinned a collection. */
+function collectionSelection(options: RankedDocumentOptions): Record<string, string> {
+  return options.collectionId === undefined ? {} : { "X-Collection-ID": options.collectionId };
 }
 
 /** The per-call bearer an invitation route sends, when the caller supplied a session token. */

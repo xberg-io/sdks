@@ -311,6 +311,9 @@ func TestRetry_LostResponseReplaysAPostOnlyWhenOptedIn(t *testing.T) {
 			[]xberg.FileSource{{Name: "a.txt", Reader: strings.NewReader("x")}}, nil)
 		return err
 	}
+	putCapability := func(c *xberg.Client) error {
+		return c.PutLocalUpload(context.Background(), "p1", "tok", []byte("bytes"))
+	}
 	cases := []struct {
 		name      string
 		call      func(*xberg.Client) error
@@ -323,6 +326,10 @@ func TestRetry_LostResponseReplaysAPostOnlyWhenOptedIn(t *testing.T) {
 			opts: []xberg.Option{xberg.WithRetryNonIdempotent(true)}, wantCalls: 2},
 		{name: "keyed extraction", call: keyed,
 			opts: []xberg.Option{xberg.WithTarget(xberg.TargetPro)}, wantCalls: 2},
+		{name: "one-use upload capability", call: putCapability,
+			opts: []xberg.Option{xberg.WithTarget(xberg.TargetPro)}, wantCalls: 1},
+		{name: "one-use upload capability, opted in", call: putCapability,
+			opts: []xberg.Option{xberg.WithTarget(xberg.TargetPro), xberg.WithRetryNonIdempotent(true)}, wantCalls: 1},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -371,5 +378,18 @@ func TestRetry_ReplaysAPostThatNeverConnected(t *testing.T) {
 				t.Errorf("attempts = %d, want 2", got)
 			}
 		})
+	}
+}
+
+func TestRetry_ReplaysAnUploadCapabilityThatNeverConnected(t *testing.T) {
+	t.Parallel()
+	transport := &refusedTransport{}
+	client := mustClient(t, xberg.WithBaseURL("https://example.test"), xberg.WithTarget(xberg.TargetPro),
+		xberg.WithRetries(1), xberg.WithHTTPClient(&http.Client{Transport: transport}))
+	if err := client.PutLocalUpload(context.Background(), "p1", "tok", []byte("bytes")); err == nil {
+		t.Fatal("a refused connection succeeded")
+	}
+	if got := transport.calls.Load(); got != 2 {
+		t.Errorf("attempts = %d, want 2", got)
 	}
 }

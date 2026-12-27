@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   AuthError,
+  ConflictError,
+  PayloadTooLargeError,
+  TierError,
   NotFoundError,
   RateLimitError,
   ServerError,
@@ -121,16 +124,25 @@ describe("index re-exports", () => {
     expect(typeof NotFoundError).toBe("function");
     expect(typeof RateLimitError).toBe("function");
     expect(typeof ServerError).toBe("function");
+    expect(typeof ConflictError).toBe("function");
+    expect(typeof PayloadTooLargeError).toBe("function");
+    expect(typeof TierError).toBe("function");
     expect(typeof TimeoutError).toBe("function");
     expect(typeof ValidationError).toBe("function");
   });
 
   it("re-exports the exact SUCCESS_JOB_STATUSES value from types.ts", () => {
-    expect(SUCCESS_JOB_STATUSES).toEqual(["completed", "partial_success"]);
+    expect(SUCCESS_JOB_STATUSES).toEqual(["completed", "partial_success", "completed_with_errors"]);
   });
 
   it("re-exports the exact TERMINAL_JOB_STATUSES value from types.ts", () => {
-    expect(TERMINAL_JOB_STATUSES).toEqual(["completed", "partial_success", "failed", "cancelled"]);
+    expect(TERMINAL_JOB_STATUSES).toEqual([
+      "completed",
+      "partial_success",
+      "completed_with_errors",
+      "failed",
+      "cancelled",
+    ]);
   });
 
   it("re-exported error classes form the expected instanceof chain", () => {

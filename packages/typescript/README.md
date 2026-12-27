@@ -59,7 +59,8 @@ const pro = new XbergClient({ apiKey: process.env.XBERG_API_KEY!, target: "pro",
 
 When `target` is omitted the tier is discovered lazily from `GET /healthz`.
 Calling a method not available on the connected tier (e.g. `versions()` on Pro,
-or `login()` on Enterprise) throws a clear "not available on this tier" error.
+or `login()` on Enterprise) throws a `TierError` that names the call and carries
+`method`, `required` and `actual`.
 
 ## Quickstart — single file
 
@@ -125,6 +126,10 @@ Shared surface (both tiers):
 extraction result (`GET /v1/jobs/{id}/result`). They are different schemas — the
 polling helpers return the former, `getJobResult` the latter.
 
+The polling helpers return a job that ended `completed`, `partial_success` or
+`completed_with_errors` (Pro: fields listed in the result's `structured_errors`
+failed the requested schema), and throw `XbergError` for `failed` and `cancelled`.
+
 Saved presets are shared, and both products serve them at `/v1/saved_presets`
 with identical schemas.
 
@@ -135,12 +140,18 @@ control plane — `listProjects` / `createProject`, `listApiKeys` / `createApiKe
 `revokeApiKey`, `listIntegrations` / `createIntegration` / `getIntegration` /
 `deleteIntegration`, `connectIntegration` / `disconnectIntegration`,
 `listIntegrationDocuments` / `fetchIntegrationDocument`, `getIntegrationSync` / `setIntegrationSync`,
-`bindIntegrationRagTarget`, `proGetProject` / `proUpdateProject` / `proDeleteProject`, and with a signed
-human session `proListMembers` / `proRemoveMember` (`proRemoveMember` is not yet released: added after 0.16.0).
+`bindIntegrationRagTarget`, `proGetProject` / `proUpdateProject` / `proDeleteProject`, `listDocumentVersions`,
+`ragRankedFullTextDocumentsAvailability` / `ragRetrieveRankedFullTextDocuments`, `removeRoomItemAtRevision`,
+`restoreObservedRoom`, and with a signed human session `getClassificationCapabilities`,
+`getCaptioningCapabilities`, `proListProjectRoles` / `proCreateProjectRole`, `proCreateRoleBoundApiKey`,
+`proListMembers` / `proRemoveMember`.
 
 Xberg Enterprise only: `enterpriseHealthz`, `getDocument`, `versions`, `diff` / `getDiffJob`,
 `listExtractionEvents`, `listSubscriptionDeliveries` / `getSubscriptionDelivery`,
 `getProjectExtractionConfig` / `setProjectExtractionConfig` / `clearProjectExtractionConfig`.
+
+`listRooms` pages by cursor on Pro with `cursorPagination: true`, then `cursor`, and
+`downloadRoomItem` takes the room `version` there to read only an unchanged room.
 
 Both tiers also carry `stopAutoTuneJob` and `listManagedEmbeddingPresets`.
 
@@ -164,23 +175,25 @@ A few documented endpoints are deliberately left out of the client:
   work with a verified ID token, is exposed.
 
 Errors throw subclasses of `XbergError` (`AuthError`, `RateLimitError`,
-`ValidationError`, `NotFoundError`, `ServerError`, `TimeoutError`, plus
-`RequestTimeoutError` (408), `ResultExpiredError` (410), `PreconditionFailedError`
-(412), `PreconditionRequiredError` (428) and `GatewayTimeoutError` (504, a
-`ServerError`)). Each carries `status: number`, `body: unknown`, and the
+`ValidationError`, `NotFoundError`, `ServerError`, `TimeoutError`, `TierError`, plus
+`RequestTimeoutError` (408), `ConflictError` (409), `ResultExpiredError` (410),
+`PreconditionFailedError` (412), `PayloadTooLargeError` (413) and
+`PreconditionRequiredError` (428), all of which extend `ValidationError`, and
+`GatewayTimeoutError` (504, a `ServerError`)). Each carries `status: number`, `body: unknown`, and the
 envelope's `code` and `details`; the two timeout errors also expose `limit` and
 `timeoutSeconds`. `RateLimitError.retryAfter` is parsed from the `Retry-After`
 response header.
 
 `retries` enables retries (off by default). 429 is retried for every method, and
 so is a failure to connect, except for unkeyed extraction and redaction
-submissions, session rebinding and one-time writes such as membership changes.
+submissions, session rebinding and one-time writes such as membership, role and role-bound key changes.
 502, 503, 504 and a lost response are retried only for GET, HEAD, OPTIONS, PUT
 and DELETE without `If-Match` (keyed extraction, batch job status and lexical
 submission are also replayed after a lost response), because a POST, PATCH or versioned
 write the server may already have run is not safe to repeat, and a replayed
 `If-Match` write then fails with 412. Set `retryNonIdempotent: true` to retry them too. A replayed DELETE whose
-first attempt applied throws `NotFoundError`. 408 is not retried by default.
+first attempt applied throws `NotFoundError`. 408 is not retried by default. `putLocalUpload` carries a one-use
+token, so it is resent only after a 429 or a failure to connect, whatever `retryNonIdempotent` says.
 
 `verifyWebhookSignature(secret, header, rawBody)` checks a delivery's
 `X-Webhook-Signature` header in constant time and rejects timestamps older or
@@ -203,7 +216,8 @@ const jobs = await pro.listJobs({ projectId, limit: 20, offset: 0 });
 ```
 
 The same option is accepted by `extract`, `extractBatch`, `getJob`, `cancelJob`,
-`waitForJob` and `waitForJobs`. Omitting it preserves the credential's default
+`waitForJob` and `waitForJobs`, and as the last argument of every RAG method
+(`pro.ragRetrieve(name, body, { projectId })`), which sends `X-Project-ID`. Omitting it preserves the credential's default
 project. This option is Pro-only; an Enterprise target rejects it before
 submission. Project API keys still cannot select another project's data.
 

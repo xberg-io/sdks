@@ -146,7 +146,7 @@ def verify_result(client: XbergClient, job_id: str, text: str) -> None:
     require(detail.job_type == "extraction" and str(detail.id) == job_id, "job detail did not select extraction")
     result = client.get_job_result(job_id)
     require(str(result.job_id) == job_id, "JobResult envelope ID differs from the submitted job")
-    require(result.status in {"completed", "partial_success"}, "JobResult is not successful")
+    require(result.status in {"completed", "partial_success", "completed_with_errors"}, "JobResult is not successful")
     documents = result.to_dict().get("results", [])
     require(len(documents) == 1, "one text upload must return exactly one extracted document")
     require(text in documents[0].get("content", ""), "extracted content lost the submitted marker")

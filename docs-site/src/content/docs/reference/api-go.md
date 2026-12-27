@@ -96,11 +96,13 @@ Collections, documents and retrieval.
 | `RagRetrieve` | RagRetrieve retrieves chunks from a RAG collection (POST /v1/rag/collections/{name}/retrieve). |
 | `RagRankedFullTextAvailability` | RagRankedFullTextAvailability reports whether a collection supports ranked full-text retrieval. |
 | `RagRetrieveRankedFullText` | RagRetrieveRankedFullText searches a collection using ranked full-text retrieval. |
+| `RagRankedFullTextDocumentsAvailability` | RagRankedFullTextDocumentsAvailability reports whether a collection supports ranked full-text document search (GET /v1/rag/collections/{name}/ranked-full-text-documents-availability) |
+| `RagRetrieveRankedFullTextDocuments` | RagRetrieveRankedFullTextDocuments ranks whole documents in a collection using Unicode text (POST /v1/rag/collections/{name}/retrieve-ranked-full-text-documents) |
 | `MigrateRagEmbeddings` | MigrateRagEmbeddings kicks off an embedding migration (POST /v1/rag/collections/{name}/migrate-embeddings). |
 | `GetRagMigrationJob` | GetRagMigrationJob polls an embedding-migration job (GET /v1/rag/collections/{name}/migrate-embeddings/{jobID}). |
 | `GetRagJob` | GetRagJob fetches a RAG job's status (GET /v1/rag/jobs/{jobID}). |
-| `CreateRagLexicalDocument` | CreateRagLexicalDocument submits text to a lexical collection (not in a product release yet) |
-| `GetRagLexicalJob` | GetRagLexicalJob polls a lexical intake job (not in a product release yet) |
+| `CreateRagLexicalDocument` | CreateRagLexicalDocument submits text to a lexical collection |
+| `GetRagLexicalJob` | GetRagLexicalJob polls a lexical intake job |
 | `GetRagConfig` | GetRagConfig fetches a project's RAG config (GET /v1/projects/{projectID}/rag-config) |
 | `SetRagConfig` | SetRagConfig updates a project's RAG config (PUT /v1/projects/{projectID}/rag-config) |
 
@@ -137,6 +139,7 @@ Project documents on both tiers and document history on Enterprise.
 | `ListDocuments` | ListDocuments lists the documents of the caller's project (GET /v1/documents, paginated): the IDs [Client.AddRoomItem] takes |
 | `GetDocument` | GetDocument fetches a document's latest version together with its extraction result (GET /v1/documents/{documentID}) |
 | `Versions` | Versions lists a document's versions (GET /v1/documents/{id}/versions) |
+| `ListDocumentVersions` | ListDocumentVersions lists a document's versions, newest first (GET /v1/documents/{documentID}/versions, paginated) |
 | `Diff` | Diff diffs document versions (GET /v1/documents/{id}/diff) |
 | `GetDiffJob` | GetDiffJob polls a diff job (GET /v1/documents/{id}/diff/{diffJobID}) |
 
@@ -147,15 +150,18 @@ Room management and grants on both tiers, with edition-specific publication and 
 | Method | Description |
 | --- | --- |
 | `ListRooms` | ListRooms lists the project's rooms (GET /v1/rooms, paginated) |
+| `ListProRooms` | ListProRooms lists the project's rooms (GET /v1/rooms) in the shape Pro answers with: [ProListRoomsResponse.NextCursor] continues a cursor listing, and a deleted room carries the DeletionToken [Client.RestoreObservedRoom] takes |
 | `CreateRoom` | CreateRoom creates a room in the project (POST /v1/rooms) |
 | `GetRoom` | GetRoom fetches one live room with the caller's rights on it (GET /v1/rooms/{roomID}) |
 | `UpdateRoom` | UpdateRoom renames a room or changes its description (PATCH /v1/rooms/{roomID}), sending version as If-Match |
 | `DeleteRoom` | DeleteRoom deletes a live room (DELETE /v1/rooms/{roomID}) |
 | `RestoreRoom` | RestoreRoom restores a deleted room inside its restore window (POST /v1/rooms/{roomID}/restore) |
+| `RestoreObservedRoom` | RestoreObservedRoom restores a deleted room only if it is still the deletion the caller saw (POST /v1/rooms/{roomID}/restore-observed) |
 | `ListRoomItems` | ListRoomItems lists a room's documents in room order (GET /v1/rooms/{roomID}/items, paginated) |
 | `AddRoomItem` | AddRoomItem adds a project document to the end of a room (POST /v1/rooms/{roomID}/items) |
 | `ReorderRoomItems` | ReorderRoomItems sets the order of every item in a room (PUT /v1/rooms/{roomID}/items/order), sending version as If-Match |
 | `RemoveRoomItem` | RemoveRoomItem removes a document from a room (DELETE /v1/rooms/{roomID}/items/{documentID}); the document stays in the project |
+| `RemoveRoomItemAtRevision` | RemoveRoomItemAtRevision removes a document from a room only if the room still has the version the caller read, sent as If-Match (DELETE /v1/rooms/{roomID}/items/{documentID}/revision-bound) |
 | `GetRoomItemContent` | GetRoomItemContent fetches the extraction result of a room item's newest finished version (GET /v1/rooms/{roomID}/items/{documentID}/content) |
 | `GetProRoomItemContent` | GetProRoomItemContent previews the verified text of a pinned room item (GET /v1/rooms/{roomID}/items/{documentID}/content) |
 | `DownloadRoomItem` | DownloadRoomItem returns the original bytes of a room item (GET /v1/rooms/{roomID}/items/{documentID}/download) |
@@ -210,6 +216,7 @@ Submit enrichment jobs and poll for results in Xberg Pro and Enterprise. Availab
 | `SubmitEnrich` | SubmitEnrich submits text for asynchronous enrichment (POST /v1/enrich) and returns the queued job's ID |
 | `GetEnrichStatus` | GetEnrichStatus polls an enrichment job (GET /v1/enrich/{jobID}) |
 | `GetClassificationCapabilities` | GetClassificationCapabilities lists the local classification providers available to an explicitly signed Pro session |
+| `GetCaptioningCapabilities` | GetCaptioningCapabilities lists the local captioning providers available to an explicitly signed Pro session (GET /v1/enrich/captioning-capabilities) |
 | `GetTextRedactionCapabilities` | GetTextRedactionCapabilities checks whether a project on Pro or Enterprise accepts standalone text redaction |
 | `RedactText` | RedactText synchronously redacts plain text using local patterns and optional literal terms on a supported Pro or Enterprise deployment |
 
@@ -239,6 +246,9 @@ Pro projects, keys, integrations, and project invitations.
 | `ProDeleteProject` | ProDeleteProject soft-deletes a project and revokes its API keys |
 | `ProListMembers` | ProListMembers lists a project's members using a verified Pro OIDC session (GET /v1/projects/{projectID}/members, paginated). |
 | `ProRemoveMember` | ProRemoveMember removes an ordinary teammate's exact membership (not user) ID using a verified Pro owner session (DELETE /v1/projects/{projectID}/members/{membershipID}) |
+| `ProListProjectRoles` | ProListProjectRoles lists a project's custom roles using a signed project-owner session (GET /v1/projects/{projectID}/roles, paginated) |
+| `ProCreateProjectRole` | ProCreateProjectRole creates a custom role using a signed project-owner session (POST /v1/projects/{projectID}/roles) |
+| `ProCreateRoleBoundAPIKey` | ProCreateRoleBoundAPIKey issues a read-only API key restricted to a custom project role, using a signed project-owner session (POST /v1/projects/{projectID}/api-keys/role-bound) |
 | `ProListInvitations` | ProListInvitations lists a project's pending invitations, without their tokens, using a verified Pro OIDC session (GET /v1/projects/{projectID}/invitations, paginated). |
 | `ProGetInvitationCapabilities` | ProGetInvitationCapabilities reports whether the signed-in account can invite project teammates (GET /v1/projects/{projectID}/invitations/capabilities). |
 | `ProInviteUser` | ProInviteUser creates a project invitation using a verified Pro OIDC session. |

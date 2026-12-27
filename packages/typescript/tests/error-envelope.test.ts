@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import type { components } from "../src/_generated/api.js";
 import { XbergClient } from "../src/client.js";
 import {
+  ConflictError,
   GatewayTimeoutError,
+  PayloadTooLargeError,
   PreconditionFailedError,
   PreconditionRequiredError,
   RequestTimeoutError,
@@ -139,8 +141,10 @@ describe("status-specific error classes", () => {
   });
 
   it.each([
+    [409, ConflictError, "ConflictError", "quota_exceeded"],
     [410, ResultExpiredError, "ResultExpiredError", "result_expired"],
     [412, PreconditionFailedError, "PreconditionFailedError", "precondition_failed"],
+    [413, PayloadTooLargeError, "PayloadTooLargeError", "payload_too_large"],
     [428, PreconditionRequiredError, "PreconditionRequiredError", "precondition_required"],
   ] as const)("should_map_%i_to_%s_extending_ValidationError", async (status, errorType, name, code) => {
     const error = await caught(respondingWith(status, `{"error":{"code":"${code}","message":"m${status}"}}`));
@@ -152,7 +156,7 @@ describe("status-specific error classes", () => {
     expect(error.message).toBe(`m${status}`);
   });
 
-  it.each([400, 409, 422])("should_keep_mapping_%i_to_plain_ValidationError", async (status) => {
+  it.each([400, 415, 422])("should_keep_mapping_%i_to_plain_ValidationError", async (status) => {
     const error = await caught(respondingWith(status, '{"error":"bad"}'));
     expect(error.constructor).toBe(ValidationError);
   });

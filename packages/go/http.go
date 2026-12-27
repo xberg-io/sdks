@@ -47,9 +47,15 @@ type requestSpec struct {
 	accept          string
 	projectID       string
 	skipProProject  bool
-	rewindBody      func() (io.Reader, error)
-	retrySafe       bool
-	cooldown        *requestCooldown
+	// proProject applies the WithProProject selection to a route the path rules leave unscoped.
+	proProject bool
+	// collectionID, when set, is sent as the X-Collection-ID header.
+	collectionID string
+	// cursorPagination sends X-Rooms-Pagination: cursor.
+	cursorPagination bool
+	rewindBody       func() (io.Reader, error)
+	retrySafe        bool
+	cooldown         *requestCooldown
 	// ifMatch, when set, is sent verbatim as the If-Match header.
 	ifMatch string
 	// idempotencyKey, when set, is sent verbatim as the Idempotency-Key header.
@@ -68,6 +74,9 @@ type requestSpec struct {
 	noUncertainRetry bool
 	// retryRequiresOptIn prevents a one-time mutation from inheriting gateway retries for its method.
 	retryRequiresOptIn bool
+	// singleUse marks a request that spends a one-use capability: a replay is refused and
+	// would hide the first error, so not even WithRetryNonIdempotent repeats one that was sent.
+	singleUse bool
 }
 
 // doJSON executes spec, decodes a 2xx JSON response into out, and maps
@@ -329,6 +338,12 @@ func setRequestHeaders(req *http.Request, spec requestSpec) {
 	if spec.projectID != "" {
 		req.Header.Set("X-Project-ID", spec.projectID)
 	}
+	if spec.collectionID != "" {
+		req.Header.Set("X-Collection-ID", spec.collectionID)
+	}
+	if spec.cursorPagination {
+		req.Header.Set("X-Rooms-Pagination", "cursor")
+	}
 	if spec.redactionMode != "" {
 		req.Header.Set("X-Xberg-Redaction-Mode", spec.redactionMode)
 	}
@@ -393,8 +408,13 @@ func (c *Client) shouldRetry(spec requestSpec, err error) bool {
 			return true
 		}
 	}
+	if spec.singleUse {
+		return false
+	}
+	// ~keep If-Match on a read cannot hide an applied write, so only conditional writes need the opt-in.
+	conditionalWrite := spec.ifMatch != "" && spec.method != methodGet
 	return spec.retrySafe || spec.idempotencyKey != "" || c.cfg.retryNonIdempotent ||
-		(!spec.retryRequiresOptIn && spec.ifMatch == "" && isIdempotentMethod(spec.method))
+		(!spec.retryRequiresOptIn && !conditionalWrite && isIdempotentMethod(spec.method))
 }
 
 // neverSent reports a failure to open the connection, so no request bytes left the client.

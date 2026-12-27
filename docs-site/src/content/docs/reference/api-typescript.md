@@ -94,11 +94,13 @@ Collections, documents and retrieval.
 | `ragRetrieve` |  |
 | `ragRankedFullTextAvailability` |  |
 | `ragRetrieveRankedFullText` |  |
+| `ragRankedFullTextDocumentsAvailability` | Pro only: check whether ranked whole-document search is available for a collection. |
+| `ragRetrieveRankedFullTextDocuments` |  |
 | `migrateRagEmbeddings` |  |
 | `getRagMigrationJob` |  |
 | `getRagJob` |  |
-| `createRagLexicalDocument` | Submit text to a lexical collection (not in a product release yet). |
-| `getRagLexicalJob` | Poll a lexical intake job (not in a product release yet). |
+| `createRagLexicalDocument` | Submit text to a lexical collection. |
+| `getRagLexicalJob` | Poll a lexical intake job, served by Pro 0.9.0 when lexical intake is configured. |
 | `getRagConfig` |  |
 | `setRagConfig` |  |
 
@@ -135,6 +137,7 @@ Project documents on both tiers and document history on Enterprise.
 | `listDocuments` | list the project's logical documents (`GET /v1/documents`), |
 | `getDocument` | Enterprise only: fetch a document's latest version with its extraction |
 | `versions` |  |
+| `listDocumentVersions` | Pro only: list a document's versions, newest first |
 | `diff` | Enterprise only: diff document versions (`GET /v1/documents/{id}/diff`). |
 | `getDiffJob` | Enterprise only: poll a diff job (`GET /v1/documents/{id}/diff/{diffJobId}`). |
 
@@ -150,10 +153,12 @@ Room management and grants on both tiers, with edition-specific publication and 
 | `updateRoom` | rename a data room or change its description |
 | `deleteRoom` | delete a live data room (`DELETE /v1/rooms/{id}`). It stays |
 | `restoreRoom` | restore a deleted data room inside its restore window |
+| `restoreObservedRoom` | Pro only: restore a deleted data room, only if it is still the deletion the caller |
 | `listRoomItems` | list a room's documents in room order |
 | `addRoomItem` | add a project document to the end of a room |
 | `reorderRoomItems` | set the order of every item in a room |
 | `removeRoomItem` | remove a document from a room |
+| `removeRoomItemAtRevision` | Pro only: remove a document from a room that has not changed since it was read |
 | `getRoomItemContent` | Enterprise only: fetch the extraction result of a room item's newest |
 | `getProRoomItemContent` | Pro only: preview the verified text of a pinned room item |
 | `downloadRoomItem` | download a room item's original file |
@@ -208,6 +213,7 @@ Submit enrichment jobs and poll for results in Xberg Pro and Enterprise. Availab
 | `submitEnrich` |  |
 | `getEnrichStatus` |  |
 | `getClassificationCapabilities` |  |
+| `getCaptioningCapabilities` |  |
 | `getTextRedactionCapabilities` |  |
 | `redactText` |  |
 
@@ -235,6 +241,9 @@ Pro projects, keys, integrations, and project invitations.
 | `proDeleteProject` |  |
 | `proListMembers` |  |
 | `proRemoveMember` | Pro only: remove an ordinary teammate by exact membership ID (not user ID) with a signed owner session. |
+| `proListProjectRoles` |  |
+| `proCreateProjectRole` | Pro only: create a custom role with a signed owner session. The only permission a |
+| `proCreateRoleBoundApiKey` | Pro only: issue a read-only API key bound to a custom role, with a signed owner |
 | `proListInvitations` |  |
 | `proGetInvitationCapabilities` |  |
 | `proInviteUser` |  |

@@ -219,7 +219,7 @@ func (w *jobWaiter) pollBatch(ctx context.Context, ids []string) ([]JobStatus, e
 		if string(row.Status) == jsonNull {
 			continue
 		}
-		if err := json.Unmarshal(row.Status, &statuses[index]); err != nil || !statuses[index].Valid() {
+		if err := json.Unmarshal(row.Status, &statuses[index]); err != nil || !knownJobStatus(statuses[index]) {
 			return nil, &ValidationError{XbergError{Status: http.StatusOK, Message: "unexpected batch job status value"}}
 		}
 	}

@@ -43,7 +43,7 @@ The helper submits and polls; the example then reads the result:
 
 1. **Submit** — `POST /v1/extract` returns `job_ids` and `status: "pending"`, with **202**.
 2. **Poll** — `GET /v1/jobs/{id}` until the status is terminal (`completed`, `partial_success`,
-   `failed` or `cancelled`).
+   `completed_with_errors`, `failed` or `cancelled`).
 3. **Read** — `GET /v1/jobs/{id}/result` returns the extracted documents.
 
 Two timeouts are in play and they are deliberately separate: a **per-request** timeout of 30

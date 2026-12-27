@@ -34,6 +34,19 @@ var contractIntendedBreaks = map[string]bool{
 	"BackendExtractedImage": true,
 }
 
+// ~keep Fields whose exact new type is an intended break. Pro 0.9.0 results and per-file settings differ
+// from the Enterprise ones, so these Pro types no longer reuse the Enterprise declarations. Pinning the new
+// type keeps any further change failing.
+var contractIntendedFieldTypes = map[string]string{
+	"ProExtractionJobResponse.Result":  "*ProExtractedDocument `json:\"result,omitempty\"`",
+	"ProFileExtractionConfig.Images":   "*ProImageExtractionConfig `json:\"images,omitempty\"`",
+	"ProFileExtractionConfig.Keywords": "*ProKeywordConfig `json:\"keywords,omitempty\"`",
+	"ProFileExtractionConfig.Ocr":      "*ProOcrConfig `json:\"ocr,omitempty\"`",
+	"ProGetJobResponse0.Result":        "*ProExtractedDocument `json:\"result,omitempty\"`",
+	"ProGetJobResponse1.Jobs":          "*[]ProCrawlChildJob `json:\"jobs,omitempty\"`",
+	"ProJobResult.Results":             "*[]ProJobResultDocument `json:\"results,omitempty\"`",
+}
+
 type contractType map[string]string
 
 func collectPublicTypes(t *testing.T, dir string) map[string]contractType {
@@ -159,6 +172,7 @@ func TestPublicContractV090FieldsAreStable(t *testing.T) {
 			// Self-hosted LLMs require key omission. Keep both the field type and the JSON name pinned.
 			case exempt && name == "LlmConfig" && field == "ApiKey" &&
 				want == "string `json:\"api_key\"`" && have == "string `json:\"api_key,omitempty\"`":
+			case exempt && contractIntendedFieldTypes[name+"."+field] == have:
 			case have != want:
 				problems = append(problems, name+"."+field+": was `"+want+"`, now `"+have+"`")
 			}

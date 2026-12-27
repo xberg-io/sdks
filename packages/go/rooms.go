@@ -23,7 +23,7 @@ import (
 // [PreconditionRequiredError] (428). The versioned writes return the next
 // version in the response body, not in a header: [RoomResponse.Version],
 // [ReorderItemsResponse.Version] and [PublicationResponse.RoomVersion].
-// [Client.AddRoomItem] and [Client.RemoveRoomItem] also move the version but
+// [Client.AddRoomItem], [Client.RemoveRoomItem] and [Client.RemoveRoomItemAtRevision] also move the version but
 // return none, so read it again ([Client.GetRoom], [ListItemsResponse.Version])
 // before the next versioned write.
 
@@ -62,6 +62,9 @@ type roomCall struct {
 	tier           Target
 	isolateSession bool
 	oneTimeWrite   bool
+	// proProject applies the WithProProject selection to the room catalog route.
+	proProject       bool
+	cursorPagination bool
 }
 
 // roomSpec checks the tier and builds the request for call.
@@ -78,6 +81,7 @@ func (c *Client) roomSpec(ctx context.Context, operation string, call roomCall) 
 	spec := requestSpec{
 		method: call.method, path: call.path, accept: call.accept, anonymous: call.anonymous,
 		isolateSession: call.isolateSession, noConnectionRetry: call.oneTimeWrite, retryRequiresOptIn: call.oneTimeWrite,
+		proProject: call.proProject, cursorPagination: call.cursorPagination,
 	}
 	if call.version != nil {
 		spec.ifMatch = `"` + strconv.FormatInt(*call.version, 10) + `"`
@@ -127,7 +131,8 @@ func versionRef(version int64) *int64 { return &version }
 // the live rooms ([ListRoomsParamsStateLive], the server default) or the
 // deleted ones still inside their restore window
 // ([ListRoomsParamsStateDeleted]); an empty state, or a non-positive limit or
-// offset, is omitted from the query string.
+// offset, is omitted from the query string. On Pro, [Client.ListProRooms] adds
+// cursor pages, project selection and deletion tokens.
 func (c *Client) ListRooms(
 	ctx context.Context,
 	state ListRoomsParamsState,
@@ -141,8 +146,47 @@ func (c *Client) ListRooms(
 	return roomJSON[ListRoomsResponse](ctx, c, "ListRooms", call)
 }
 
+// ListProRoomsOptions filters and pages [Client.ListProRooms]. Zero fields are
+// left out of the request, so the server defaults apply.
+type ListProRoomsOptions struct {
+	// State picks the live rooms (the default) or the deleted, restorable ones.
+	State ListRoomsParamsState
+	Limit int
+	// Offset pages by position. Use Cursor instead with CursorPagination.
+	Offset int
+	// Cursor is the NextCursor of the preceding page.
+	Cursor string
+	// CursorPagination opts in to cursor pages. Set it on the first request to
+	// get a NextCursor back.
+	CursorPagination bool
+}
+
+// ListProRooms lists the project's rooms (GET /v1/rooms) in the shape Pro
+// answers with: [ProListRoomsResponse.NextCursor] continues a cursor listing, and
+// a deleted room carries the DeletionToken [Client.RestoreObservedRoom] takes.
+// [Client.ListRooms] drops both. [WithProProject] selects the project; an all-zero
+// ID lists the live rooms the signed-in caller holds a grant on in any project.
+// opts may be nil. Pro only.
+func (c *Client) ListProRooms(ctx context.Context, opts *ListProRoomsOptions) (*ProListRoomsResponse, error) {
+	if opts == nil {
+		opts = &ListProRoomsOptions{}
+	}
+	query := pageValues(opts.Limit, opts.Offset)
+	if opts.State != "" {
+		query.Set("state", string(opts.State))
+	}
+	if opts.Cursor != "" {
+		query.Set("cursor", opts.Cursor)
+	}
+	call := roomCall{
+		tier: TargetPro, method: methodGet, path: roomsPath + querySuffix(query),
+		proProject: true, cursorPagination: opts.CursorPagination,
+	}
+	return roomJSON[ProListRoomsResponse](ctx, c, "ListProRooms", call)
+}
+
 // CreateRoom creates a room in the project (POST /v1/rooms). A project at its
-// room limit is refused with 409. Not retried on 502/503/504 unless
+// room limit is refused with 409 ([ConflictError]). Not retried on 502/503/504 unless
 // [WithRetryNonIdempotent] is set.
 func (c *Client) CreateRoom(ctx context.Context, body CreateRoomRequest) (*RoomResponse, error) {
 	return roomJSON[RoomResponse](ctx, c, "CreateRoom", roomCall{shared: true, method: methodPost, path: roomsPath, body: body})
@@ -231,10 +275,24 @@ func (c *Client) DeleteRoom(ctx context.Context, roomID string) error {
 
 // RestoreRoom restores a deleted room inside its restore window
 // (POST /v1/rooms/{roomID}/restore). A project at its room limit is refused
-// with 409.
+// with 409 ([ConflictError]).
 func (c *Client) RestoreRoom(ctx context.Context, roomID string) (*RoomResponse, error) {
 	call := roomCall{shared: true, method: methodPost, path: roomPath(roomID, "/restore")}
 	return roomJSON[RoomResponse](ctx, c, "RestoreRoom", call)
+}
+
+// RestoreObservedRoom restores a deleted room only if it is still the deletion the
+// caller saw (POST /v1/rooms/{roomID}/restore-observed). DeletionToken comes from
+// the deleted room in [Client.ListProRooms]. A newer deletion
+// (`stale_room_deletion`) or a full project yields a [ConflictError].
+// [WithProProject] selects the project. Pro only.
+func (c *Client) RestoreObservedRoom(
+	ctx context.Context,
+	roomID string,
+	body RestoreObservedRoomRequest,
+) (*ProRoomResponse, error) {
+	call := roomCall{tier: TargetPro, method: methodPost, path: roomPath(roomID, "/restore-observed"), body: body}
+	return roomJSON[ProRoomResponse](ctx, c, "RestoreObservedRoom", call)
 }
 
 // ListRoomItems lists a room's documents in room order
@@ -248,7 +306,7 @@ func (c *Client) ListRoomItems(ctx context.Context, roomID string, limit, offset
 
 // AddRoomItem adds a project document to the end of a room
 // (POST /v1/rooms/{roomID}/items). The document needs a finished version; one
-// already in the room, or a full room, is refused with 409. It moves the room
+// already in the room, or a full room, is refused with 409 ([ConflictError]). It moves the room
 // version without returning it.
 func (c *Client) AddRoomItem(ctx context.Context, roomID string, body AddItemRequest) (*RoomItemResponse, error) {
 	call := roomCall{shared: true, method: methodPost, path: roomPath(roomID, "/items"), body: body}
@@ -280,6 +338,20 @@ func (c *Client) RemoveRoomItem(ctx context.Context, roomID, documentID string) 
 	return c.roomSend(ctx, "RemoveRoomItem", call, nil)
 }
 
+// RemoveRoomItemAtRevision removes a document from a room only if the room still
+// has the version the caller read, sent as If-Match
+// (DELETE /v1/rooms/{roomID}/items/{documentID}/revision-bound). A stale version
+// returns [PreconditionFailedError]. It moves the room version without returning
+// it. Not retried on 502/503/504 unless [WithRetryNonIdempotent] is set.
+// [WithProProject] selects the project. Pro only.
+func (c *Client) RemoveRoomItemAtRevision(ctx context.Context, roomID, documentID string, version int64) error {
+	call := roomCall{
+		tier: TargetPro, method: methodDelete, version: versionRef(version),
+		path: roomPath(roomID, "/items/"+escapePathSegment(documentID)+"/revision-bound"),
+	}
+	return c.roomSend(ctx, "RemoveRoomItemAtRevision", call, nil)
+}
+
 // GetRoomItemContent fetches the extraction result of a room item's newest
 // finished version (GET /v1/rooms/{roomID}/items/{documentID}/content). Result
 // is nil until the extraction finishes. Enterprise only; on Pro use
@@ -298,16 +370,39 @@ func (c *Client) GetProRoomItemContent(ctx context.Context, roomID, documentID s
 	return roomJSON[ItemContentResponse](ctx, c, "GetProRoomItemContent", call)
 }
 
+// DownloadRoomItemOption configures [Client.DownloadRoomItem].
+type DownloadRoomItemOption func(*roomCall)
+
+// IfRoomVersion makes [Client.DownloadRoomItem] return the file only while the
+// room still has version, sent as If-Match. A stale version returns
+// [PreconditionFailedError]. Enterprise ignores If-Match on this route, so the
+// option is Pro only: elsewhere the call returns a [TierError].
+func IfRoomVersion(version int64) DownloadRoomItemOption {
+	return func(call *roomCall) {
+		call.version = versionRef(version)
+		call.shared = false
+		call.tier = TargetPro
+	}
+}
+
 // DownloadRoomItem returns the original bytes of a room item
 // (GET /v1/rooms/{roomID}/items/{documentID}/download). A room that does not
 // allow downloads answers 403 ([AuthError]); a file over the document limit
-// answers 413. On Pro the room's signed-original policy must be enabled.
-func (c *Client) DownloadRoomItem(ctx context.Context, roomID, documentID string) ([]byte, error) {
+// answers 413 ([PayloadTooLargeError]). On Pro the room's signed-original policy must be enabled,
+// and [IfRoomVersion] makes the read conditional.
+func (c *Client) DownloadRoomItem(
+	ctx context.Context,
+	roomID, documentID string,
+	opts ...DownloadRoomItemOption,
+) ([]byte, error) {
 	call := roomCall{
 		shared: true,
 		method: methodGet,
 		path:   roomPath(roomID, "/items/"+escapePathSegment(documentID)+"/download"),
 		accept: acceptAny,
+	}
+	for _, opt := range opts {
+		opt(&call)
 	}
 	return c.roomBytes(ctx, "DownloadRoomItem", call)
 }
@@ -592,6 +687,26 @@ func (c *Client) DownloadPublicRoomItem(ctx context.Context, slug, itemRef strin
 func (c *Client) ListDocuments(ctx context.Context, limit, offset int) (*ListProjectDocumentsResponse, error) {
 	call := roomCall{shared: true, method: methodGet, path: documentsPath + pageQuery(limit, offset)}
 	return roomJSON[ListProjectDocumentsResponse](ctx, c, "ListDocuments", call)
+}
+
+// ListDocumentVersions lists a document's versions, newest first
+// (GET /v1/documents/{documentID}/versions, paginated). A document the project
+// cannot see yields an empty list, not an error. A non-positive limit or offset
+// is omitted from the query string. [WithProProject] selects the project. Pro
+// only; on Enterprise use [Client.Versions].
+func (c *Client) ListDocumentVersions(
+	ctx context.Context,
+	documentID string,
+	limit, offset int,
+) ([]DocumentVersionEntry, error) {
+	if err := c.requireTier(ctx, TargetPro, "ListDocumentVersions"); err != nil {
+		return nil, err
+	}
+	var out []DocumentVersionEntry
+	if err := c.getJSON(ctx, documentPath(documentID, "/versions")+pageQuery(limit, offset), &out); err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 // GetProRoomPublication reads publication settings, including the review

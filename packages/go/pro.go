@@ -197,6 +197,30 @@ func (c *Client) RevokeAPIKey(ctx context.Context, projectID, keyID string) erro
 	return c.callJSON(ctx, methodDelete, path, nil, nil)
 }
 
+// ProCreateRoleBoundAPIKey issues a read-only API key restricted to a custom
+// project role, using a signed project-owner session
+// (POST /v1/projects/{projectID}/api-keys/role-bound). body.Scope must be the
+// explicit read scope. The plaintext key is returned once, in
+// [CreateApiKeyResponse.Key]. [Client.BackendCreateRoleBoundAPIKey] is the
+// Enterprise counterpart. Pro only.
+func (c *Client) ProCreateRoleBoundAPIKey(
+	ctx context.Context,
+	projectID string,
+	body CreateRoleBoundApiKeyRequest,
+	sessionToken string,
+) (*CreateApiKeyResponse, error) {
+	if err := c.requireTier(ctx, TargetPro, "ProCreateRoleBoundAPIKey"); err != nil {
+		return nil, err
+	}
+	var out CreateApiKeyResponse
+	path := projectPath(projectID, "/api-keys/role-bound")
+	spec := requestSpec{method: methodPost, path: path, noConnectionRetry: true, retryRequiresOptIn: true}
+	if err := c.callSessionJSON(ctx, sessionToken, spec, body, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // -- integrations -------------------------------------------------------------
 
 // ListIntegrations lists a project's integrations
@@ -442,7 +466,7 @@ func (c *Client) ProListMembers(ctx context.Context, projectID string, limit, of
 // ProRemoveMember removes an ordinary teammate's exact membership (not user)
 // ID using a verified Pro owner session
 // (DELETE /v1/projects/{projectID}/members/{membershipID}). A teammate who
-// still owns a room yields a 409 *XbergError; transfer the rooms first.
+// still owns a room yields a [ConflictError]; transfer the rooms first.
 func (c *Client) ProRemoveMember(ctx context.Context, projectID, membershipID, sessionToken string) error {
 	if err := c.requireTier(ctx, TargetPro, "ProRemoveMember"); err != nil {
 		return err
@@ -450,6 +474,42 @@ func (c *Client) ProRemoveMember(ctx context.Context, projectID, membershipID, s
 	path := projectPath(projectID, "/members/"+escapePathSegment(membershipID))
 	spec := requestSpec{method: methodDelete, path: path, noConnectionRetry: true, retryRequiresOptIn: true}
 	return c.callSessionJSON(ctx, sessionToken, spec, nil, nil)
+}
+
+// ProListProjectRoles lists a project's custom roles using a signed project-owner
+// session (GET /v1/projects/{projectID}/roles, paginated).
+// [Client.ListProjectRoles] is the Enterprise counterpart. Pro only.
+func (c *Client) ProListProjectRoles(ctx context.Context, projectID string, limit, offset int, sessionToken string) (*ListProjectRolesResponse, error) {
+	if err := c.requireTier(ctx, TargetPro, "ProListProjectRoles"); err != nil {
+		return nil, err
+	}
+	var out ListProjectRolesResponse
+	spec := requestSpec{method: methodGet, path: projectPath(projectID, "/roles") + pageQuery(limit, offset)}
+	if err := c.callSessionJSON(ctx, sessionToken, spec, nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ProCreateProjectRole creates a custom role using a signed project-owner session
+// (POST /v1/projects/{projectID}/roles). Pro accepts only the data_room.read
+// permission. A name already in use yields a [ConflictError].
+// [Client.CreateProjectRole] is the Enterprise counterpart. Pro only.
+func (c *Client) ProCreateProjectRole(
+	ctx context.Context,
+	projectID string,
+	body CreateProjectRoleRequest,
+	sessionToken string,
+) (*ProjectRoleResponse, error) {
+	if err := c.requireTier(ctx, TargetPro, "ProCreateProjectRole"); err != nil {
+		return nil, err
+	}
+	var out ProjectRoleResponse
+	spec := requestSpec{method: methodPost, path: projectPath(projectID, "/roles"), noConnectionRetry: true, retryRequiresOptIn: true}
+	if err := c.callSessionJSON(ctx, sessionToken, spec, body, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
 }
 
 // ProListInvitations lists a project's pending invitations, without their

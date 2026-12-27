@@ -22,20 +22,35 @@ type DeleteProjectParams struct {
 	Erase *bool `form:"erase,omitempty" json:"erase,omitempty"`
 }
 
+// JobStatusCompletedWithErrors marks a finished Pro job whose result lists the
+// structured fields that failed the schema. It is a successful terminal state,
+// like [JobStatusPartialSuccess].
+//
+// ~keep Declared here because only the Pro spec has the value and [JobStatus] is
+// generated from the Enterprise one. Remove it once that spec generates the constant.
+const JobStatusCompletedWithErrors JobStatus = "completed_with_errors"
+
 // terminalJobStatuses lists the statuses for which the server will produce no
 // further updates. WaitForJob polls until one of these is observed. The
-// [JobStatus] values are defined by the generated Enterprise schema set.
+// [JobStatus] values are defined by the generated Enterprise schema set, except
+// [JobStatusCompletedWithErrors].
 var terminalJobStatuses = map[JobStatus]struct{}{
-	JobStatusCompleted:      {},
-	JobStatusPartialSuccess: {},
-	JobStatusFailed:         {},
-	JobStatusCancelled:      {},
+	JobStatusCompleted:           {},
+	JobStatusPartialSuccess:      {},
+	JobStatusCompletedWithErrors: {},
+	JobStatusFailed:              {},
+	JobStatusCancelled:           {},
 }
 
 // IsTerminalStatus reports whether the status will produce no further updates.
 func IsTerminalStatus(status JobStatus) bool {
 	_, ok := terminalJobStatuses[status]
 	return ok
+}
+
+// knownJobStatus accepts the generated Enterprise values and the terminal one only Pro has.
+func knownJobStatus(status JobStatus) bool {
+	return status.Valid() || IsTerminalStatus(status)
 }
 
 // BackoffKind selects the polling backoff strategy used by [Client.WaitForJob].
