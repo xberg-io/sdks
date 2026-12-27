@@ -111,6 +111,10 @@ jobs:
     uses: ./.github/workflows/live-deployments.yml
     with:
       ref: ${{ needs.prepare.outputs.tag }}
+    # Passed by name, not inherited, so the live tests never see the publishing credentials. ~keep
+    secrets:
+      XBERG_PRO_LIVE_API_KEY: ${{ secrets.XBERG_PRO_LIVE_API_KEY }}
+      XBERG_ENTERPRISE_LIVE_API_KEY: ${{ secrets.XBERG_ENTERPRISE_LIVE_API_KEY }}
 
   check-pypi:
     needs: prepare
