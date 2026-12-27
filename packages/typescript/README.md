@@ -140,12 +140,18 @@ control plane — `listProjects` / `createProject`, `listApiKeys` / `createApiKe
 `revokeApiKey`, `listIntegrations` / `createIntegration` / `getIntegration` /
 `deleteIntegration`, `connectIntegration` / `disconnectIntegration`,
 `listIntegrationDocuments` / `fetchIntegrationDocument`, `getIntegrationSync` / `setIntegrationSync`,
-`bindIntegrationRagTarget`, `proGetProject` / `proUpdateProject` / `proDeleteProject`, and with a signed
-human session `proListMembers` / `proRemoveMember` (`proRemoveMember` is not yet released: added after 0.16.0).
+`bindIntegrationRagTarget`, `proGetProject` / `proUpdateProject` / `proDeleteProject`, `listDocumentVersions`,
+`ragRankedFullTextDocumentsAvailability` / `ragRetrieveRankedFullTextDocuments`, `removeRoomItemAtRevision`,
+`restoreObservedRoom`, and with a signed human session `getClassificationCapabilities`,
+`getCaptioningCapabilities`, `proListProjectRoles` / `proCreateProjectRole`, `proCreateRoleBoundApiKey`,
+`proListMembers` / `proRemoveMember` (`proRemoveMember` is not yet released: added after 0.16.0).
 
 Xberg Enterprise only: `enterpriseHealthz`, `getDocument`, `versions`, `diff` / `getDiffJob`,
 `listExtractionEvents`, `listSubscriptionDeliveries` / `getSubscriptionDelivery`,
 `getProjectExtractionConfig` / `setProjectExtractionConfig` / `clearProjectExtractionConfig`.
+
+`listRooms` pages by cursor on Pro with `cursorPagination: true`, then `cursor`, and
+`downloadRoomItem` takes the room `version` there to read only an unchanged room.
 
 Both tiers also carry `stopAutoTuneJob` and `listManagedEmbeddingPresets`.
 
@@ -180,7 +186,7 @@ response header.
 
 `retries` enables retries (off by default). 429 is retried for every method, and
 so is a failure to connect, except for unkeyed extraction and redaction
-submissions, session rebinding and one-time writes such as membership changes.
+submissions, session rebinding and one-time writes such as membership, role and role-bound key changes.
 502, 503, 504 and a lost response are retried only for GET, HEAD, OPTIONS, PUT
 and DELETE without `If-Match` (keyed extraction, batch job status and lexical
 submission are also replayed after a lost response), because a POST, PATCH or versioned

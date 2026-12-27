@@ -85,6 +85,8 @@ export type PresetSuggestionDraftResponse = components["schemas"]["PresetSuggest
 export type PresetSuggestionRequest = components["schemas"]["PresetSuggestionRequest"];
 export type RankedAvailability = components["schemas"]["RankedAvailability"];
 export type RankedRequest = components["schemas"]["RankedRequest"];
+export type RankedDocumentRequest = proComponents["schemas"]["RankedDocumentRequest"];
+export type RankedDocumentResponse = proComponents["schemas"]["RankedDocumentResponse"];
 export type RegisteredDocumentRequest = proComponents["schemas"]["RegisteredDocumentRequest"];
 export type RegistrationAttemptResponse = proComponents["schemas"]["RegistrationAttemptResponse"];
 export type RetrieveResponse = components["schemas"]["RetrieveResponse"];
@@ -169,9 +171,12 @@ export type WebhookDeliveryDetailResponse = components["schemas"]["WebhookDelive
 export type ListProjectDocumentsResponse = components["schemas"]["ListProjectDocumentsResponse"];
 /** One logical document shown by its newest finished version; its `document_id` adds it to a room. */
 export type ProjectDocumentEntry = components["schemas"]["ProjectDocumentEntry"];
-export type RoomResponse = components["schemas"]["RoomResponse"];
+/** One data room. `deletion_token` is Pro only, on a deleted room: `restoreObservedRoom` takes it. */
+export type RoomResponse = proComponents["schemas"]["RoomResponse"];
 export type RoomRightsResponse = components["schemas"]["RoomRightsResponse"];
-export type ListRoomsResponse = components["schemas"]["ListRoomsResponse"];
+/** One page of rooms. `next_cursor` is Pro only, when `listRooms` asked for cursor pagination. */
+export type ListRoomsResponse = proComponents["schemas"]["ListRoomsResponse"];
+export type RestoreObservedRoomRequest = proComponents["schemas"]["RestoreObservedRoomRequest"];
 export type CreateRoomRequest = components["schemas"]["CreateRoomRequest"];
 export type UpdateRoomRequest = components["schemas"]["UpdateRoomRequest"];
 /** Which rooms `listRooms` asks for: the live ones, or the deleted ones that can still be restored. */
@@ -404,6 +409,10 @@ export type ProApproveRoomPublicationRequest = proComponents["schemas"]["Approve
 export type ProRoomItemContentResponse = proComponents["schemas"]["ItemContentResponse"];
 export type ProListMembersResponse = proComponents["schemas"]["ListMembersResponse"];
 export type ProListInvitationsResponse = proComponents["schemas"]["ListInvitationsResponse"];
+export type ProListProjectRolesResponse = proComponents["schemas"]["ListProjectRolesResponse"];
+export type ProCreateProjectRoleRequest = proComponents["schemas"]["CreateProjectRoleRequest"];
+export type ProProjectRoleResponse = proComponents["schemas"]["ProjectRoleResponse"];
+export type ProCreateRoleBoundApiKeyRequest = proComponents["schemas"]["CreateRoleBoundApiKeyRequest"];
 export type ProInvitationCapabilitiesResponse = proComponents["schemas"]["ProjectInvitationCapabilitiesResponse"];
 export type RoomSignedOriginalPolicyRequest = proComponents["schemas"]["SignedOriginalPolicyRequest"];
 export type RoomSignedOriginalPolicyResponse = proComponents["schemas"]["SignedOriginalPolicyResponse"];

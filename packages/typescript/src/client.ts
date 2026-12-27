@@ -123,6 +123,9 @@ import type {
   PresetSuggestionRequest,
   RankedAvailability,
   RankedRequest,
+  RankedDocumentRequest,
+  RankedDocumentResponse,
+  RestoreObservedRoomRequest,
   RegisteredDocumentRequest,
   RegistrationAttemptResponse,
   RetrieveResponse,
@@ -230,6 +233,10 @@ import type {
   ProRoomItemContentResponse,
   ProListMembersResponse,
   ProListInvitationsResponse,
+  ProListProjectRolesResponse,
+  ProCreateProjectRoleRequest,
+  ProProjectRoleResponse,
+  ProCreateRoleBoundApiKeyRequest,
   ProInvitationCapabilitiesResponse,
   RoomSignedOriginalPolicyRequest,
   RoomSignedOriginalPolicyResponse,
@@ -269,6 +276,7 @@ const REGISTERED_EXTRACTION_PATH = "/v1/extract/registered";
 const REGISTRATION_ATTEMPT_HEADER = "X-Xberg-Registration-Attempt";
 const TEXT_REDACTION_PATH = "/v1/enrich/redact";
 const CLASSIFICATION_CAPABILITIES_PATH = "/v1/enrich/classification-capabilities";
+const CAPTIONING_CAPABILITIES_PATH = "/v1/enrich/captioning-capabilities";
 const EXTRACTIONS_PATH = "/v1/extractions";
 const DOCUMENTS_PATH = "/v1/documents";
 const JOBS_PATH = "/v1/jobs";
@@ -475,6 +483,13 @@ export interface StreamCrawlEventsOptions extends JobScopeParams {
 export interface ListRoomsParams extends PaginationParams {
   /** `deleted` lists the deleted rooms that can still be restored; the server default is `live`. */
   state?: RoomListState;
+  /** Pro only: the `next_cursor` of the page before this one. */
+  cursor?: string;
+  /**
+   * Pro only: ask for cursor pagination on the first page, so the answer carries
+   * `next_cursor`. Later pages need only `cursor`.
+   */
+  cursorPagination?: boolean;
 }
 
 /** Options accepted by `previewRoomInvitation` and `acceptRoomInvitation`. */
@@ -501,6 +516,26 @@ export interface ProjectSelection {
 
 /** Project and signed-in session overrides for supported operations. */
 export interface ProjectSessionOptions extends RoomInvitationOptions, ProjectSelection {}
+
+/** Options accepted by `downloadRoomItem`. */
+export interface DownloadRoomItemOptions extends ProjectSessionOptions {
+  /**
+   * Pro only: the room's `version` as last read, sent as `If-Match`. When the room
+   * has moved on, the download throws `PreconditionFailedError`.
+   */
+  version?: number;
+}
+
+/** Options accepted by `ragRetrieveRankedFullTextDocuments`. */
+export interface RankedDocumentOptions extends ProjectSelection {
+  /** Refuse a collection that was replaced under the same name, sent as `X-Collection-ID`. */
+  collectionId?: string;
+}
+
+/** Options accepted by `ragRankedFullTextDocumentsAvailability`, which needs a project. */
+export interface RankedDocumentAvailabilityOptions extends RankedDocumentOptions {
+  projectId: string;
+}
 
 /** A verified human session for Pro project invitations. */
 export interface ProInvitationOptions extends ProjectSessionOptions {
@@ -911,6 +946,58 @@ export class XbergClient {
   public async proRemoveMember(projectId: string, membershipId: string, options: ProInvitationOptions): Promise<void> {
     await this.requireTier("pro", "proRemoveMember");
     return this.requestJson("DELETE", `${this.projectPath(projectId)}/members/${encodePathSegment(membershipId)}`, {
+      headers: this.projectSelection(options),
+      omitProjectHeader: options.projectId === undefined,
+      bearerToken: requiredSessionToken(options.sessionToken),
+      retryUncertainWrite: false,
+    });
+  }
+
+  /** Pro only: list a project's custom roles with a signed owner session (paginated). */
+  public async proListProjectRoles(
+    projectId: string,
+    options: ProInvitationOptions & PaginationParams,
+  ): Promise<ProListProjectRolesResponse> {
+    await this.requireTier("pro", "proListProjectRoles");
+    return this.requestJson("GET", `${this.projectPath(projectId)}/roles`, {
+      headers: this.projectSelection(options),
+      omitProjectHeader: options.projectId === undefined,
+      bearerToken: requiredSessionToken(options.sessionToken),
+      params: { limit: options.limit, offset: options.offset },
+    });
+  }
+
+  /**
+   * Pro only: create a custom role with a signed owner session. The only permission a
+   * role can grant is `data_room.read`. A name in use throws {@link ConflictError}.
+   */
+  public async proCreateProjectRole(
+    projectId: string,
+    body: ProCreateProjectRoleRequest,
+    options: ProInvitationOptions,
+  ): Promise<ProProjectRoleResponse> {
+    await this.requireTier("pro", "proCreateProjectRole");
+    return this.requestJson("POST", `${this.projectPath(projectId)}/roles`, {
+      json: body,
+      headers: this.projectSelection(options),
+      omitProjectHeader: options.projectId === undefined,
+      bearerToken: requiredSessionToken(options.sessionToken),
+      retryUncertainWrite: false,
+    });
+  }
+
+  /**
+   * Pro only: issue a read-only API key bound to a custom role, with a signed owner
+   * session. The plaintext `key` is in this answer only.
+   */
+  public async proCreateRoleBoundApiKey(
+    projectId: string,
+    body: ProCreateRoleBoundApiKeyRequest,
+    options: ProInvitationOptions,
+  ): Promise<CreateApiKeyResponse> {
+    await this.requireTier("pro", "proCreateRoleBoundApiKey");
+    return this.requestJson("POST", `${this.projectPath(projectId)}/api-keys/role-bound`, {
+      json: body,
       headers: this.projectSelection(options),
       omitProjectHeader: options.projectId === undefined,
       bearerToken: requiredSessionToken(options.sessionToken),
@@ -1793,6 +1880,36 @@ export class XbergClient {
     );
   }
 
+  /**
+   * Pro only: check whether ranked whole-document search is available for a collection.
+   * Needs a signed human session as the client's credential, and a project.
+   */
+  public async ragRankedFullTextDocumentsAvailability(
+    name: string,
+    options: RankedDocumentAvailabilityOptions,
+  ): Promise<RankedAvailability> {
+    await this.requireTier("pro", "ragRankedFullTextDocumentsAvailability");
+    return this.requestJson(
+      "GET",
+      `/v1/rag/collections/${encodePathSegment(name)}/ranked-full-text-documents-availability`,
+      { headers: { ...this.explicitProjectHeaders(options.projectId ?? ""), ...collectionSelection(options) } },
+    );
+  }
+
+  /** Pro only: search a collection by ranked full text, ranking whole documents rather than chunks. */
+  public async ragRetrieveRankedFullTextDocuments(
+    name: string,
+    body: RankedDocumentRequest,
+    options: RankedDocumentOptions = {},
+  ): Promise<RankedDocumentResponse> {
+    await this.requireTier("pro", "ragRetrieveRankedFullTextDocuments");
+    return this.requestJson(
+      "POST",
+      `/v1/rag/collections/${encodePathSegment(name)}/retrieve-ranked-full-text-documents`,
+      { json: body, headers: { ...this.projectSelection(options), ...collectionSelection(options) } },
+    );
+  }
+
   /** Retrieve chunks from a RAG collection (`POST /v1/rag/collections/{name}/retrieve`). */
   public async ragRetrieve(
     name: string,
@@ -2041,6 +2158,19 @@ export class XbergClient {
   ): Promise<ClassificationCapabilities> {
     this.checkTier(this.target ?? this.probedTier, "pro", "getClassificationCapabilities");
     return this.requestJson("GET", CLASSIFICATION_CAPABILITIES_PATH, {
+      headers: this.explicitProjectHeaders(projectId),
+      omitProjectHeader: projectId === undefined,
+      bearerToken: requiredSessionToken(sessionToken),
+    });
+  }
+
+  /** List Pro captioning providers for an authorized project using a signed human session. */
+  public async getCaptioningCapabilities(
+    sessionToken: string,
+    projectId?: string,
+  ): Promise<ClassificationCapabilities> {
+    this.checkTier(this.target ?? this.probedTier, "pro", "getCaptioningCapabilities");
+    return this.requestJson("GET", CAPTIONING_CAPABILITIES_PATH, {
       headers: this.explicitProjectHeaders(projectId),
       omitProjectHeader: projectId === undefined,
       bearerToken: requiredSessionToken(sessionToken),
@@ -2536,13 +2666,35 @@ export class XbergClient {
   }
 
   /**
+   * Pro only: list a document's versions, newest first
+   * (`GET /v1/documents/{document_id}/versions`). A document that is unknown or not
+   * visible answers an empty list. Enterprise serves {@link versions} instead.
+   */
+  public async listDocumentVersions(
+    documentId: string,
+    params: PaginationParams & ProjectSelection = {},
+  ): Promise<DocumentVersionEntry[]> {
+    await this.requireTier("pro", "listDocumentVersions");
+    return this.requestJson<DocumentVersionEntry[]>("GET", `${this.documentPath(documentId)}/versions`, {
+      headers: this.projectSelection(params),
+      params: { limit: params.limit, offset: params.offset },
+    });
+  }
+
+  /**
    * list the data rooms the caller can see (`GET /v1/rooms`),
    * with the rights it holds on each. `state: "deleted"` lists the deleted rooms
-   * that can still be restored.
+   * that can still be restored. On Pro, `cursorPagination: true` pages by
+   * `next_cursor` instead of `offset`.
    */
   public async listRooms(params: ListRoomsParams = {}): Promise<ListRoomsResponse> {
+    const { limit, offset, state, cursor, cursorPagination } = params;
+    // ~keep Enterprise would ignore the cursor and answer the first page forever.
+    if (cursor !== undefined) await this.requireTier("pro", "cursor");
+    if (cursorPagination) await this.requireTier("pro", "cursorPagination");
     return await this.requestJson<ListRoomsResponse>("GET", ROOMS_PATH, {
-      params: { limit: params.limit, offset: params.offset, state: params.state },
+      params: { limit, offset, state, cursor },
+      ...(cursorPagination ? { headers: { "X-Rooms-Pagination": "cursor" } } : {}),
     });
   }
 
@@ -2588,6 +2740,25 @@ export class XbergClient {
    */
   public async restoreRoom(roomId: string): Promise<RoomResponse> {
     return await this.requestJson<RoomResponse>("POST", `${this.roomPath(roomId)}/restore`);
+  }
+
+  /**
+   * Pro only: restore a deleted data room, only if it is still the deletion the caller
+   * read (`POST /v1/rooms/{room_id}/restore-observed`). `body.deletion_token` comes from
+   * the room in `listRooms({ state: "deleted" })`. A newer deletion throws
+   * {@link ConflictError} with code `stale_room_deletion`, and a project at its room
+   * limit one with code `quota_exceeded`.
+   */
+  public async restoreObservedRoom(
+    roomId: string,
+    body: RestoreObservedRoomRequest,
+    options: ProjectSessionOptions = {},
+  ): Promise<RoomResponse> {
+    await this.requireTier("pro", "restoreObservedRoom");
+    return this.requestJson<RoomResponse>("POST", `${this.roomPath(roomId)}/restore-observed`, {
+      ...this.projectSession(options),
+      json: body,
+    });
   }
 
   /**
@@ -2643,6 +2814,27 @@ export class XbergClient {
   }
 
   /**
+   * Pro only: remove a document from a room that has not changed since it was read
+   * (`DELETE /v1/rooms/{room_id}/items/{document_id}/revision-bound`). The document
+   * stays in the project.
+   *
+   * `version` is the room's `version` as last read, sent as `If-Match`; a stale one
+   * throws {@link PreconditionFailedError}.
+   */
+  public async removeRoomItemAtRevision(
+    roomId: string,
+    documentId: string,
+    version: number,
+    options: ProjectSessionOptions = {},
+  ): Promise<void> {
+    await this.requireTier("pro", "removeRoomItemAtRevision");
+    await this.requestJson("DELETE", `${this.roomItemPath(roomId, documentId)}/revision-bound`, {
+      ...sessionBearer(options),
+      headers: { ...this.projectSelection(options), ...ifMatch(version) },
+    });
+  }
+
+  /**
    * Enterprise only: fetch the extraction result of a room item's newest
    * finished version (`GET /v1/rooms/{id}/items/{document_id}/content`).
    * `result` is `null` while extraction has not finished. Pro answers with a
@@ -2673,15 +2865,20 @@ export class XbergClient {
    * download a room item's original file
    * (`GET /v1/rooms/{id}/items/{document_id}/download`). The response is raw
    * bytes, not JSON. A room that does not allow downloads answers 403. On Pro
-   * the room's signed-original policy must be enabled.
+   * the room's signed-original policy must be enabled, and `options.version`
+   * makes the read conditional on the room not having changed.
    */
   public async downloadRoomItem(
     roomId: string,
     documentId: string,
-    options: ProjectSessionOptions = {},
+    options: DownloadRoomItemOptions = {},
   ): Promise<Uint8Array> {
+    const { version } = options;
+    // ~keep Enterprise would ignore the version and answer an unconditional read.
+    if (version !== undefined) await this.requireTier("pro", "version");
     return await this.requestBytes("GET", `${this.roomItemPath(roomId, documentId)}/download`, {
-      ...this.projectSession(options),
+      ...sessionBearer(options),
+      headers: { ...this.projectSelection(options), ...(version === undefined ? {} : ifMatch(version)) },
     });
   }
 
@@ -3547,7 +3744,7 @@ export class XbergClient {
     const url = `${origin}${path}${buildQueryString(init.params)}`;
     const uncertainWrite =
       init.retryUncertainWrite === false ||
-      Object.keys(init.headers ?? {}).some((name) => name.toLowerCase() === "if-match");
+      (method !== "GET" && Object.keys(init.headers ?? {}).some((name) => name.toLowerCase() === "if-match"));
     let attempt = 0;
     let interval = DEFAULT_RETRY_BACKOFF_BASE_MS;
     let rateLimitInterval = DEFAULT_RETRY_BACKOFF_BASE_MS;
@@ -3858,6 +4055,11 @@ function ifMatch(version: number): Record<string, string> {
     });
   }
   return { "If-Match": `"${version}"` };
+}
+
+/** The `X-Collection-ID` header a ranked document search sends, when the caller pinned a collection. */
+function collectionSelection(options: RankedDocumentOptions): Record<string, string> {
+  return options.collectionId === undefined ? {} : { "X-Collection-ID": options.collectionId };
 }
 
 /** The per-call bearer an invitation route sends, when the caller supplied a session token. */
