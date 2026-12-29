@@ -238,6 +238,19 @@ description = "Run the Go SDK deployment census (build tag live) against XBERG_L
 dir = "{{config_root}}/packages/go"
 run = "go test -tags live -count=1 -run '^TestLiveDeployment$' -v ."
 
+# The same census against the SDK published as XBERG_SDK_VERSION, installed from its registry. ~keep
+[tasks."live:installed:python"]
+description = "Run the deployment census with xberg-io-sdk installed from PyPI"
+run = "bash scripts/live-installed.sh python"
+
+[tasks."live:installed:typescript"]
+description = "Run the deployment census with @xberg-io/sdk installed from npm"
+run = "bash scripts/live-installed.sh typescript"
+
+[tasks."live:installed:go"]
+description = "Run the deployment census with the Go module fetched from the module proxy"
+run = "bash scripts/live-installed.sh go"
+
 # The Go SDK ships ONE package (`xberg`) generated from THREE specs; see mise-tasks/go/generate.sh. ~keep
 [tasks."go:check:generated"]
 description = "Verify tracked Go sources match all three vendored specifications"

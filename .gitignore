@@ -115,3 +115,6 @@ plugin/.ai-rulez/.generated-manifest.json
 /CLAUDE.md
 /opencode.json
 # END ai-rulez
+
+# Throwaway consumers of published packages (scripts/live-installed.sh)
+.installed/

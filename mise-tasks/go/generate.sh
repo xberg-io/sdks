@@ -22,13 +22,14 @@ config_tool=github.com/xberg-io/sdks/tools/oapi-schemaset-config
 # ~keep Keep LlmConfig.ApiKey a string for existing Go callers. Standard JSON encoding
 # omits the empty key for self-hosted providers and preserves anonymous embedding.
 # Enterprise renamed PresignDocumentInput upstream; released modules export that name, so keep it.
-# The compatibility view leaves the published OpenAPI schema intact.
+# The compatibility view leaves the published OpenAPI schema intact. Select existing schemas with
+# `select`: assigning through a missing key creates it as null, which oapi-codegen rejects.
 api_spec=$(mktemp "${TMPDIR:-/tmp}/xberg-sdk-go-api.XXXXXX")
 trap 'rm -f -- "$api_spec"' EXIT
 yq -P -oy '
-  (.components.schemas.LlmConfig | select(has("allOf"))) |= .allOf[0] |
-  (.components.schemas.LlmConfig.properties.api_key | select(. != null))."x-go-type-skip-optional-pointer" = true |
-  (.components.schemas.PresignDocumentVersionInput | select(. != null))."x-go-name" = "PresignDocumentInput"
+  (.components.schemas[] | select(key == "LlmConfig" and has("allOf"))) |= .allOf[0] |
+  (.components.schemas[] | select(key == "LlmConfig") | .properties[] | select(key == "api_key"))."x-go-type-skip-optional-pointer" = true |
+  (.components.schemas[] | select(key == "PresignDocumentVersionInput"))."x-go-name" = "PresignDocumentInput"
 ' "$root/spec/api/openapi.yaml" >"$api_spec"
 go tool oapi-codegen --config oapi-codegen-api.yaml "$api_spec"
 go run "$config_tool" \
