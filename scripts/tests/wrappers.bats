@@ -182,10 +182,18 @@ else
 fi
 SH
   chmod +x "$XBERG_WORK/python-stub"
+  # Inherited settings that would install from somewhere other than PyPI.
+  export UV_INDEX_URL=https://evil.test UV_DEFAULT_INDEX=https://evil.test UV_INDEX=https://evil.test
+  export UV_EXTRA_INDEX_URL=https://evil.test UV_FIND_LINKS=/evil UV_OVERRIDE=/evil PIP_INDEX_URL=https://evil.test
   xberg_stub uv 'test -z "${XBERG_API_KEY:-}" || exit 78
+  inherited=$(compgen -e | grep -E "^(UV|PIP)_" || true)
+  test -z "$inherited" || { echo "inherited: $inherited"; exit 77; }
+  case " $* " in *" --no-config "*) ;; *) exit 76 ;; esac
   case "$1" in
     venv) mkdir -p "${!#}/bin" && cp "$XBERG_WORK/python-stub" "${!#}/bin/python" ;;
-    pip) printf "uv %s\n" "$*" ;;
+    pip)
+      case " $* " in *" --default-index https://pypi.org/simple "*) ;; *) exit 75 ;; esac
+      printf "uv %s\n" "$*" ;;
     *) exit 79 ;;
   esac'
 }
@@ -203,13 +211,23 @@ SH
   installed_census 0.17.0 python
   xberg_assert_status 0
   xberg_assert_output_contains 'xberg-io-sdk==0.17.0 ruamel.yaml'
+  [ "$(grep -c '^uv pip ' <<<"$output")" -eq 1 ]
   xberg_assert_output_contains 'census key=fixture flags=-I script=live-sdk-contracts.py'
 }
 
 # Answers the version probe and the bare-name resolution; anything else is the census itself.
 stub_typescript_tools() {
   export STUB_VERSION="$1"
-  xberg_stub npm 'test -z "${XBERG_API_KEY:-}" || exit 78'
+  # Inherited settings that would install from somewhere other than the public registry.
+  export npm_config_registry=https://evil.test NPM_CONFIG_REGISTRY=https://evil.test npm_config_userconfig=/evil
+  xberg_stub npm 'test -z "${XBERG_API_KEY:-}" || exit 78
+  inherited=$(compgen -e | grep -iE "^npm_config_" || true)
+  test -z "$inherited" || { echo "inherited: $inherited"; exit 77; }
+  for flag in --registry=https://registry.npmjs.org/ --@xberg-io:registry=https://registry.npmjs.org/ \
+    "--userconfig=$PWD/user.npmrc" "--globalconfig=$PWD/global.npmrc"; do
+    case " $* " in *" $flag "*) ;; *) echo "missing $flag"; exit 76 ;; esac
+  done
+  printf "npm %s\n" "$1"'
   xberg_stub node 'case "$1" in
     -p) test -z "${XBERG_API_KEY:-}" || exit 78; printf "%s\n" "$STUB_VERSION" ;;
     --input-type=module) test -z "${XBERG_API_KEY:-}" || exit 78; printf "file:///consumer/sdk.js" ;;
@@ -230,6 +248,7 @@ stub_typescript_tools() {
   installed_census 0.17.0 typescript
   xberg_assert_status 0
   xberg_assert_output_contains 'census key=fixture module=file:///consumer/sdk.js'
+  [ "$(grep -c '^npm install$' <<<"$output")" -eq 1 ]
 }
 
 # The Go census writes under the root it runs from, so it runs from a copy.

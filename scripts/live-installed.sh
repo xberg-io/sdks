@@ -32,9 +32,12 @@ python_census() {
   work=$(mktemp -d)
   trap 'rm -rf -- "$work"' EXIT
   # ~keep Install once, then run that interpreter: `uv run` would resolve again, with the key set.
-  uv venv --no-project "$work/venv"
+  # ~keep Only PyPI: an inherited index, find-links, override or config file could serve this version.
+  unset "${!UV_@}" "${!PIP_@}"
+  uv venv --no-config --no-project "$work/venv"
   python="$work/venv/bin/python"
-  uv pip install --no-sources --python "$python" "xberg-io-sdk==$version" ruamel.yaml
+  uv pip install --no-config --no-sources --default-index https://pypi.org/simple \
+    --python "$python" "xberg-io-sdk==$version" ruamel.yaml
   # ~keep -I ignores PYTHONPATH: an import from the checkout would pass the version check.
   installed=$("$python" -I -c 'import xberg_io_sdk as sdk
 assert "site-packages" in sdk.__file__, sdk.__file__
@@ -49,7 +52,13 @@ typescript_census() {
   work=$(cd "$(mktemp -d)" && pwd -P)
   trap 'rm -rf -- "$work"' EXIT
   printf '{"private":true}\n' >"$work/package.json"
-  (cd "$work" && npm install --no-audit --no-fund --ignore-scripts "@xberg-io/sdk@$version")
+  # ~keep Only the public registry: a user or global npmrc, or a scoped registry, could serve this
+  # version. Flags outrank the environment; the scoped one is needed because it outranks --registry.
+  unset "${!npm_config_@}" "${!NPM_CONFIG_@}"
+  (cd "$work" && npm install --no-audit --no-fund --ignore-scripts \
+    --userconfig="$work/user.npmrc" --globalconfig="$work/global.npmrc" \
+    --registry=https://registry.npmjs.org/ --@xberg-io:registry=https://registry.npmjs.org/ \
+    "@xberg-io/sdk@$version")
   installed=$(node -p 'require(process.argv[1]).version' "$work/node_modules/@xberg-io/sdk/package.json")
   require_version "$installed"
   # ~keep Resolve the bare name from the consumer, so the published exports map is what gets tested.
