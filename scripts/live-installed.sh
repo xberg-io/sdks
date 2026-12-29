@@ -28,14 +28,19 @@ require_version() {
 }
 
 python_census() {
-  local -a run=(uv run --isolated --no-project --with "xberg-io-sdk==$version" --with ruamel.yaml)
-  local installed
-  # An import from the checkout would pass the version check, so it must come from site-packages. ~keep
-  installed=$("${run[@]}" python -c 'import xberg_io_sdk as sdk
+  local installed python
+  work=$(mktemp -d)
+  trap 'rm -rf -- "$work"' EXIT
+  # ~keep Install once, then run that interpreter: `uv run` would resolve again, with the key set.
+  uv venv --no-project "$work/venv"
+  python="$work/venv/bin/python"
+  uv pip install --no-sources --python "$python" "xberg-io-sdk==$version" ruamel.yaml
+  # ~keep -I ignores PYTHONPATH: an import from the checkout would pass the version check.
+  installed=$("$python" -I -c 'import xberg_io_sdk as sdk
 assert "site-packages" in sdk.__file__, sdk.__file__
 print(sdk.__version__)')
   require_version "$installed"
-  XBERG_API_KEY="$api_key" "${run[@]}" python "$root/scripts/live-sdk-contracts.py" \
+  XBERG_API_KEY="$api_key" "$python" -I "$root/scripts/live-sdk-contracts.py" \
     verify --profile deployment --tier "$XBERG_LIVE_TIER" --base-url "$XBERG_LIVE_BASE_URL"
 }
 
@@ -65,8 +70,11 @@ go_census() {
   trap 'rm -rf -- "$work"' EXIT
   cp "$root/packages/go/live_deployment_test.go" "$root/packages/go/live_census_test.go" "$work/"
   cd "$work"
-  # ~keep No direct fallback: a tag the module proxy does not serve must fail the qualification.
-  export GOWORK=off GOPROXY=https://proxy.golang.org
+  # ~keep No direct fallback: a tag the module proxy does not serve must fail the qualification. An
+  # inherited GONOPROXY, GOPRIVATE, GOFLAGS or `go env -w` setting could route around it. "none" matches
+  # no module; an empty value would be replaced by the default.
+  export GOWORK=off GOENV=off GOFLAGS='' GOPROXY=https://proxy.golang.org GOSUMDB=sum.golang.org
+  export GONOPROXY=none GONOSUMDB=none GOPRIVATE=none
   go mod init consumer.example/installed
   go get "$module@v$version"
   go mod tidy

@@ -130,14 +130,6 @@ archive_fixture() {
   xberg_assert_output_contains 'XBERG_SDK_VERSION is required'
 }
 
-@test "installed census rejects a package of another version before using the key" {
-  xberg_stub uv 'test -z "${XBERG_API_KEY:-}" || exit 78; printf "0.16.0\n"'
-  run env XBERG_SDK_VERSION=0.17.0 XBERG_LIVE_TIER=pro XBERG_LIVE_BASE_URL=https://example.test \
-    XBERG_API_KEY=fixture bash "$REPO_ROOT/scripts/live-installed.sh" python
-  xberg_assert_status 1
-  xberg_assert_output_contains "expected the published 0.17.0, got '0.16.0'"
-}
-
 @test "Go generation applies all three compatibility transforms to the schemas upstream declares" {
   mkdir -p "$XBERG_WORK/spec/api" "$XBERG_WORK/packages/go"
   cat >"$XBERG_WORK/spec/api/openapi.yaml" <<'YAML'
@@ -177,6 +169,43 @@ installed_census() {
   done
 }
 
+# `uv venv` leaves a stub interpreter behind; only the census run may see the key.
+stub_python_tools() {
+  export STUB_VERSION="$1"
+  cat >"$XBERG_WORK/python-stub" <<'SH'
+#!/usr/bin/env bash
+if [ "$2" = -c ]; then
+  test -z "${XBERG_API_KEY:-}" || exit 78
+  printf '%s\n' "$STUB_VERSION"
+else
+  printf 'census key=%s flags=%s script=%s\n' "$XBERG_API_KEY" "$1" "${2##*/}"
+fi
+SH
+  chmod +x "$XBERG_WORK/python-stub"
+  xberg_stub uv 'test -z "${XBERG_API_KEY:-}" || exit 78
+  case "$1" in
+    venv) mkdir -p "${!#}/bin" && cp "$XBERG_WORK/python-stub" "${!#}/bin/python" ;;
+    pip) printf "uv %s\n" "$*" ;;
+    *) exit 79 ;;
+  esac'
+}
+
+@test "installed Python census rejects a package of another version before using the key" {
+  stub_python_tools 0.16.0
+  installed_census 0.17.0 python
+  xberg_assert_status 1
+  xberg_assert_output_contains "expected the published 0.17.0, got '0.16.0'"
+  [[ "$output" != *"census key="* ]]
+}
+
+@test "installed Python census installs once and gives the key only to the census" {
+  stub_python_tools 0.17.0
+  installed_census 0.17.0 python
+  xberg_assert_status 0
+  xberg_assert_output_contains 'xberg-io-sdk==0.17.0 ruamel.yaml'
+  xberg_assert_output_contains 'census key=fixture flags=-I script=live-sdk-contracts.py'
+}
+
 # Answers the version probe and the bare-name resolution; anything else is the census itself.
 stub_typescript_tools() {
   export STUB_VERSION="$1"
@@ -209,7 +238,11 @@ stub_go_tool() {
   mkdir -p "$XBERG_WORK/root/scripts" "$XBERG_WORK/root/packages/go"
   cp "$REPO_ROOT/scripts/live-installed.sh" "$XBERG_WORK/root/scripts/"
   touch "$XBERG_WORK/root/packages/go/live_deployment_test.go" "$XBERG_WORK/root/packages/go/live_census_test.go"
+  # Inherited settings that would fetch from the source or skip the checksum database.
+  export GONOPROXY='*' GOPRIVATE='*' GONOSUMDB='*' GOSUMDB=off GOFLAGS=-insecure GOENV=/nonexistent
   xberg_stub go 'test "$GOPROXY" = https://proxy.golang.org || exit 77
+  test "$GONOPROXY $GOPRIVATE $GONOSUMDB" = "none none none" || exit 76
+  test "$GOSUMDB $GOENV ${GOFLAGS-unset}" = "sum.golang.org off " || exit 75
   case "$1" in
     list) printf "%s" "$STUB_VERSION" ;;
     test) printf "census key=%s\n" "$XBERG_API_KEY" ;;
