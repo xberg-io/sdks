@@ -54,8 +54,13 @@ typescript_census() {
   printf '{"private":true}\n' >"$work/package.json"
   # ~keep Only the public registry: a user or global npmrc, or a scoped registry, could serve this
   # version. Flags outrank the environment; the scoped one is needed because it outranks --registry.
-  unset "${!npm_config_@}" "${!NPM_CONFIG_@}"
-  (cd "$work" && npm install --no-audit --no-fund --ignore-scripts \
+  # npm reads npm_config_* in any case, and scoped names are not shell identifiers, so `env -u` them.
+  local -a clean=(env)
+  local name
+  while IFS= read -r name; do
+    clean+=(-u "$name")
+  done < <(env | sed -n 's/^\([Nn][Pp][Mm]_[Cc][Oo][Nn][Ff][Ii][Gg]_[^=]*\)=.*/\1/p')
+  (cd "$work" && "${clean[@]}" npm install --no-audit --no-fund --ignore-scripts \
     --userconfig="$work/user.npmrc" --globalconfig="$work/global.npmrc" \
     --registry=https://registry.npmjs.org/ --@xberg-io:registry=https://registry.npmjs.org/ \
     "@xberg-io/sdk@$version")

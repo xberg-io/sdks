@@ -156,7 +156,7 @@ YAML
 }
 
 installed_census() {
-  run env XBERG_SDK_VERSION="$1" XBERG_LIVE_TIER=pro XBERG_LIVE_BASE_URL=https://example.test \
+  run env ${EXTRA_ENV:+"$EXTRA_ENV"} XBERG_SDK_VERSION="$1" XBERG_LIVE_TIER=pro XBERG_LIVE_BASE_URL=https://example.test \
     XBERG_API_KEY=fixture bash "${3:-$REPO_ROOT}/scripts/live-installed.sh" "$2"
 }
 
@@ -220,8 +220,11 @@ stub_typescript_tools() {
   export STUB_VERSION="$1"
   # Inherited settings that would install from somewhere other than the public registry.
   export npm_config_registry=https://evil.test NPM_CONFIG_REGISTRY=https://evil.test npm_config_userconfig=/evil
+  export Npm_Config_Registry=https://evil.test
+  # Not a shell identifier, so only `env` can set it.
+  EXTRA_ENV='nPm_CoNfIg_@xberg-io:registry=https://evil.test'
   xberg_stub npm 'test -z "${XBERG_API_KEY:-}" || exit 78
-  inherited=$(compgen -e | grep -iE "^npm_config_" || true)
+  inherited=$(env | grep -iE "^npm_config_" || true)
   test -z "$inherited" || { echo "inherited: $inherited"; exit 77; }
   for flag in --registry=https://registry.npmjs.org/ --@xberg-io:registry=https://registry.npmjs.org/ \
     "--userconfig=$PWD/user.npmrc" "--globalconfig=$PWD/global.npmrc"; do
