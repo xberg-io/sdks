@@ -70,6 +70,12 @@ To create a key, sign in to the demo's console, create (or open) a project named
 create a key with write scope. Store it only as the environment secret; never use an admin key. Revoking the key on
 the same page and storing a new one rotates it.
 
+To qualify a published release, choose **Run workflow** on `main` and set `sdk_version` (for example
+`0.17.0`): the same census then runs with each SDK installed from PyPI, npm or the Go module proxy
+(`mise run live:installed:<language>`).
+The census and the vendored spec still come from `main`, so qualifying an older release can fail on operations it
+never had.
+
 To rerun, open the workflow in the Actions tab and choose **Run workflow** on `main`, or rerun the failed jobs of an
 existing run. To run one language locally, set `XBERG_LIVE_TIER` (`pro` or `enterprise`), `XBERG_LIVE_BASE_URL` and
 `XBERG_API_KEY`, then run `mise run live:deployment:python`, `live:deployment:typescript` or `live:deployment:go`.

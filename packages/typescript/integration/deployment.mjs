@@ -3,7 +3,9 @@ import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { NotFoundError, XbergClient } from "../dist/index.js";
+
+// scripts/live-installed.sh points this at the package installed from npm. ~keep
+const { NotFoundError, XbergClient } = await import(process.env.XBERG_SDK_MODULE || "../dist/index.js");
 
 const WAIT = { timeoutMs: 300_000, pollIntervalMs: 500, backoff: "constant" };
 const CREDENTIALS = ["XBERG_API_KEY"];

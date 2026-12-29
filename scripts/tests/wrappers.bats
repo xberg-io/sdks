@@ -110,3 +110,132 @@ archive_fixture() {
   xberg_assert_status 1
   xberg_assert_output_contains 'has drifted'
 }
+
+@test "Go generation does not invent a schema the upstream spec no longer declares" {
+  mkdir -p "$XBERG_WORK/spec/api" "$XBERG_WORK/packages/go"
+  printf 'components:\n  schemas:\n    PresignDocumentInput:\n      type: object\n' >"$XBERG_WORK/spec/api/openapi.yaml"
+  export CAPTURE="$XBERG_WORK/derived.yaml"
+  xberg_stub go 'if [ "$4" = oapi-codegen-api.yaml ]; then cp "$5" "$CAPTURE"; fi'
+  cd "$XBERG_WORK/packages/go"
+  run env MISE_CONFIG_ROOT="$XBERG_WORK" bash "$REPO_ROOT/mise-tasks/go/generate.sh"
+  xberg_assert_status 0
+  run yq -r '.components.schemas | keys | join(" ")' "$CAPTURE"
+  xberg_assert_output 'PresignDocumentInput'
+}
+
+@test "installed census refuses to run without a published version" {
+  xberg_stub uv 'printf must-not-run; exit 99'
+  run env -u XBERG_SDK_VERSION bash "$REPO_ROOT/scripts/live-installed.sh" python
+  xberg_assert_status 1
+  xberg_assert_output_contains 'XBERG_SDK_VERSION is required'
+}
+
+@test "installed census rejects a package of another version before using the key" {
+  xberg_stub uv 'test -z "${XBERG_API_KEY:-}" || exit 78; printf "0.16.0\n"'
+  run env XBERG_SDK_VERSION=0.17.0 XBERG_LIVE_TIER=pro XBERG_LIVE_BASE_URL=https://example.test \
+    XBERG_API_KEY=fixture bash "$REPO_ROOT/scripts/live-installed.sh" python
+  xberg_assert_status 1
+  xberg_assert_output_contains "expected the published 0.17.0, got '0.16.0'"
+}
+
+@test "Go generation applies all three compatibility transforms to the schemas upstream declares" {
+  mkdir -p "$XBERG_WORK/spec/api" "$XBERG_WORK/packages/go"
+  cat >"$XBERG_WORK/spec/api/openapi.yaml" <<'YAML'
+components:
+  schemas:
+    LlmConfig:
+      allOf:
+        - type: object
+          properties:
+            api_key:
+              type: string
+        - oneOf:
+            - type: object
+    PresignDocumentVersionInput:
+      type: object
+YAML
+  export CAPTURE="$XBERG_WORK/derived.yaml"
+  xberg_stub go 'if [ "$4" = oapi-codegen-api.yaml ]; then cp "$5" "$CAPTURE"; fi'
+  cd "$XBERG_WORK/packages/go"
+  run env MISE_CONFIG_ROOT="$XBERG_WORK" bash "$REPO_ROOT/mise-tasks/go/generate.sh"
+  xberg_assert_status 0
+  run yq -o=json -I=0 '.components.schemas' "$CAPTURE"
+  xberg_assert_output '{"LlmConfig":{"type":"object","properties":{"api_key":{"type":"string","x-go-type-skip-optional-pointer":true}}},"PresignDocumentVersionInput":{"type":"object","x-go-name":"PresignDocumentInput"}}'
+}
+
+installed_census() {
+  run env XBERG_SDK_VERSION="$1" XBERG_LIVE_TIER=pro XBERG_LIVE_BASE_URL=https://example.test \
+    XBERG_API_KEY=fixture bash "${3:-$REPO_ROOT}/scripts/live-installed.sh" "$2"
+}
+
+@test "installed census rejects a malformed version before running any tool" {
+  xberg_stub uv 'printf must-not-run; exit 99'
+  for version in v0.17.0 0.17 latest '0.17.0 --index-url=x'; do
+    installed_census "$version" python
+    xberg_assert_status 1
+    xberg_assert_output "live-installed: invalid version '$version'"
+  done
+}
+
+# Answers the version probe and the bare-name resolution; anything else is the census itself.
+stub_typescript_tools() {
+  export STUB_VERSION="$1"
+  xberg_stub npm 'test -z "${XBERG_API_KEY:-}" || exit 78'
+  xberg_stub node 'case "$1" in
+    -p) test -z "${XBERG_API_KEY:-}" || exit 78; printf "%s\n" "$STUB_VERSION" ;;
+    --input-type=module) test -z "${XBERG_API_KEY:-}" || exit 78; printf "file:///consumer/sdk.js" ;;
+    *) printf "census key=%s module=%s\n" "$XBERG_API_KEY" "$XBERG_SDK_MODULE" ;;
+  esac'
+}
+
+@test "installed TypeScript census rejects a package of another version" {
+  stub_typescript_tools 0.16.0
+  installed_census 0.17.0 typescript
+  xberg_assert_status 1
+  xberg_assert_output_contains "expected the published 0.17.0, got '0.16.0'"
+  [[ "$output" != *"census key="* ]]
+}
+
+@test "installed TypeScript census runs the resolved package with the key" {
+  stub_typescript_tools 0.17.0
+  installed_census 0.17.0 typescript
+  xberg_assert_status 0
+  xberg_assert_output_contains 'census key=fixture module=file:///consumer/sdk.js'
+}
+
+# The Go census writes under the root it runs from, so it runs from a copy.
+stub_go_tool() {
+  export STUB_VERSION="$1"
+  mkdir -p "$XBERG_WORK/root/scripts" "$XBERG_WORK/root/packages/go"
+  cp "$REPO_ROOT/scripts/live-installed.sh" "$XBERG_WORK/root/scripts/"
+  touch "$XBERG_WORK/root/packages/go/live_deployment_test.go" "$XBERG_WORK/root/packages/go/live_census_test.go"
+  xberg_stub go 'test "$GOPROXY" = https://proxy.golang.org || exit 77
+  case "$1" in
+    list) printf "%s" "$STUB_VERSION" ;;
+    test) printf "census key=%s\n" "$XBERG_API_KEY" ;;
+    *) test -z "${XBERG_API_KEY:-}" || exit 78 ;;
+  esac'
+}
+
+@test "installed Go census rejects another module version" {
+  stub_go_tool v0.16.0
+  installed_census 0.17.0 go "$XBERG_WORK/root"
+  xberg_assert_status 1
+  xberg_assert_output_contains "expected the published 0.17.0, got '0.16.0'"
+  [[ "$output" != *"census key="* ]]
+}
+
+@test "installed Go census rejects a replaced module, which reports no version" {
+  stub_go_tool ''
+  installed_census 0.17.0 go "$XBERG_WORK/root"
+  xberg_assert_status 1
+  xberg_assert_output_contains "expected the published 0.17.0, got ''"
+  [[ "$output" != *"census key="* ]]
+}
+
+@test "installed Go census runs from the module proxy with the key" {
+  stub_go_tool v0.17.0
+  installed_census 0.17.0 go "$XBERG_WORK/root"
+  xberg_assert_status 0
+  xberg_assert_output_contains 'census key=fixture'
+}

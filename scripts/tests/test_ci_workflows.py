@@ -168,7 +168,7 @@ def test_live_deployment_workflow_keeps_keys_out_of_pull_requests() -> None:
     assert "secrets" not in str(job["env"])
     keyed = [step for step in job["steps"] if "secrets" in str(step.get("env", {}))]
     assert [step["run"] for step in keyed] == [
-        "mise run live:deployment:${{ matrix.language }}",
+        "mise run live:${{ inputs.sdk_version && 'installed' || 'deployment' }}:${{ matrix.language }}",
         "bash scripts/live-sweep.sh",
     ]
     census, sweep = keyed
@@ -181,4 +181,6 @@ def test_live_deployment_workflow_keeps_keys_out_of_pull_requests() -> None:
     assert checkout["uses"].startswith("actions/checkout@")
     assert checkout["with"] == {"ref": "${{ inputs.ref }}", "persist-credentials": False}
     for language in strategy["matrix"]["language"]:
-        assert f'[tasks."live:deployment:{language}"]' in (ROOT / "mise.toml").read_text(encoding="utf-8")
+        for source in ("deployment", "installed"):
+            assert f'[tasks."live:{source}:{language}"]' in (ROOT / "mise.toml").read_text(encoding="utf-8")
+    assert job["env"]["XBERG_SDK_VERSION"] == "${{ inputs.sdk_version }}"
